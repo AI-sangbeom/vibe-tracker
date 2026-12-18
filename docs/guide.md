@@ -1,0 +1,156 @@
+# Vibe Tracker guide
+
+This guide goes through the app screen by screen. To install and start it, see the [README](../README.md#install-and-run).
+
+The app's screens are in Korean, so this guide gives each button's Korean label next to its meaning. The screenshots use made-up demo repositories (`example/shop-demo` and `example/notes-api`).
+
+1. [Connect a repository](#1-connect-a-repository)
+2. [Read the feature map](#2-read-the-feature-map)
+3. [Add feature docs if the map is empty](#3-add-feature-docs-if-the-map-is-empty)
+4. [See how issues relate](#4-see-how-issues-relate)
+5. [Work through an issue](#5-work-through-an-issue)
+6. [Check commits, files and pull requests](#6-check-commits-files-and-pull-requests)
+7. [Troubleshooting](#7-troubleshooting)
+
+## 1. Connect a repository
+
+<img src="images/sidebar.webp" width="300" alt="Sidebar with the current repository, the form for connecting a repository, and the list of tracked repositories">
+
+Use the **저장소 연결** (connect a repository) form in the sidebar. If the sidebar is closed, open it with **☰**.
+
+1. Enter a Git URL, or the path of a folder on the PC that runs the app.
+2. Enter a branch if you don't want the default one.
+3. For a private repository, enter a GitHub token with read access to Contents and Pull requests.
+4. Press **저장 및 추적 시작** (save and start tracking).
+
+The first sync can take a minute or two for a large repository. After that, the app syncs every 5 minutes.
+
+To switch branches, pick one at the top of the sidebar and press **바꾸기** (change). If you connected a local folder, this also switches the branch in that folder.
+
+**삭제** (delete) removes a repository from the app, along with the notes, sign-offs and links you saved for it. The repository on GitHub, or your local folder, is not touched.
+
+## 2. Read the feature map
+
+The main page (`/`) shows the repository in the middle, its areas around it, and the features of each area on the outside.
+
+![Feature map of the demo shop, with five areas and issue counts on the features](images/feature-map.webp)
+
+- An **orange** number counts open issues, and a **grey** number counts closed ones.
+- Click an area to fold or unfold it.
+- **이슈 있는 기능만** shows only the features that have issues.
+- The panel on the right lists the features with open issues.
+
+Click a feature to see its details:
+
+<img src="images/feature-detail.webp" width="380" alt="Details of the Coupon codes feature: summary, settings, issues, related features and code">
+
+From top to bottom: what the feature does, whether it is in use and its default value, its issues (**이슈**), related features (**관련 기능**) and its code files (**관련 코드**). Features are related when they share an issue or code.
+
+## 3. Add feature docs if the map is empty
+
+The map is drawn from the files in the repository's `docs/features/` folder. A repository without them shows this:
+
+![Empty feature map with a button for creating feature docs](images/no-feature-docs.webp)
+
+Press **생성하기** (create) and choose one:
+
+| Choice | What happens |
+|---|---|
+| **자동 생성** (automatic) | AI writes a draft and the map is drawn from it. Needs a Gemini or OpenAI API key. The draft stays in the app until you download it and commit it to the repository. |
+| **메뉴얼 가이드 보기** (manual guide) | Gives you a starter bundle to download and a request to paste into an AI coding tool. No API key needed. |
+
+> Automatic creation sends the README, file names, document headings, config files and code declarations (functions, classes, constants) to the AI provider. Code inside functions, secret files such as `.env`, and lines with keys or passwords are not sent.
+
+## 4. See how issues relate
+
+Open **이슈 맵** (issue map) at the top left. Each box is an issue or a pull request.
+
+![Issue map with issue ISS-007 selected, showing its linked issue and pull request](images/issue-map.webp)
+
+| Line | Meaning |
+|---|---|
+| Grey, dashed | Link between issues, found by the app: one mentions the other, or they share a feature or code |
+| Green, solid | Link between issues, added by a person |
+| Solid, to a PR box | The pull request mentions the issue or contains its commits |
+| Dotted, to a PR box | An open pull request changes the same code as the issue |
+
+The lines of the selected box are highlighted in the accent colour.
+
+- **미해결만** shows only open issues, and **미검증만** only issues nobody has signed off yet.
+- The **PR** menu sets which pull requests appear.
+- Drag a box to move it. **자동 정렬** puts everything back in order.
+
+### Link two issues yourself
+
+Drag the **+** on one issue onto another. Then write why they are related under **연결 이유** and press **이유 저장** (save reason). **연결 끊기** removes a link, including one the app found.
+
+<img src="images/issue-link.webp" width="380" alt="Panel for a link between two issues, with the reason and buttons to save or remove it">
+
+## 5. Work through an issue
+
+Press **작업 상세** (work details) at the top right, or click an issue on the feature map.
+
+![Work details page: issue list on the left, the selected issue with its commits and code changes on the right](images/workspace-issues.webp)
+
+The numbers at the top are all issues, the share signed off, the issues not signed off yet, and hotspot files (files touched by two or more issues).
+
+Pick an issue on the left to see its commits. The code change of the latest commit that touched code opens by itself, and linked issues are listed below it.
+
+A commit belongs to an issue when its title contains the issue number, its message has an `Issue: ISS-<number>` line, or the issue document lists its hash under `commits:`.
+
+### Write down what you learned and sign off
+
+Press **이해 정리** (understanding notes) on an issue.
+
+<img src="images/understanding.webp" width="640" alt="Understanding notes for an issue, with a briefing above the form">
+
+1. Press **AI 브리핑·확인 질문** for a briefing: the root cause, the fix, trade-offs, and a question to check yourself.
+2. Copy the parts you agree with using **이 칸에 넣기** (put in this field), and correct them.
+3. Save with **저장 및 반영** at the bottom.
+4. When you understand the cause and the fix, press **이해완료 서명** (sign off).
+
+With an API key set under **AI 키 설정**, the briefing sends the commit's diff and your notes to Gemini or OpenAI. Without a key you get a simple draft made from the diff's line counts, as in the screenshot.
+
+Notes are saved in the app. For a connected local folder, they are also written to `docs/issues/` in that folder.
+
+**+ 새 이슈 기록** at the top of the page records a new issue with the same form.
+
+## 6. Check commits, files and pull requests
+
+The other tabs on the work details page cover the rest.
+
+### Commits (tab 2)
+
+Recent commits with their code changes. **이슈로 기록** turns a commit into an issue.
+
+![Commit list with the code change of the selected commit](images/workspace-commits.webp)
+
+### Hotspot files (tab 3)
+
+Files ranked by how many issues touched them. For each file, the app writes instructions for an AI coding agent: the file's past issues, their causes and fixes, and rules to follow. Copy them with **클립보드에 복사** and paste them in before you ask the agent to change that file.
+
+![Hotspot file list with the instructions for an AI coding agent](images/workspace-hotspots.webp)
+
+### Statistics (tab 4)
+
+- **Top left:** how often each file changed in the last 7, 14 or 30 days, or overall (**전체**). Click a file to see its history.
+- **동시 변경 결합도** (co-change): files that tend to change together.
+- **이해 부채 레이더** (understanding debt): issues with no document, no recorded cause or no sign-off.
+
+![File change counts, files that change together, and issues that need attention](images/workspace-statistics.webp)
+
+### Pull requests (tab 5)
+
+Pull requests from GitHub with their description, reviews, commits and changed files. This is read-only: approve and merge on GitHub.
+
+![Pull request list with the details and code changes of the selected one](images/workspace-pulls.webp)
+
+## 7. Troubleshooting
+
+| Problem | What to do |
+|---|---|
+| New commits don't show up | Wait for the next sync (every 5 minutes), then press **새로고침** (refresh). That button only reloads what is already synced. To sync now, open **브랜치·Token 설정** and press **브랜치 전환 & 동기화**. |
+| A repository shows **오류** (error) | Open it on the work details page to read the message, fix the branch or token, and press **다시 동기화** (sync again). |
+| Pull requests can't be read | Check under **브랜치·Token 설정** that the token has read access to Pull requests. Only GitHub repositories are supported. |
+| An issue is missing from the feature map | The `features:` value in the issue document must match the feature docs exactly, as `Area / Feature`. |
+| Another PC can't connect | Make sure the app was not started with `--local`. The address and password are printed in the terminal when it starts. |

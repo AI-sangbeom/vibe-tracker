@@ -10,7 +10,9 @@ Register a Git repository and the app pulls and analyzes it on a schedule. It sh
 
 Pick an issue to see its commit diffs and pull requests, or ask for an AI briefing.
 
-The user interface is in Korean.
+![Feature map of a demo repository: areas and features with open and closed issue counts](docs/images/feature-map.webp)
+
+The user interface is in Korean. The **[guide](docs/guide.md)** explains each screen in English, with screenshots.
 
 ## Pages
 
@@ -44,7 +46,7 @@ On start, the terminal prints the address to open, plus the password that other 
    - a local folder path (a folder with `.git`): the app reads that folder in place, without cloning.
 2. For private repositories or to see pull requests, add a GitHub token in the repository's branch and token settings (**브랜치 · Token 설정**).
    The token needs read access to Contents and Pull requests.
-3. Repositories sync automatically every 5 minutes. You can also sync one right away from the page.
+3. Repositories sync automatically every 5 minutes. To sync one right away, open **브랜치 · Token 설정** on the work details page and press **브랜치 전환 & 동기화**.
 4. A repository without feature docs has two options:
    - Have AI write a draft of the feature docs. The draft is stored in the data folder, not in the repository.
    - Download the **doc bundle** and add it to the repository. It contains `docs/features/`, `docs/issues/`, `AGENTS.md`, the issue tool `tools/docs/issues.py` and a GitHub Actions workflow.
@@ -82,6 +84,7 @@ tracker/              server code (module list in tracker/__init__.py)
   security.py         password, token masking
 static/               the pages (HTML, JS, CSS)
 tests/                tests
+docs/                 guide and screenshots
 ```
 
 ## Tests
