@@ -487,14 +487,17 @@
         </div>
         <label>우선 사용할 AI 제공자</label>
         <select id="aiProviderSelect">
-          <option value="auto">자동 (Gemini 우선, 없으면 OpenAI)</option>
-          <option value="gemini">Google Gemini (gemini-2.0-flash)</option>
-          <option value="openai">OpenAI (gpt-4o-mini)</option>
+          <option value="auto">자동 (Gemini → OpenAI → Claude 순서로, 키가 있는 것)</option>
+          <option value="gemini">Google Gemini</option>
+          <option value="openai">OpenAI</option>
+          <option value="claude">Anthropic Claude</option>
         </select>
         <label>Gemini API Key <span id="geminiStatusTag" class="card-sub"></span></label>
         <input id="geminiKeyInput" type="password" placeholder="AIza... (비워두면 기존 값 유지)" />
         <label>OpenAI API Key <span id="openaiStatusTag" class="card-sub"></span></label>
         <input id="openaiKeyInput" type="password" placeholder="sk-... (비워두면 기존 값 유지)" />
+        <label>Claude API Key <span id="claudeStatusTag" class="card-sub"></span></label>
+        <input id="claudeKeyInput" type="password" placeholder="sk-ant-... (비워두면 기존 값 유지)" />
         <div style="display:flex; gap:8px; margin-top:12px;">
           <button id="clearAiKeysBtn" class="sec" type="button" style="flex:1;">저장된 키 비우기</button>
           <button id="saveAiBtn" type="button" style="flex:2;">AI 설정 저장</button>
@@ -553,7 +556,8 @@
     let currentRepoMeta = null;
     let currentRepoData = null;
     let selectedIssueId = '';   // 이슈 탭에서 보고 있는 이슈 — 동기화가 끝나 다시 그릴 때 그대로 엽니다.
-    let aiSettingsState = { ai_provider: 'auto', has_gemini_key: false, has_openai_key: false };
+    let aiSettingsState = { ai_provider: 'auto', has_gemini_key: false, has_openai_key: false, has_claude_key: false };
+    const AI_PROVIDERS = ['gemini', 'openai', 'claude'];
 
     function parseIssueNum(issueId) {
       const m = String(issueId || '').match(/(\d+)/);
@@ -650,7 +654,7 @@
 
     function renderAiBadge() {
       const badge = document.getElementById('aiKeyBadge');
-      const hasAny = aiSettingsState.has_gemini_key || aiSettingsState.has_openai_key;
+      const hasAny = AI_PROVIDERS.some(p => aiSettingsState[`has_${p}_key`]);
       if (hasAny) {
         badge.className = 'pill pill-ai';
         badge.textContent = `AI: ${aiSettingsState.ai_provider.toUpperCase()} 키 활성`;
@@ -658,8 +662,9 @@
         badge.className = 'pill pill-info';
         badge.textContent = 'AI: 로컬 초안 모드';
       }
-      document.getElementById('geminiStatusTag').textContent = aiSettingsState.has_gemini_key ? '(등록됨)' : '(미등록)';
-      document.getElementById('openaiStatusTag').textContent = aiSettingsState.has_openai_key ? '(등록됨)' : '(미등록)';
+      for (const p of AI_PROVIDERS) {
+        document.getElementById(`${p}StatusTag`).textContent = aiSettingsState[`has_${p}_key`] ? '(등록됨)' : '(미등록)';
+      }
     }
 
     async function loadAiSettings() {
@@ -671,8 +676,7 @@
 
     function openAiModal() {
       document.getElementById('aiProviderSelect').value = aiSettingsState.ai_provider || 'auto';
-      document.getElementById('geminiKeyInput').value = '';
-      document.getElementById('openaiKeyInput').value = '';
+      for (const p of AI_PROVIDERS) document.getElementById(`${p}KeyInput`).value = '';
       renderAiBadge();
       document.getElementById('aiModal').classList.add('open');
     }
@@ -682,14 +686,10 @@
     }
 
     async function saveAiModalSettings(clearKeys = false) {
-      const payload = {
-        ai_provider: document.getElementById('aiProviderSelect').value,
-        gemini_api_key: clearKeys ? '' : document.getElementById('geminiKeyInput').value.trim(),
-        openai_api_key: clearKeys ? '' : document.getElementById('openaiKeyInput').value.trim(),
-      };
-      if (!clearKeys) {
-        if (!payload.gemini_api_key && aiSettingsState.has_db_gemini) delete payload.gemini_api_key;
-        if (!payload.openai_api_key && aiSettingsState.has_db_openai) delete payload.openai_api_key;
+      const payload = { ai_provider: document.getElementById('aiProviderSelect').value };
+      for (const p of AI_PROVIDERS) {   // 비워 둔 칸은 보내지 않아 저장된 키가 그대로 남습니다.
+        const key = clearKeys ? '' : document.getElementById(`${p}KeyInput`).value.trim();
+        if (key || clearKeys) payload[`${p}_api_key`] = key;
       }
       aiSettingsState = await api('/api/settings/ai', { method: 'PUT', body: payload });
       renderAiBadge();
@@ -1310,7 +1310,7 @@
       { key: 'tradeoff_summary', label: '트레이드오프 · 주의사항', field: 'ed_tradeoff' },
       { key: 'quiz_question', label: '확인 질문' }
     ];
-    const BRIEFING_MODES = { 'llm:gemini': 'Gemini', 'llm:openai': 'OpenAI', local_draft: '로컬 초안' };
+    const BRIEFING_MODES = { 'llm:gemini': 'Gemini', 'llm:openai': 'OpenAI', 'llm:claude': 'Claude', local_draft: '로컬 초안' };
 
     // 굵게 · 코드 표시만 살리고 나머지는 글 그대로 보여 줍니다.
     const formatBriefing = (text) => esc(text)

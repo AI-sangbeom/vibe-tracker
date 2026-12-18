@@ -101,10 +101,14 @@ def init_db() -> None:
                 ai_provider TEXT DEFAULT 'auto',
                 gemini_api_key TEXT DEFAULT '',
                 openai_api_key TEXT DEFAULT '',
+                claude_api_key TEXT DEFAULT '',
                 updated_at TEXT DEFAULT ''
             )
             """
         )
+        cols = {r["name"] for r in conn.execute("PRAGMA table_info(app_settings)").fetchall()}
+        if "claude_api_key" not in cols:
+            conn.execute("ALTER TABLE app_settings ADD COLUMN claude_api_key TEXT DEFAULT ''")
         conn.execute(
             """
             INSERT OR IGNORE INTO app_settings (id, ai_provider, gemini_api_key, openai_api_key, updated_at)
@@ -131,10 +135,13 @@ def get_ai_config() -> Dict[str, Any]:
     db_provider = (row["ai_provider"] if row and row["ai_provider"] else "auto").strip()
     db_gemini = (row["gemini_api_key"] if row else "").strip()
     db_openai = (row["openai_api_key"] if row else "").strip()
+    db_claude = (row["claude_api_key"] if row else "").strip()
     return {
         "provider": db_provider,
         "gemini_api_key": db_gemini or config.ENV_GEMINI_API_KEY,
         "openai_api_key": db_openai or config.ENV_OPENAI_API_KEY,
+        "claude_api_key": db_claude or config.ENV_CLAUDE_API_KEY,
         "has_db_gemini": bool(db_gemini),
         "has_db_openai": bool(db_openai),
+        "has_db_claude": bool(db_claude),
     }

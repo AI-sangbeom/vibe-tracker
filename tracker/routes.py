@@ -16,7 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from . import config, doc_kit, feature_doc_generator
-from .ai_client import usable_providers
+from .ai_client import PROVIDER_NAMES, usable_providers
 from .briefing_service import create_briefing
 from .database import get_ai_config, get_db, now_text, require_repo
 from .git_analyzer import apply_issue_links
@@ -89,6 +89,7 @@ class AiSettingsUpdateRequest(BaseModel):
     ai_provider: str = "auto"
     gemini_api_key: Optional[str] = None
     openai_api_key: Optional[str] = None
+    claude_api_key: Optional[str] = None
 
 
 class IssueUpsertRequest(BaseModel):
@@ -128,27 +129,31 @@ def get_ai_settings_status():
         "ai_provider": cfg["provider"],
         "has_gemini_key": bool(cfg["gemini_api_key"]),
         "has_openai_key": bool(cfg["openai_api_key"]),
+        "has_claude_key": bool(cfg["claude_api_key"]),
         "has_db_gemini": cfg["has_db_gemini"],
         "has_db_openai": cfg["has_db_openai"],
+        "has_db_claude": cfg["has_db_claude"],
     }
 
 
 @router.put("/api/settings/ai")
 def update_ai_settings(req: AiSettingsUpdateRequest):
-    provider = req.ai_provider if req.ai_provider in ("auto", "gemini", "openai") else "auto"
+    provider = req.ai_provider if req.ai_provider in PROVIDER_NAMES else "auto"
     with get_db() as conn:
         # None 은 '그대로 두기', 빈 글은 '지우기'
         conn.execute(
             """
             UPDATE app_settings
             SET ai_provider = ?, gemini_api_key = COALESCE(?, gemini_api_key),
-                openai_api_key = COALESCE(?, openai_api_key), updated_at = ?
+                openai_api_key = COALESCE(?, openai_api_key),
+                claude_api_key = COALESCE(?, claude_api_key), updated_at = ?
             WHERE id = 1
             """,
             (
                 provider,
                 None if req.gemini_api_key is None else req.gemini_api_key.strip(),
                 None if req.openai_api_key is None else req.openai_api_key.strip(),
+                None if req.claude_api_key is None else req.claude_api_key.strip(),
                 now_text(),
             ),
         )

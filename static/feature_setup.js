@@ -206,12 +206,12 @@ function createFeatureSetup({ card, onStart, open }) {
 
     function showKey(title) {
       show(title, `
-        <p>Gemini나 OpenAI의 API 키를 넣으면 바로 만들기 시작합니다. 키는 이 서버에만 저장되고, AI 브리핑에도 함께 쓰입니다.</p>
+        <p>Gemini, OpenAI, Claude 중 하나의 API 키를 넣으면 바로 만들기 시작합니다. 키는 이 서버에만 저장되고, AI 브리핑에도 함께 쓰입니다.</p>
         <form class="setup-key">
-          <select aria-label="AI 종류"><option value="gemini">Gemini</option><option value="openai">OpenAI</option></select>
+          <select aria-label="AI 종류"><option value="gemini">Gemini</option><option value="openai">OpenAI</option><option value="claude">Claude</option></select>
           <input type="password" autocomplete="off" placeholder="API 키 붙여넣기" aria-label="API 키" />
         </form>
-        <p class="muted">키 발급: <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" style="color:var(--accent);">Google AI Studio</a> · <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener" style="color:var(--accent);">OpenAI</a></p>
+        <p class="muted">키 발급: <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" style="color:var(--accent);">Google AI Studio</a> · <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener" style="color:var(--accent);">OpenAI</a> · <a href="https://platform.claude.com/keys/api-keys" target="_blank" rel="noopener" style="color:var(--accent);">Claude Console</a></p>
         <div class="setup-foot">
           <button type="button" data-guide>키 없이 메뉴얼 가이드 보기</button>
           <button type="button" class="primary" data-save>저장하고 자동 생성</button>

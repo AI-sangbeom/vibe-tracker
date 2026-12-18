@@ -1,3 +1,4 @@
 fastapi>=0.110
 uvicorn>=0.29
 pydantic>=2
+anthropic>=2.22; python_version >= "3.10"

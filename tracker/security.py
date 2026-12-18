@@ -25,7 +25,7 @@ logger = logging.getLogger("uvicorn.error")
 SECRET_PATTERNS = [
     (re.compile(r"(?<=://)[^/\s@'\"]+@"), "***@"),                                       # https://토큰@github.com
     (re.compile(r"\b(?:gh[pousr]_|github_pat_)\w{10,}"), "***"),                         # GitHub
-    (re.compile(r"\bsk-[\w-]{10,}"), "***"),                                             # OpenAI
+    (re.compile(r"\bsk-[\w-]{10,}"), "***"),                                             # OpenAI · Claude
     (re.compile(r"\bAIza[\w-]{10,}"), "***"),                                            # Google
     (re.compile(r"\b(Bearer|Basic)\s+[\w.~+/-]{8,}=*", re.I), r"\1 ***"),
     (re.compile(r"([?&](?:key|token|access_token|api_key)=)[^&\s'\"]+", re.I), r"\1***"),
@@ -34,11 +34,11 @@ SECRET_PATTERNS = [
 
 def known_secrets() -> Set[str]:
     """저장해 둔 토큰 · 키. 모양이 특별하지 않은 토큰도 값으로 찾아 가리려고 씁니다."""
-    values = {config.ENV_GITHUB_TOKEN, config.ENV_GEMINI_API_KEY, config.ENV_OPENAI_API_KEY}
+    values = {config.ENV_GITHUB_TOKEN, config.ENV_GEMINI_API_KEY, config.ENV_OPENAI_API_KEY, config.ENV_CLAUDE_API_KEY}
     try:
         with get_db() as conn:
             values.update(r[0] or "" for r in conn.execute("SELECT github_token FROM repositories"))
-            for row in conn.execute("SELECT gemini_api_key, openai_api_key FROM app_settings"):
+            for row in conn.execute("SELECT gemini_api_key, openai_api_key, claude_api_key FROM app_settings"):
                 values.update(v or "" for v in row)
     except sqlite3.Error:
         pass  # 표를 만들기 전이면 환경 변수와 모양만으로 가립니다.

@@ -24,7 +24,7 @@ The user interface is in Korean. The **[guide](docs/guide.md)** explains each sc
 
 ## Install and run
 
-Requires Python 3.8 or later and `git`.
+Requires Python 3.8 or later and `git`. Claude needs Python 3.10 or later, because the Anthropic SDK does.
 
 ```bash
 pip install -r requirements.txt
@@ -56,13 +56,13 @@ On start, the terminal prints the address to open, plus the password that other 
 
 All optional.
 
-| Variable                                    | Description                                                                                                                              |
-| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `VIBE_TRACKER_PASSWORD`                     | Password for connecting from other PCs. If unset, the app reads `access_password.txt` in the data folder, and creates it if it is missing. |
-| `VIBE_TRACKER_DATA_DIR`                     | Location of the data folder (default `.vibe_tracker_data/`)                                                                              |
-| `GITHUB_TOKEN`                              | GitHub token used when a repository has no token of its own                                                                              |
-| `GEMINI_API_KEY` · `OPENAI_API_KEY`         | Keys for AI briefings and feature doc drafts. They can also be set in the AI settings on the page.                                       |
-| `VIBE_GEMINI_MODEL` · `VIBE_OPENAI_MODEL`   | Model names to use (defaults are in `tracker/ai_client.py`)                                                                              |
+| Variable                                                        | Description                                                                                                                                |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `VIBE_TRACKER_PASSWORD`                                         | Password for connecting from other PCs. If unset, the app reads `access_password.txt` in the data folder, and creates it if it is missing. |
+| `VIBE_TRACKER_DATA_DIR`                                         | Location of the data folder (default `.vibe_tracker_data/`)                                                                                |
+| `GITHUB_TOKEN`                                                  | GitHub token used when a repository has no token of its own                                                                                |
+| `GEMINI_API_KEY` · `OPENAI_API_KEY` · `ANTHROPIC_API_KEY`       | Keys for AI briefings and feature doc drafts. They can also be set in the AI settings on the page.                                         |
+| `VIBE_GEMINI_MODEL` · `VIBE_OPENAI_MODEL` · `VIBE_CLAUDE_MODEL` | Model names to use (defaults are in `tracker/ai_client.py`)                                                                                |
 
 ## Security
 
@@ -79,7 +79,7 @@ tracker/              server code (module list in tracker/__init__.py)
   repo_sync.py        syncing and the sync schedule
   git_analyzer.py     repository analysis, issue linking
   github_client.py    reads GitHub pull requests (read-only)
-  ai_client.py        Gemini and OpenAI calls
+  ai_client.py        Gemini, OpenAI and Claude calls
   doc_kit.py, kit/    templates for the doc bundle added to repositories
   security.py         password, token masking
 static/               the pages (HTML, JS, CSS)
