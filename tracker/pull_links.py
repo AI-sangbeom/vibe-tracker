@@ -16,10 +16,10 @@ import time
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from .database import require_repo
-from .git_analyzer import collect_issue_files, find_refs, git_output, is_code_file, load_history, summarize_names
+from .git_analyzer import collect_issue_files, find_refs, git_output, is_code_file, load_history, remap_ids, summarize_names
 from .github_client import get_github_target, github_get, list_raw_pulls, summarize_pull
 
 CACHE_SECONDS = 60     # 여러 화면이 켜져 있어도 GitHub 에는 1분에 한 번만 묻습니다.
@@ -80,9 +80,14 @@ def merged_commits(repo_dir: Path, merge_sha: str) -> PullCommits:
 def link_pull(
     mentioned: List[str], commits: PullCommits, files: List[str],
     issues: Dict[str, Dict[str, Any]], issue_files: Dict[str, set], touched_by: Counter,
+    renumbered: Optional[Dict[str, Dict[str, str]]] = None,
 ) -> List[Dict[str, Any]]:
-    """PR 하나와 이어지는 이슈 목록. mentioned 는 PR 글에 적힌 이슈."""
-    in_commits = find_refs("\n".join(m for _, m in commits), "")
+    """PR 하나와 이어지는 이슈 목록. mentioned 는 PR 글에 적힌 이슈.
+    renumbered 는 snapshot 의 것 — 커밋 메시지에 남은 옛 번호를 지금 번호로 바꿉니다."""
+    in_commits = set()
+    for sha, message in commits:
+        moved = next((v for h, v in (renumbered or {}).items() if sha.startswith(h)), {})
+        in_commits.update(remap_ids(find_refs(message, ""), moved))
     pull_code = {f for f in files if is_code_file(f)}
     links = []
     for iid in sorted(issues):
@@ -112,7 +117,8 @@ def link_pull(
 def build_pull_links(repo_id: int) -> List[Dict[str, Any]]:
     row = require_repo(repo_id)
     pulls = load_github_pulls(repo_id)
-    issues = json.loads(row["snapshot_json"] or "{}").get("issues", {})
+    snapshot = json.loads(row["snapshot_json"] or "{}")
+    issues = snapshot.get("issues", {})
     repo_dir = Path(row["local_path"])
 
     issue_files: Dict[str, set] = {}
@@ -137,7 +143,10 @@ def build_pull_links(repo_id: int) -> List[Dict[str, Any]]:
             "commit_count": len(commits),
             "file_count": len(raw.get("pull_files", [])),
             "mergeable": raw.get("mergeable"),
-            "links": link_pull(info["issues"], commits, raw.get("pull_files", []), issues, issue_files, touched_by),
+            "links": link_pull(
+                info["issues"], commits, raw.get("pull_files", []), issues, issue_files, touched_by,
+                snapshot.get("renumbered"),
+            ),
             # 이 브랜치에는 아직 없는 이슈 (PR 이 새로 만든 이슈 문서 등)
             "unknown_issues": sorted(
                 (set(info["issues"]) | set(find_refs("\n".join(m for _, m in commits), ""))) - set(issues)

@@ -13,6 +13,7 @@ import tempfile
 import unittest
 import urllib.error
 import zipfile
+from collections import Counter
 from pathlib import Path
 from unittest import mock
 
@@ -291,6 +292,44 @@ class LocalRepositoryTest(TrackerTestCase):
         self.assertEqual(incremental, git_analyzer.analyze_repository(repo_id, repo))
         stats = incremental["files"][0]
         self.assertEqual((stats["path"], stats["commit_count"], stats["lines_added"]), ("app.py", 2, 3))
+
+
+class RenumberedIssueTest(TrackerTestCase):
+    """다른 브랜치에서 같은 번호를 먼저 쓰고 머지하며 번호를 바꾼 경우 (예: ISS-007 → ISS-010)."""
+
+    def write(self, repo, iid, title):
+        (repo / "docs" / "issues" / f"{iid}.md").write_text(f"---\nid: {iid}\ntitle: {title}\n---\n\n## 증상\n\n- {title}\n")
+
+    def test_commit_with_old_number_moves_to_the_renumbered_issue(self):
+        repo = self.make_repo(self.tmp / "src")
+        (repo / "docs" / "issues").mkdir(parents=True)
+        self.write(repo, "ISS-001", "로그인 옛 제목")
+        git(repo, "add", "-A")
+        git(repo, "commit", "-qm", "docs: ISS-001 로그인")
+        self.write(repo, "ISS-001", "로그인")
+        git(repo, "commit", "-qam", "docs: ISS-001 제목 다듬기")
+        git(repo, "checkout", "-qb", "multi", "HEAD~1")
+        self.write(repo, "ISS-001", "검색")
+        git(repo, "commit", "-qam", "docs: ISS-001 검색 기록")
+        multi_commit = git(repo, "rev-parse", "--short", "HEAD")
+        # 머지하며 multi 의 이슈를 ISS-002 로 옮기고 ISS-001 은 main 것을 씁니다.
+        git(repo, "merge", "-q", "--no-commit", "-X", "theirs", "main")
+        self.write(repo, "ISS-002", "검색")
+        git(repo, "add", "-A")
+        git(repo, "commit", "-qm", "Merge main into multi — 이슈 번호 main 기준(ISS-002)")
+        git(repo, "checkout", "-q", "main")
+        git(repo, "merge", "-q", "--no-ff", "-m", "Merge multi", "multi")
+
+        repo_id = self.add_row(repo, True, url=str(repo))
+        snap = git_analyzer.analyze_repository(repo_id, repo)
+        commits = {iid: [c["message"] for c in snap["issues"][iid]["commits"]] for iid in ("ISS-001", "ISS-002")}
+        self.assertEqual(commits["ISS-001"], ["docs: ISS-001 제목 다듬기", "docs: ISS-001 로그인"])  # 옛 제목 커밋은 그대로
+        self.assertIn("docs: ISS-001 검색 기록", commits["ISS-002"])
+        self.assertEqual(snap["renumbered"], {multi_commit: {"ISS-001": "ISS-002"}})
+
+        full = git(repo, "rev-parse", multi_commit)
+        links = pull_links.link_pull([], [(full, "docs: ISS-001 검색 기록")], [], snap["issues"], {}, Counter(), snap["renumbered"])
+        self.assertEqual([l["issue_id"] for l in links], ["ISS-002"])
 
 
 class BriefingTest(TrackerTestCase):
