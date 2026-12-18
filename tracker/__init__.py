@@ -8,7 +8,7 @@ git_analyzer      저장소 하나를 읽어 분석 결과(snapshot) 만들기, 
 repo_sync         동기화, 다시 분석, 주기 실행
 github_client     GitHub Pull Request 읽기
 pull_links        PR 과 이슈 연결 (이슈 맵의 PR 표시)
-ai_client         AI(Gemini · OpenAI) 호출
+ai_client         AI(Gemini · OpenAI · Claude) 호출
 briefing_service  AI 브리핑 만들기 · 나누기
 feature_doc_generator  기능 문서가 없는 저장소의 초안을 AI 로 만들기
 doc_kit           기능 문서 · 이슈 기록 묶음(naviEYE 형식) 만들기. 틀은 kit/ 에 있습니다

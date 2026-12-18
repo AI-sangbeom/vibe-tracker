@@ -3,6 +3,8 @@
 실행: python -m unittest discover -s tests
 """
 
+import http.server
+import importlib.util
 import io
 import json
 import logging
@@ -10,6 +12,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 import urllib.error
 import zipfile
@@ -40,6 +43,7 @@ class TrackerTestCase(unittest.TestCase):
         patcher = mock.patch.multiple(
             config, BASE_DATA_DIR=data, REPOS_DIR=data / "repos", DB_PATH=data / "tracker.db",
             PASSWORD_PATH=data / "access_password.txt", ENV_GITHUB_TOKEN="", ENV_GEMINI_API_KEY="", ENV_OPENAI_API_KEY="",
+            ENV_CLAUDE_API_KEY="",
         )
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -372,6 +376,90 @@ class AiClientTest(TrackerTestCase):
                 mock.patch.object(ai_client, "call_gemini", side_effect=ai_client.AiError("x")), \
                 mock.patch.object(ai_client, "call_openai", return_value="답"):
             self.assertEqual(ai_client.ask_ai("q", "s"), ("openai", "답"))
+
+    def test_claude_key_is_saved_used_and_masked_but_never_returned(self):
+        status = routes.update_ai_settings(routes.AiSettingsUpdateRequest(ai_provider="claude", claude_api_key=f" {TOKEN} "))
+        self.assertEqual((status["ai_provider"], status["has_claude_key"], status["has_db_claude"]), ("claude", True, True))
+        self.assertNotIn(TOKEN, str(status))
+        self.assertEqual(ai_client.usable_providers(), [("claude", TOKEN)])
+        self.assertNotIn(TOKEN, security.mask_secrets(f"오류 {TOKEN}"))
+        routes.update_ai_settings(routes.AiSettingsUpdateRequest(ai_provider="auto"))  # 보내지 않은 키는 그대로
+        with mock.patch.object(ai_client, "call_claude", return_value="답"):
+            self.assertEqual(ai_client.ask_ai("q", "s"), ("claude", "답"))
+
+    def test_database_made_before_claude_keeps_its_keys(self):
+        with database.get_db() as conn:
+            conn.execute("UPDATE app_settings SET openai_api_key = 'old-openai-key'")
+            conn.execute("ALTER TABLE app_settings DROP COLUMN claude_api_key")
+        database.init_db()
+        cfg = database.get_ai_config()
+        self.assertEqual((cfg["openai_api_key"], cfg["claude_api_key"]), ("old-openai-key", ""))
+
+    def test_missing_anthropic_package_is_explained(self):
+        with mock.patch.dict(sys.modules, {"anthropic": None}), self.assertRaises(ai_client.AiError) as ctx:
+            ai_client.call_claude("q", TOKEN, "s", False, 5)
+        self.assertIn("pip install", str(ctx.exception))
+
+
+@unittest.skipUnless(importlib.util.find_spec("anthropic"), "anthropic 패키지가 없음")
+class ClaudeCallTest(unittest.TestCase):
+    """진짜 SDK 로 이 PC 의 가짜 서버를 부릅니다."""
+
+    def ask(self, stop_reason="end_turn", status=200, error=False):
+        seen = {}
+        events = [
+            {"type": "message_start", "message": {"id": "m", "type": "message", "role": "assistant", "model": "x", "content": [],
+                                                  "stop_reason": None, "stop_sequence": None, "usage": {"input_tokens": 1, "output_tokens": 1}}},
+            {"type": "content_block_start", "index": 0, "content_block": {"type": "thinking", "thinking": "", "signature": ""}},
+            {"type": "content_block_stop", "index": 0},
+            {"type": "content_block_start", "index": 1, "content_block": {"type": "text", "text": ""}},
+            {"type": "content_block_delta", "index": 1, "delta": {"type": "text_delta", "text": "답"}},
+            {"type": "content_block_stop", "index": 1},
+            {"type": "message_delta", "delta": {"stop_reason": stop_reason, "stop_sequence": None}, "usage": {"output_tokens": 2}},
+            {"type": "message_stop"},
+        ]
+        if error:
+            events[4:] = [{"type": "error", "error": {"type": "overloaded_error", "message": TOKEN}}]
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_POST(self):
+                seen.update(json.loads(self.rfile.read(int(self.headers["Content-Length"]))), headers=str(self.headers))
+                self.send_response(status)
+                self.send_header("Content-Type", "text/event-stream" if status == 200 else "application/json")
+                self.end_headers()
+                if status == 200:
+                    self.wfile.write("".join(f"event: {e['type']}\ndata: {json.dumps(e)}\n\n" for e in events).encode())
+                else:
+                    self.wfile.write(json.dumps({"type": "error", "error": {"type": "x", "message": TOKEN}}).encode())
+
+            def log_message(self, *args):
+                pass
+
+        server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
+        try:
+            with mock.patch.dict(os.environ, {"ANTHROPIC_BASE_URL": f"http://127.0.0.1:{server.server_port}", "NO_PROXY": "127.0.0.1"}):
+                return ai_client.call_claude("질문", TOKEN, "역할", False, 5), seen
+        finally:
+            server.shutdown()
+            server.server_close()
+
+    def test_answer_is_the_text_without_thinking(self):
+        answer, seen = self.ask()
+        self.assertEqual(answer, "답")
+        self.assertEqual((seen["model"], seen["system"]), (ai_client.CLAUDE_MODEL, "역할"))
+        self.assertIn(TOKEN, seen["headers"])
+        self.assertEqual(seen["messages"], [{"role": "user", "content": "질문"}])
+
+    def test_failures_have_a_reason_and_no_key(self):
+        for kwargs, reason in (
+            ({"status": 401}, "HTTP 401, 키를 확인해 주세요"), ({"status": 404}, "HTTP 404, 모델을 찾을 수 없습니다"),
+            ({"stop_reason": "refusal"}, "안전 정책에 따라 답하지 않았습니다"), ({"stop_reason": "max_tokens"}, "답이 너무 길어 중간에 잘렸습니다"),
+            ({"error": True}, "답을 받는 중 끊겼습니다"),
+        ):
+            with self.subTest(kwargs=kwargs), self.assertRaises(ai_client.AiError) as ctx:
+                self.ask(**kwargs)
+            self.assertEqual(str(ctx.exception), reason)
 
 
 class FeatureDocGeneratorTest(TrackerTestCase):

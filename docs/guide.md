@@ -56,7 +56,7 @@ Press **생성하기** (create) and choose one:
 
 | Choice | What happens |
 |---|---|
-| **자동 생성** (automatic) | AI writes a draft and the map is drawn from it. Needs a Gemini or OpenAI API key. The draft stays in the app until you download it and commit it to the repository. |
+| **자동 생성** (automatic) | AI writes a draft and the map is drawn from it. Needs a Gemini, OpenAI or Claude API key. The draft stays in the app until you download it and commit it to the repository. |
 | **메뉴얼 가이드 보기** (manual guide) | Gives you a starter bundle to download and a request to paste into an AI coding tool. No API key needed. |
 
 > Automatic creation sends the README, file names, document headings, config files and code declarations (functions, classes, constants) to the AI provider. Code inside functions, secret files such as `.env`, and lines with keys or passwords are not sent.
@@ -109,7 +109,7 @@ Press **이해 정리** (understanding notes) on an issue.
 3. Save with **저장 및 반영** at the bottom.
 4. When you understand the cause and the fix, press **이해완료 서명** (sign off).
 
-With an API key set under **AI 키 설정**, the briefing sends the commit's diff and your notes to Gemini or OpenAI. Without a key you get a simple draft made from the diff's line counts, as in the screenshot.
+With an API key set under **AI 키 설정**, the briefing sends the commit's diff and your notes to the provider you chose: Gemini, OpenAI or Claude. Without a key you get a simple draft made from the diff's line counts, as in the screenshot.
 
 Notes are saved in the app. For a connected local folder, they are also written to `docs/issues/` in that folder.
 
