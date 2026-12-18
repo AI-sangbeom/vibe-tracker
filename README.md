@@ -2,7 +2,7 @@
 
 저장소의 **이슈 · 커밋 · 기능 · PR**을 한 화면에서 보는 웹 앱입니다.
 
-Git 저장소를 등록하면 앱이 주기적으로 받아 와 분석하고, 다음을 보여 줍니다.
+Git 저장소를 등록하면 앱이 주기적으로 받아 와 분석하고, 다음을 보여 줍니다.				
 
 - 저장소의 기능 문서(`docs/features/`)를 기능 맵으로
 - 이슈 기록(`docs/issues/ISS-번호.md`)과, 이슈를 닫은 커밋(`Issue: ISS-번호` 줄)을 이슈 연결 맵으로
@@ -12,10 +12,10 @@ Git 저장소를 등록하면 앱이 주기적으로 받아 와 분석하고, �
 
 ## 화면
 
-| 주소 | 화면 |
-|---|---|
-| `/` | 기능 마인드 맵 (메인) |
-| `/mindmap` | 이슈 연결 마인드 맵 |
+| 주소           | 화면                                            |
+| -------------- | ----------------------------------------------- |
+| `/`          | 기능 마인드 맵 (메인)                           |
+| `/mindmap`   | 이슈 연결 마인드 맵                             |
 | `/workspace` | 작업 상세: 이슈 · 커밋 diff · PR · AI 브리핑 |
 
 ## 설치와 실행
@@ -46,19 +46,19 @@ python vibe_tracker_app.py --port 9000   # 포트 바꾸기 (기본 8000)
 4. 기능 문서가 없는 저장소는 두 가지 방법이 있습니다.
    - AI로 기능 문서 초안을 만듭니다. 초안은 데이터 폴더에 저장되고 저장소에는 쓰지 않습니다.
    - **문서 묶음**을 내려받아 저장소에 넣습니다. 묶음에는 `docs/features/`, `docs/issues/`, `AGENTS.md`, 이슈 도구 `tools/docs/issues.py`, GitHub Actions workflow가 들어 있습니다.
-   묶음을 넣은 뒤의 작업 규칙은 묶음 안의 `AGENTS.md`에 있습니다.
+     묶음을 넣은 뒤의 작업 규칙은 묶음 안의 `AGENTS.md`에 있습니다.
 
 ## 설정 (환경 변수)
 
 모두 선택입니다.
 
-| 변수 | 설명 |
-|---|---|
-| `VIBE_TRACKER_PASSWORD` | 다른 PC에서 접속할 때 쓰는 비밀번호. 없으면 데이터 폴더의 `access_password.txt`를 읽고, 그 파일도 없으면 새로 만듭니다. |
-| `VIBE_TRACKER_DATA_DIR` | 데이터 폴더 위치 (기본 `.vibe_tracker_data/`) |
-| `GITHUB_TOKEN` | 저장소에 토큰이 없을 때 쓰는 GitHub 토큰 |
-| `GEMINI_API_KEY` · `OPENAI_API_KEY` | AI 브리핑 · 기능 문서 초안에 쓰는 키. 화면의 AI 설정에서도 넣을 수 있습니다. |
-| `VIBE_GEMINI_MODEL` · `VIBE_OPENAI_MODEL` | 쓸 모델 이름 (기본값은 `tracker/ai_client.py`에 있음) |
+| 변수                                           | 설명                                                                                                                      |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `VIBE_TRACKER_PASSWORD`                      | 다른 PC에서 접속할 때 쓰는 비밀번호. 없으면 데이터 폴더의 `access_password.txt`를 읽고, 그 파일도 없으면 새로 만듭니다. |
+| `VIBE_TRACKER_DATA_DIR`                      | 데이터 폴더 위치 (기본 `.vibe_tracker_data/`)                                                                           |
+| `GITHUB_TOKEN`                               | 저장소에 토큰이 없을 때 쓰는 GitHub 토큰                                                                                  |
+| `GEMINI_API_KEY` · `OPENAI_API_KEY`       | AI 브리핑 · 기능 문서 초안에 쓰는 키. 화면의 AI 설정에서도 넣을 수 있습니다.                                             |
+| `VIBE_GEMINI_MODEL` · `VIBE_OPENAI_MODEL` | 쓸 모델 이름 (기본값은 `tracker/ai_client.py`에 있음)                                                                   |
 
 ## 보안
 
@@ -87,3 +87,7 @@ tests/                시험
 ```bash
 python -m unittest discover -s tests
 ```
+
+## 라이선스
+
+MIT License. Copyright (c) 2026 Sangbeom Lee. 전문은 [LICENSE](LICENSE)에 있습니다.
