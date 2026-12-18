@@ -1,0 +1,164 @@
+/* 모든 화면이 함께 쓰는 색 · 글꼴 · 작은 부품 */
+:root {
+  --bg: #070b14;
+  --sidebar: #0d1322;
+  --panel: #121b2e;
+  --field: rgba(5, 8, 15, 0.75);
+  --border: rgba(148, 163, 184, 0.16);
+  --border-strong: rgba(56, 189, 248, 0.45);
+  --text: #f1f5f9;
+  --muted: #94a3b8;
+  --accent: #38bdf8;
+  --accent-soft: rgba(56, 189, 248, 0.15);
+  --ok: #10b981;
+  --ok-soft: rgba(16, 185, 129, 0.16);
+  --warn: #f59e0b;
+  --warn-soft: rgba(245, 158, 11, 0.16);
+  --danger: #f43f5e;
+  --danger-soft: rgba(244, 63, 94, 0.16);
+  --ai: #a78bfa;
+  --ai-soft: rgba(167, 139, 250, 0.16);
+  --radius: 12px;
+  --radius-sm: 8px;
+}
+
+/* 메인 화면 위쪽에서 고른 톤. 마인드 맵에도 똑같이 적용됩니다. */
+body[data-style="linear"] {
+  --bg: #090a0f;
+  --sidebar: #0e1017;
+  --panel: #141722;
+  --accent: #818cf8;
+  --accent-soft: rgba(129, 140, 248, 0.16);
+  --border-strong: rgba(129, 140, 248, 0.5);
+}
+body[data-style="github"] {
+  --bg: #0d1117;
+  --sidebar: #010409;
+  --panel: #161b22;
+  --accent: #58a6ff;
+  --accent-soft: rgba(88, 166, 255, 0.15);
+  --border-strong: rgba(88, 166, 255, 0.45);
+}
+body[data-style="sentry"] {
+  --bg: #0b0914;
+  --sidebar: #110e1f;
+  --panel: #19152b;
+  --accent: #ec4899;
+  --accent-soft: rgba(236, 72, 153, 0.15);
+  --border-strong: rgba(236, 72, 153, 0.45);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { scrollbar-color: rgba(148, 163, 184, 0.45) transparent; }
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Segoe UI", Roboto, sans-serif;
+  background: radial-gradient(circle at top left, var(--accent-soft), transparent 36%), var(--bg);
+  color: var(--text);
+  height: 100vh;
+  overflow: hidden;
+  line-height: 1.5;
+}
+
+button:disabled { opacity: 0.5; cursor: default; filter: none; }
+
+.pill {
+  display: inline-block;
+  flex-shrink: 0;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.pill-ok { background: var(--ok-soft); color: #6ee7b7; }
+.pill-warn { background: var(--warn-soft); color: #fcd34d; }
+.pill-hot { background: var(--danger-soft); color: #fda4af; }
+.pill-info { background: var(--accent-soft); color: var(--text); }
+.pill-ai { background: var(--ai-soft); color: #ddd6fe; }
+
+/* 나란히 놓인 버튼 중 하나를 고르는 칸 (slideChoice). 강조 상자가 고른 버튼 자리로 미끄러져 갑니다. */
+.slide-group { position: relative; }
+.slide-group > button, .slide-group > a { position: relative; transition: color 0.2s, border-color 0.2s; }
+.slide-group > .active { background: transparent; border-color: transparent; color: var(--text); }
+.slide-box {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+}
+.slide-box.moving { transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1), width 0.3s, height 0.3s; }
+@media (prefers-reduced-motion: reduce) { .slide-box.moving { transition: none; } }
+
+/* 확인 창 (confirmDanger) */
+.confirm-dialog {
+  width: min(430px, calc(100vw - 40px));
+  margin: auto;
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+}
+.confirm-dialog::backdrop { background: rgba(3, 5, 10, 0.65); }
+.confirm-dialog h2 { font-size: 1rem; overflow-wrap: anywhere; }
+.confirm-body { margin-top: 10px; font-size: 0.83rem; line-height: 1.6; }
+.confirm-body ul { margin: 6px 0 10px 18px; }
+.confirm-body .keep { color: var(--muted); }
+.confirm-buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.confirm-buttons button { padding: 8px 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: transparent; color: var(--text); font: inherit; font-size: 0.82rem; font-weight: 700; cursor: pointer; }
+.confirm-buttons button.danger { border-color: transparent; background: #e11d48; color: #fff; }
+
+/* GitHub 파일 링크 (codeLinkHtml) */
+.code-link { color: inherit; text-decoration: none; }
+.code-link .file { display: inline-block; max-width: 100%; }
+.code-link [aria-hidden] { color: var(--accent); }
+.code-link:hover, .code-link:focus-visible { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+
+/* 알림 (showToast) */
+.toasts {
+  position: fixed;
+  inset: auto 20px 20px auto;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  overflow: visible;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(380px, calc(100vw - 40px));
+  pointer-events: none;
+}
+.toast {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 11px 12px 11px 14px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+  color: var(--text);
+  font-size: 0.82rem;
+  overflow-wrap: anywhere;
+  pointer-events: auto;
+}
+.toast.ok { border-left-color: var(--ok); }
+.toast.warn { border-left-color: var(--warn); }
+.toast.error { border-left-color: var(--danger); }
+.toast span { flex: 1; white-space: pre-line; }
+.toast button {
+  padding: 0 4px;
+  border: none;
+  background: none;
+  color: var(--muted);
+  font-size: 1rem;
+  line-height: 1.2;
+  cursor: pointer;
+}

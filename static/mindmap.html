@@ -1,0 +1,921 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>이슈 연결 마인드 맵 — Vibe Coding Control</title>
+  <link rel="stylesheet" href="/static/common.css" />
+  <link rel="stylesheet" href="/static/map.css" />
+  <link rel="stylesheet" href="/static/sidebar.css" />
+  <style>
+    .node {
+      position: absolute;
+      width: 215px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 11px 13px;
+      cursor: grab;
+      user-select: none;
+      touch-action: none;
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
+      transition: border-color 0.15s, box-shadow 0.15s, opacity 0.15s;
+    }
+
+    .node:active { cursor: grabbing; }
+    .node.active {
+      border-color: var(--border-strong);
+      box-shadow: 0 0 0 3px var(--accent-soft), 0 14px 30px rgba(0, 0, 0, 0.45);
+    }
+
+    .node.done { background: #0c1322; }
+    .node.done .node-title { color: var(--muted); }
+    .node.drop { border-color: var(--ok); box-shadow: 0 0 0 4px var(--ok-soft); }
+    .linking .node { cursor: crosshair; }
+    .node.dim { opacity: 0.2; }
+    .node[hidden] { display: none; }
+
+    /* PR 노드 */
+    .node.pull { border-left: 4px solid var(--pull); background: color-mix(in srgb, var(--pull) 9%, var(--panel)); }
+    .node.pull .node-id { color: var(--pull); }
+    .node.pull.new { box-shadow: 0 0 0 3px var(--warn-soft), 0 0 18px rgba(245, 158, 11, 0.35); }
+    .pull.open { --pull: #22d3ee; }   /* 초록은 '직접 연결' 선이 씀 */
+    .pill-open { background: rgba(34, 211, 238, 0.16); color: #67e8f9; }
+    .pull.draft { --pull: #94a3b8; }
+    .pull.merged { --pull: #a78bfa; }
+    .pull.closed { --pull: #fb7185; }
+    .edge-line.pull { stroke: var(--pull); stroke-dasharray: none; stroke-width: 1.8; opacity: 0.75; }
+    .edge-line.pull.files { stroke-dasharray: 2 6; stroke-linecap: round; }
+    .edge-line.pull.hot { stroke-width: 3; opacity: 1; }
+    .edge-line.pull.dim { opacity: 0.15; }
+
+    /* 연결 손잡이 — 다른 이슈로 끌어다 놓으면 연결 */
+    .port {
+      position: absolute;
+      right: -11px;
+      top: 50%;
+      width: 22px;
+      height: 22px;
+      margin-top: -11px;
+      border-radius: 50%;
+      background: var(--accent);
+      color: #06101d;
+      font-size: 15px;
+      font-weight: 800;
+      line-height: 22px;
+      text-align: center;
+      cursor: crosshair;
+      opacity: 0.35;
+      touch-action: none;
+      transition: opacity 0.15s;
+    }
+    .node:hover .port, .node.active .port { opacity: 1; }
+
+    .edge-line { fill: none; stroke: rgba(148, 163, 184, 0.5); stroke-width: 1.8; stroke-dasharray: 6 5; }
+    .edge-line.manual { stroke: var(--ok); stroke-dasharray: none; stroke-width: 2.2; }
+    .edge-line.hot { stroke: var(--accent); stroke-width: 3; }
+    .edge-line.dim { opacity: 0.2; }
+    .edge-hit { stroke: transparent; stroke-width: 16; pointer-events: stroke; cursor: pointer; }
+    .edge-hit:hover + .edge-line { stroke: var(--accent); stroke-width: 3; }
+    .edge-draft { stroke: var(--ok); stroke-width: 2.4; stroke-dasharray: 4 4; }
+
+    .legend i { display: inline-block; width: 24px; border-top: 2px dashed rgba(148, 163, 184, 0.8); vertical-align: middle; margin-right: 5px; }
+    .legend i.manual { border-top: 2px solid var(--ok); }
+    .legend i.pull { border-top: 2px solid #a78bfa; }
+
+    textarea {
+      width: 100%;
+      min-height: 70px;
+      padding: 8px 10px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--field);
+      color: var(--text);
+      font: inherit;
+      font-size: 0.8rem;
+      resize: vertical;
+    }
+    #linkBtn.on { background: var(--ok); }
+    .btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
+
+    .node-id { font-size: 0.72rem; font-weight: 800; color: var(--accent); }
+    .node-title { font-size: 0.84rem; font-weight: 700; margin-top: 3px; line-height: 1.35; }
+    .node-meta { font-size: 0.7rem; color: var(--muted); margin-top: 6px; }
+
+    #matchCount { font-size: 0.76rem; color: var(--muted); }
+    #matchCount:empty { display: none; }
+    .inspector .box { white-space: pre-wrap; }
+
+    .link-card {
+      padding: 9px 11px;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      border-radius: var(--radius-sm);
+      margin-top: 8px;
+      cursor: pointer;
+      font-size: 0.8rem;
+    }
+    .link-card:hover { border-color: var(--border-strong); }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="hd-left">
+      <button id="sidebarToggleBtn" type="button" aria-controls="sidebar">☰</button>
+      <nav class="map-tabs" aria-label="마인드 맵 종류">
+        <a class="btn active" href="#" aria-current="page">이슈 맵</a>
+        <a class="btn" data-repo-link="/" href="/">기능 맵</a>
+      </nav>
+      <select id="repoSelect" aria-label="저장소 선택"></select>
+      <input id="searchInput" type="search" placeholder="번호, 제목, 기능 검색..." aria-label="이슈와 PR 검색" title="Enter 를 누르면 다음 결과로 이동합니다" />
+      <button id="openOnlyBtn" type="button" aria-pressed="false">미해결만</button>
+      <button id="unverifiedOnlyBtn" type="button" aria-pressed="false">미검증만</button>
+      <select id="pullModeSelect" aria-label="표시할 PR"></select>
+      <span id="matchCount" aria-live="polite"></span>
+      <button id="autoLayoutBtn" type="button" title="옮겨 둔 자리를 지우고 다시 배치합니다">자동 정렬</button>
+      <button id="zoomOutBtn" type="button" aria-label="축소">−</button>
+      <button id="zoomInBtn" type="button" aria-label="확대">+</button>
+      <button id="zoomFitBtn" type="button">전체 보기</button>
+    </div>
+    <div class="hd-right">
+      <div class="legend"><span><i class="manual"></i>직접 연결</span><span><i></i>자동 연결</span><span><i class="pull"></i>PR</span></div>
+      <a class="btn primary" data-repo-link="/workspace" href="/workspace">작업 상세</a>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <aside id="sidebar"></aside>
+    <div class="canvas-wrap">
+      <div class="map-sizer" id="mapSizer">
+        <div class="map-stage" id="mapStage">
+          <svg class="edges" id="edgeSvg"></svg>
+          <div id="nodesLayer"></div>
+        </div>
+      </div>
+    </div>
+
+    <aside class="inspector" id="inspector">
+      <h2 style="font-size:0.95rem;">연결 지점 상세</h2>
+      <div class="box" style="color:var(--muted);">이슈를 클릭하면 연결된 이슈와 연결 이유가 표시됩니다.</div>
+    </aside>
+  </div>
+
+  <script src="/static/common.js" onerror="document.write('<p style=&quot;padding:20px&quot;>화면 파일을 불러오지 못했습니다. 서버를 다시 실행해 주세요 (python vibe_tracker_app.py).</p>')"></script>
+  <script src="/static/map.js"></script>
+  <script src="/static/sidebar.js"></script>
+  <script>
+    const NODE_W = 215;
+
+    let currentRepoId = null;
+    let issuesMap = {};
+    let pullsMap = {};         // 'PR#76' → /pull-links 의 PR 한 건 (links 에 이어진 이슈)
+    let nodePos = {};
+    let nodeEls = {};
+    let selectedIssueId = null;   // 고른 노드 (이슈 번호 또는 PR 키)
+    let selectedEdge = null;   // [a, b]
+    let linkFrom = null;       // '연결할 이슈 고르기' 로 기다리는 중인 이슈
+    let filters = { open: false, unverified: false };
+    let drag = null;           // { mode: 'move' | 'link', id, ... }
+
+    // ── 표시할 PR 고르기 ──
+    const RECENT_DAYS = 7;
+    const PULL_MODES = {
+      recent: `PR: 열림+최근 ${RECENT_DAYS}일`,
+      open: 'PR: 열린 것만',
+      linked: 'PR: 이슈와 이어진 것',
+      none: 'PR 숨기기'
+    };
+    const PULL_STATES = {
+      open: ['열림', 'pill-open'], draft: ['초안', 'pill-info'], merged: ['머지됨', 'pill-ai'], closed: ['닫힘', 'pill-hot']
+    };
+    const PULL_MODE_KEY = 'vibe_tracker_map_pull_mode';
+    let pullMode = readStore(PULL_MODE_KEY, 'recent');
+    if (!PULL_MODES[pullMode]) pullMode = 'recent';
+
+    const isPull = (id) => Boolean(pullsMap[id]);
+    const isOpenPull = (pr) => pr.state === 'open' || pr.state === 'draft';
+    const linksOf = (pr) => pr.links.filter(l => issuesMap[l.issue_id]);
+    const isRecent = (pr) => Date.now() - new Date(pr.merged_at || pr.closed_at || pr.created_at) < RECENT_DAYS * 86400000;
+    const pullsOfIssue = (id) => Object.keys(pullsMap)
+      .filter(key => pullsMap[key].links.some(l => l.issue_id === id))
+      .sort((a, b) => pullsMap[b].number - pullsMap[a].number);
+
+    function showsPull(pr) {
+      if (pullMode === 'none') return false;
+      if (isOpenPull(pr)) return true;
+      if (pullMode === 'recent') return isRecent(pr);
+      return pullMode === 'linked' && linksOf(pr).length > 0;
+    }
+    const shownPulls = () => Object.keys(pullsMap).filter(key => showsPull(pullsMap[key]));
+    const nodeIds = () => [...Object.keys(issuesMap), ...shownPulls()];
+
+    const findConn = (a, b) => ((issuesMap[a] || {}).connections || []).find(c => c.target_id === b);
+
+    function listEdges() {
+      const edges = [];
+      Object.keys(issuesMap).forEach(a => (issuesMap[a].connections || []).forEach(c => {
+        if (a < c.target_id && issuesMap[c.target_id]) edges.push({ a, b: c.target_id, conn: c });
+      }));
+      shownPulls().forEach(key => linksOf(pullsMap[key]).forEach(link => edges.push({ a: link.issue_id, b: key, conn: link })));
+      return edges;
+    }
+
+    // 연결로 이어진 이슈(와 PR) 묶음마다 따로 배치한 뒤, 큰 묶음부터 화면 폭에 맞춰 줄 세웁니다.
+    function computeDefaultPositions() {
+      const edges = listEdges();
+      const groups = [];
+      const seen = new Set();
+      nodeIds().sort().forEach(root => {
+        if (seen.has(root)) return;
+        const group = [];
+        const queue = [root];
+        seen.add(root);
+        while (queue.length) {
+          const id = queue.shift();
+          group.push(id);
+          edges.forEach(({ a, b }) => {
+            const next = a === id ? b : (b === id ? a : null);
+            if (next && !seen.has(next)) { seen.add(next); queue.push(next); }
+          });
+        }
+        groups.push(group);
+      });
+      groups.sort((g, h) => h.length - g.length);
+
+      const pos = {};
+      const maxWidth = Math.max(900, document.querySelector('.canvas-wrap').clientWidth * 1.35);
+      let x = 40, y = 40, rowHeight = 0;
+      groups.forEach(group => {
+        const box = layoutGroup(group, edges);
+        if (x > 40 && x + box.width > maxWidth) { x = 40; y += rowHeight; rowHeight = 0; }
+        group.forEach(id => { pos[id] = { x: x + box.pos[id].x, y: y + box.pos[id].y }; });
+        x += box.width;
+        rowHeight = Math.max(rowHeight, box.height);
+      });
+      return pos;
+    }
+
+    // 힘 기반 배치. 가로 CELL_W · 세로 CELL_H 를 1 로 보고 풀어서, 노드 사이가 늘 한 칸 이상 벌어집니다.
+    function layoutGroup(ids, edges) {
+      const CELL_W = NODE_W + 50;
+      const CELL_H = 165;
+      const p = {};
+      ids.forEach((id, i) => {
+        const t = (i / ids.length) * Math.PI * 2;
+        p[id] = { x: Math.cos(t) * ids.length * 0.3, y: Math.sin(t) * ids.length * 0.3 };
+      });
+      const inner = edges.filter(e => p[e.a] && p[e.b]);
+      const STEPS = 400;
+      for (let step = 0; step < STEPS; step++) {
+        const limit = 0.3 * (1 - step / STEPS);
+        const f = Object.fromEntries(ids.map(id => [id, { x: 0, y: 0 }]));
+        const pull = (a, b, strength) => {
+          const dx = p[b].x - p[a].x || 0.01;
+          const dy = p[b].y - p[a].y || 0.01;
+          const s = strength(Math.max(Math.hypot(dx, dy), 0.1));
+          f[a].x += dx * s; f[a].y += dy * s;
+          f[b].x -= dx * s; f[b].y -= dy * s;
+        };
+        ids.forEach((a, i) => ids.slice(i + 1).forEach(b => pull(a, b, d => d < 3 ? -0.7 / (d * d) : 0)));
+        inner.forEach(({ a, b }) => pull(a, b, d => d));
+        ids.forEach(id => {
+          const size = Math.hypot(f[id].x, f[id].y) || 1;
+          const move = Math.min(size * 0.1, limit) / size;
+          p[id].x += f[id].x * move;
+          p[id].y += f[id].y * move;
+        });
+      }
+      turnToFit(p, ids, CELL_W, CELL_H);
+      for (let i = 0; i < 300 && separate(p, ids); i++);
+
+      const minX = Math.min(...ids.map(id => p[id].x));
+      const minY = Math.min(...ids.map(id => p[id].y));
+      const pos = Object.fromEntries(ids.map(id => [id, { x: (p[id].x - minX) * CELL_W, y: (p[id].y - minY) * CELL_H }]));
+      return {
+        pos,
+        width: Math.max(...ids.map(id => pos[id].x)) + CELL_W,
+        height: Math.max(...ids.map(id => pos[id].y)) + CELL_H
+      };
+    }
+
+    // 여러 각도로 돌려 보고, 화면에 가장 크게 들어가는 방향으로 놓습니다.
+    function turnToFit(p, ids, cellW, cellH) {
+      const wrap = document.querySelector('.canvas-wrap');
+      const turned = (deg) => {
+        const cos = Math.cos(deg * Math.PI / 180);
+        const sin = Math.sin(deg * Math.PI / 180);
+        return ids.map(id => ({ x: p[id].x * cos - p[id].y * sin, y: p[id].x * sin + p[id].y * cos }));
+      };
+      const scale = (pts) => {
+        const span = (axis) => Math.max(...pts.map(q => q[axis])) - Math.min(...pts.map(q => q[axis])) + 1;
+        return Math.min(wrap.clientWidth / (span('x') * cellW), wrap.clientHeight / (span('y') * cellH));
+      };
+      let best = turned(0);
+      for (let deg = 15; deg < 180; deg += 15) {
+        const pts = turned(deg);
+        if (scale(pts) > scale(best)) best = pts;
+      }
+      ids.forEach((id, i) => { p[id] = best[i]; });
+    }
+
+    // 한 칸 안에 겹친 노드를 덜 겹친 방향으로 밀어냅니다. 겹친 것이 있었으면 true.
+    function separate(p, ids) {
+      let overlapped = false;
+      ids.forEach((a, i) => ids.slice(i + 1).forEach(b => {
+        const ox = 1 - Math.abs(p[a].x - p[b].x);
+        const oy = 1 - Math.abs(p[a].y - p[b].y);
+        if (ox <= 0.001 || oy <= 0.001) return;
+        overlapped = true;
+        const axis = ox < oy ? 'x' : 'y';
+        const half = Math.min(ox, oy) / 2 * (p[a][axis] < p[b][axis] ? -1 : 1);
+        p[a][axis] += half;
+        p[b][axis] -= half;
+      }));
+      return overlapped;
+    }
+
+    const centerOf = (id) => ({
+      x: nodePos[id].x + NODE_W / 2,
+      y: nodePos[id].y + (nodeEls[id] ? nodeEls[id].offsetHeight : 90) / 2
+    });
+
+    function svgLine(p1, p2, cls) {
+      const line = document.createElementNS(SVG_NS, 'line');
+      line.setAttribute('x1', p1.x);
+      line.setAttribute('y1', p1.y);
+      line.setAttribute('x2', p2.x);
+      line.setAttribute('y2', p2.y);
+      line.setAttribute('class', cls);
+      return line;
+    }
+
+    function drawEdges() {
+      const svg = $('edgeSvg');
+      svg.innerHTML = '';
+      listEdges().filter(({ a, b }) => passesFilter(a) && passesFilter(b)).forEach(({ a, b, conn }) => {
+        const p1 = centerOf(a);
+        const p2 = centerOf(b);
+        const hot = selectedEdge
+          ? selectedEdge[0] === a && selectedEdge[1] === b
+          : selectedIssueId === a || selectedIssueId === b;
+        const pr = pullsMap[b];
+        const hit = svgLine(p1, p2, 'edge-hit');
+        const tip = document.createElementNS(SVG_NS, 'title');
+        tip.textContent = `${a} ↔ ${b}\n${conn.reasons.join('\n')}`;
+        hit.appendChild(tip);
+        hit.addEventListener('click', () => pr ? selectNode(b) : selectEdge(a, b));
+        svg.appendChild(hit);
+        svg.appendChild(svgLine(p1, p2, `edge-line${pr ? ` pull ${pr.state} ${conn.kind}` : conn.manual ? ' manual' : ''}${hot ? ' hot' : ''}${matchesSearch(a) && matchesSearch(b) ? '' : ' dim'}`));
+      });
+      if (drag && drag.mode === 'link') svg.appendChild(svgLine(centerOf(drag.id), drag.to, 'edge-draft'));
+    }
+
+    // 노드가 모두 들어가는 크기(확대 전 px)
+    function contentSize() {
+      const ids = nodeIds().filter(id => nodePos[id]);
+      return {
+        w: Math.max(0, ...ids.map(id => nodePos[id].x + NODE_W + 40)),
+        h: Math.max(0, ...ids.map(id => nodePos[id].y + (nodeEls[id] ? nodeEls[id].offsetHeight : 130) + 40))
+      };
+    }
+
+    const view = createStageView({ getSize: contentSize, fill: true });
+
+    // ── 옮겨 둔 자리: 이 브라우저에 저장소별로 저장합니다 ──
+    const positionKey = () => `vibe_tracker_map_positions_${currentRepoId}`;
+    const savePositions = () => writeStore(positionKey(), nodePos);
+
+    function loadPositions() {
+      const saved = readStore(positionKey(), {}) || {};
+      const valid = Object.entries(saved).filter(([, p]) => p && Number.isFinite(p.x) && Number.isFinite(p.y));
+      return Object.fromEntries(valid);
+    }
+
+    // 나중에 생긴 노드의 자리. 이미 놓인 것은 옮기지 않고, 이어진 이슈 가까이(없으면 맨 아래)의 빈 곳에 둡니다.
+    function placeNewNodes(ids) {
+      const CELL_W = NODE_W + 50;
+      const CELL_H = 165;
+      const edges = listEdges();
+      const isFree = (q) => q.x >= 20 && q.y >= 20 && nodeIds().every(id => !nodePos[id] ||
+        Math.abs(nodePos[id].x - q.x) >= NODE_W + 24 || Math.abs(nodePos[id].y - q.y) >= CELL_H - 20);
+      ids.forEach(id => {
+        const near = edges.filter(e => e.a === id || e.b === id).map(e => nodePos[e.a === id ? e.b : e.a]).filter(Boolean);
+        let spot = null;
+        if (near.length) {
+          const cx = near.reduce((sum, q) => sum + q.x, 0) / near.length;
+          const cy = near.reduce((sum, q) => sum + q.y, 0) / near.length;
+          for (let ring = 0; ring < 14 && !spot; ring++) {
+            const around = [];
+            for (let i = -ring; i <= ring; i++) for (let j = -ring; j <= ring; j++) {
+              if (Math.max(Math.abs(i), Math.abs(j)) === ring) around.push({ x: cx + i * CELL_W / 2, y: cy + j * CELL_H / 2 });
+            }
+            const free = around.filter(isFree);
+            const distance = (q) => Math.hypot(q.x - cx, q.y - cy);
+            if (free.length) spot = free.reduce((best, q) => distance(q) < distance(best) ? q : best);
+          }
+        }
+        if (!spot) {
+          const top = Math.max(40, contentSize().h);
+          spot = { x: 40, y: top };
+          for (let x = 40; x + NODE_W < Math.max(contentSize().w, 900); x += CELL_W) {
+            const q = { x, y: Math.max(40, top - CELL_H) };   // 마지막 줄에 빈 곳이 있으면 그 줄에
+            if (isFree(q)) { spot = q; break; }
+          }
+        }
+        nodePos[id] = spot;
+      });
+    }
+
+    // ── 검색 · 필터: 필터에 안 맞으면 숨기고, 검색에 안 맞으면 흐리게 합니다 ──
+    const issuePasses = (id) =>
+      (!filters.open || !isClosedIssue(issuesMap[id])) && (!filters.unverified || !issuesMap[id].verified);
+    // PR 은 열려 있거나, 이어진 이슈가 하나라도 보이면 남깁니다.
+    const passesFilter = (id) => issuesMap[id] ? issuePasses(id)
+      : !(filters.open || filters.unverified) || isOpenPull(pullsMap[id]) || linksOf(pullsMap[id]).some(l => issuePasses(l.issue_id));
+    const searchText = () => $('searchInput').value.trim().toLowerCase();
+    const matchesSearch = (id) => {
+      const q = searchText();
+      const rec = issuesMap[id];
+      const pr = pullsMap[id];
+      const text = pr ? `pr #${pr.number} ${pr.title} ${pr.head} ${pr.author}` : `${id} ${rec.title} ${rec.feature}`;
+      return !q || text.toLowerCase().includes(q);
+    };
+    const matchingIds = () => nodeIds().filter(id => passesFilter(id) && matchesSearch(id)).sort();
+
+    function applyFilters() {
+      Object.entries(nodeEls).forEach(([id, el]) => {
+        el.hidden = !passesFilter(id);
+        el.classList.toggle('dim', !matchesSearch(id));
+      });
+      const total = nodeIds().length;
+      $('matchCount').textContent = searchText() || filters.open || filters.unverified ? `${matchingIds().length} / ${total}건` : '';
+      drawEdges();
+    }
+
+    function toggleFilter(name, button) {
+      filters[name] = !filters[name];
+      button.classList.toggle('on', filters[name]);
+      button.setAttribute('aria-pressed', filters[name]);
+      applyFilters();
+    }
+
+    // 검색 결과를 차례로 엽니다.
+    function openNextMatch() {
+      const ids = matchingIds();
+      if (!searchText() || !ids.length) return;
+      const next = ids[(ids.indexOf(selectedIssueId) + 1) % ids.length];
+      selectNode(next);
+      nodeEls[next].scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' });
+    }
+
+    const shortTitle = (title) => esc(title.length > 52 ? title.slice(0, 52) + '…' : title);
+
+    function fillIssueNode(el, id, rec) {
+      const title = rec.title || id;
+      const pullCount = pullMode === 'none' ? 0 : pullsOfIssue(id).length;
+      el.className = 'node' + (isClosedIssue(rec) ? ' done' : '');
+      el.innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <span class="node-id">${esc(id)}</span>
+          ${rec.verified ? '<span class="pill pill-ok">이해완료</span>' : '<span class="pill pill-warn">미검증</span>'}
+        </div>
+        <div class="node-title" title="${esc(title)}">${shortTitle(title)}</div>
+        <div class="node-meta">${esc(statusLabel(rec))} · 연결 ${(rec.connections || []).length}건${pullCount ? ` · PR ${pullCount}건` : ''}</div>
+        <div class="port" title="다른 이슈로 끌어다 놓으면 연결됩니다">+</div>
+      `;
+    }
+
+    const isNewPull = (pr) => isOpenPull(pr) && seenPulls().unread.includes(pr.number);
+
+    function fillPullNode(el, pr) {
+      const [label, pill] = PULL_STATES[pr.state];
+      const links = linksOf(pr).length;
+      el.className = `node pull ${pr.state}${isNewPull(pr) ? ' new' : ''}`;
+      el.innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:4px;">
+          <span class="node-id" style="flex:1;">PR #${pr.number}</span>
+          ${isNewPull(pr) ? '<span class="pill pill-warn">NEW</span>' : ''}
+          ${isOpenPull(pr) && pr.mergeable === false ? '<span class="pill pill-hot">충돌</span>' : ''}
+          <span class="pill ${pill}">${label}</span>
+        </div>
+        <div class="node-title" title="${esc(pr.title)}">${shortTitle(pr.title)}</div>
+        <div class="node-meta">${esc(pr.author)} · → ${esc(pr.base)} · ${links ? `이슈 ${links}건` : '이어진 이슈 없음'}</div>
+      `;
+    }
+
+    function renderNodes() {
+      const layer = $('nodesLayer');
+      layer.innerHTML = '';
+      nodeEls = {};
+      nodeIds().forEach(id => {
+        const el = document.createElement('div');
+        el.dataset.id = id;
+        el.style.left = nodePos[id].x + 'px';
+        el.style.top = nodePos[id].y + 'px';
+        if (isPull(id)) fillPullNode(el, pullsMap[id]);
+        else fillIssueNode(el, id, issuesMap[id]);
+        layer.appendChild(el);
+        nodeEls[id] = el;
+      });
+      view.apply();
+      applyFilters();
+      paintSelection();
+    }
+
+    function paintSelection() {
+      Object.entries(nodeEls).forEach(([id, el]) => {
+        el.classList.toggle('active', selectedEdge ? selectedEdge.includes(id) : selectedIssueId === id);
+      });
+      drawEdges();
+    }
+
+    // ── 끌기: 노드 본문 = 옮기기, + 손잡이 = 연결 ──
+    const stagePoint = (e) => {
+      const r = $('mapStage').getBoundingClientRect();
+      return { x: (e.clientX - r.left) / view.zoom, y: (e.clientY - r.top) / view.zoom };
+    };
+    const nodeAt = (e) => {
+      const el = document.elementFromPoint(e.clientX, e.clientY);
+      const node = el && el.closest('.node');
+      return node ? node.dataset.id : null;
+    };
+    const markDrop = (id) => Object.entries(nodeEls).forEach(([k, el]) => el.classList.toggle('drop', k === id));
+
+    function onPointerDown(e) {
+      const node = e.target.closest('.node');
+      if (!node || e.button !== 0) return;
+      const id = node.dataset.id;
+      const isPort = e.target.classList.contains('port');
+      drag = { mode: isPort ? 'link' : 'move', id, startX: e.clientX, startY: e.clientY, orig: { ...nodePos[id] }, to: stagePoint(e), moved: false };
+      e.preventDefault();
+    }
+
+    function onPointerMove(e) {
+      if (!drag) return;
+      const dx = e.clientX - drag.startX;
+      const dy = e.clientY - drag.startY;
+      if (Math.abs(dx) > 3 || Math.abs(dy) > 3) drag.moved = true;
+      if (!drag.moved) return;
+      if (drag.mode === 'link') {
+        drag.to = stagePoint(e);
+        const over = nodeAt(e);
+        markDrop(over !== drag.id && !isPull(over) ? over : null);
+      } else {
+        nodePos[drag.id] = { x: Math.max(20, drag.orig.x + dx / view.zoom), y: Math.max(20, drag.orig.y + dy / view.zoom) };
+        nodeEls[drag.id].style.left = nodePos[drag.id].x + 'px';
+        nodeEls[drag.id].style.top = nodePos[drag.id].y + 'px';
+      }
+      drawEdges();
+    }
+
+    function onPointerUp(e) {
+      if (!drag) return;
+      const d = drag;
+      drag = null;
+      markDrop(null);
+      if (d.mode === 'link' && d.moved) {
+        const target = nodeAt(e);
+        drawEdges();
+        if (target && target !== d.id) connectIssues(d.id, target);
+      } else if (d.mode === 'link') {
+        startLinking(d.id);
+      } else if (d.moved) {
+        view.apply();
+        savePositions();
+      } else if (linkFrom && linkFrom !== d.id) {
+        connectIssues(linkFrom, d.id);
+      } else {
+        selectNode(d.id);
+      }
+    }
+
+    function cancelDrag() {
+      if (!drag) return;
+      drag = null;
+      markDrop(null);
+      drawEdges();
+    }
+
+    // ── 연결 만들기 · 고치기 · 끊기 ──
+    function startLinking(id) {
+      selectNode(id);
+      linkFrom = id;
+      $('mapStage').classList.add('linking');
+      renderIssueInspector(id);
+    }
+
+    function stopLinking() {
+      linkFrom = null;
+      $('mapStage').classList.remove('linking');
+    }
+
+    async function callLinkApi(path, options) {
+      try {
+        await api(`/api/repos/${currentRepoId}/links${path}`, options);
+        await fetchIssues();
+        return true;
+      } catch (err) {
+        showToast(err.message, 'error');
+        return false;
+      }
+    }
+
+    const saveLink = (a, b, note) => callLinkApi('', { method: 'PUT', body: { source_id: a, target_id: b, note } });
+
+    async function connectIssues(a, b) {
+      stopLinking();
+      if (isPull(a) || isPull(b)) {
+        showToast('PR은 직접 연결하지 않습니다. PR 제목이나 설명에 ISS-번호를 적으면 저절로 이어집니다.', 'warn');
+        return;
+      }
+      const exists = findConn(a, b);
+      // 이미 직접 연결한 쌍이면 적어 둔 이유를 지우지 않고 그 연결을 보여 줍니다.
+      if (!(exists && exists.manual) && !(await saveLink(a, b, ''))) return;
+      selectEdge(a, b);
+      const note = $('linkNote');
+      if (note) note.focus();
+    }
+
+    // ── 오른쪽 상세 ──
+    function selectNode(id) {
+      stopLinking();
+      selectedIssueId = id;
+      selectedEdge = null;
+      if (isPull(id)) markPullRead(id);
+      paintSelection();
+      if (isPull(id)) renderPullInspector(id);
+      else renderIssueInspector(id);
+    }
+
+    const issueCard = (id, note) => `
+      <div class="link-card" data-node="${esc(id)}">
+        <div style="font-weight:700; color:var(--accent);">[${esc(id)}] ${esc(issuesMap[id].title)}</div>
+        <div style="font-size:0.74rem; color:var(--muted); margin-top:3px;">${esc(statusLabel(issuesMap[id]))} · ${esc(note)}</div>
+      </div>`;
+    const pullCard = (key, note) => {
+      const pr = pullsMap[key];
+      const [label, pill] = PULL_STATES[pr.state];
+      return `
+        <div class="link-card" data-node="${esc(key)}">
+          <div style="font-weight:700;"><span class="pill ${pill}">${label}</span> #${pr.number} ${esc(pr.title)}</div>
+          <div style="font-size:0.74rem; color:var(--muted); margin-top:3px;">${esc(note)}</div>
+        </div>`;
+    };
+    const bindNodeCards = () => $('inspector').querySelectorAll('[data-node]').forEach(card =>
+      card.addEventListener('click', () => selectNode(card.dataset.node)));
+
+    function renderPullInspector(key) {
+      const pr = pullsMap[key];
+      const [label, pill] = PULL_STATES[pr.state];
+      const day = (iso) => new Date(iso).toLocaleString('sv-SE').slice(0, 16);
+      const links = linksOf(pr);
+      const facts = [
+        `<b>브랜치:</b> ${esc(pr.head)} → ${esc(pr.base)}`,
+        `<b>작성:</b> ${esc(pr.author)} · ${day(pr.created_at)}`,
+        pr.merged_at ? `<b>머지:</b> ${day(pr.merged_at)}` : pr.closed_at ? `<b>닫음:</b> ${day(pr.closed_at)}` : '',
+        isOpenPull(pr) ? `<b>커밋</b> ${pr.commit_count}건 · <b>파일</b> ${pr.file_count}개` : '',
+        isOpenPull(pr) && pr.mergeable === false ? '<b style="color:#fda4af;">충돌 있음 — 머지 전에 해결 필요</b>' : ''
+      ].filter(Boolean);
+      $('inspector').innerHTML = `
+        <h2 style="font-size:1rem;"><span class="pill ${pill}">${label}</span> <span style="color:var(--accent);">PR #${pr.number}</span> ${esc(pr.title)}</h2>
+        <div class="btn-row">
+          <a class="btn" href="/workspace?repo_id=${currentRepoId}&pull=${pr.number}">변경 내용 보기</a>
+          <a class="btn" href="${esc(pr.url)}" target="_blank" rel="noopener">GitHub에서 열기</a>
+        </div>
+        <div class="box">${facts.join('\n')}</div>
+        ${pr.body ? `<div class="box" style="max-height:260px; overflow-y:auto; flex-shrink:0;">${esc(pr.body)}</div>` : ''}
+        <div class="sec-title">이어진 이슈 (${links.length}건)</div>
+        <div>${links.map(l => issueCard(l.issue_id, l.reasons.join(' · '))).join('')
+          || '<div class="box muted">언급한 이슈도, 같은 코드를 고친 이슈도 없습니다. PR 제목이나 설명에 ISS-번호를 적으면 이어집니다.</div>'}</div>
+        ${pr.unknown_issues.length ? `<div class="box muted">이 브랜치에 아직 없는 이슈: ${esc(pr.unknown_issues.join(', '))}</div>` : ''}
+      `;
+      bindNodeCards();
+    }
+
+    function renderIssueInspector(id) {
+      const rec = issuesMap[id];
+      if (!rec) return;
+      const conns = rec.connections || [];
+      const waiting = linkFrom === id;
+      const pulls = pullsOfIssue(id);
+      const insp = $('inspector');
+      insp.innerHTML = `
+        <h2 style="font-size:1rem; color:var(--accent);">[${esc(id)}] ${esc(rec.title)}</h2>
+        <div class="btn-row">
+          <button type="button" id="linkBtn" class="${waiting ? 'on' : ''}">${waiting ? '연결할 이슈를 클릭하세요 (취소: Esc)' : '+ 다른 이슈와 연결'}</button>
+          <a class="btn" href="/workspace?repo_id=${currentRepoId}&issue_id=${encodeURIComponent(id)}">작업 상세에서 열기</a>
+        </div>
+        <div class="box"><b>기능:</b> ${esc(rec.feature || 'unassigned')}\n<b>상태:</b> ${esc(statusLabel(rec))} · <b>이해 서명:</b> ${rec.verified ? '완료' : '미검증'}</div>
+        ${rec.why_summary ? `<div class="box"><b>근본 원인 (Why)</b>\n${esc(rec.why_summary)}</div>` : ''}
+        <div style="font-size:0.84rem; font-weight:700; margin-top:4px;">연결된 이슈 (${conns.length}건)</div>
+        ${conns.length ? conns.map(c => `
+          <div class="link-card" data-peer="${esc(c.target_id)}">
+            <div style="font-weight:700; color:var(--accent);">↔ [${esc(c.target_id)}] ${esc((issuesMap[c.target_id] || {}).title)}</div>
+            <div style="font-size:0.74rem; color:var(--muted); margin-top:3px;">${esc(c.reasons.join(' · '))}</div>
+          </div>
+        `).join('') : '<div class="box" style="color:var(--muted);">아직 연결된 이슈가 없습니다. 이슈 오른쪽의 + 를 다른 이슈로 끌어다 놓으면 연결됩니다.</div>'}
+        ${pulls.length ? `<div class="sec-title">관련 PR (${pulls.length}건)</div>
+          <div>${pulls.map(key => pullCard(key, pullsMap[key].links.find(l => l.issue_id === id).reasons.join(' · '))).join('')}</div>` : ''}
+      `;
+      $('linkBtn').addEventListener('click', () => waiting ? selectNode(id) : startLinking(id));
+      bindNodeCards();
+      insp.querySelectorAll('[data-peer]').forEach(card => card.addEventListener('click', () => selectEdge(id, card.dataset.peer)));
+    }
+
+    function selectEdge(x, y) {
+      stopLinking();
+      const [a, b] = [x, y].sort();
+      const conn = findConn(a, b);
+      if (!conn) return;
+      selectedEdge = [a, b];
+      paintSelection();
+      const autoReasons = conn.reasons.filter(r => !r.startsWith('직접 연결'));
+      const insp = $('inspector');
+      insp.innerHTML = `
+        <h2 style="font-size:1rem; color:var(--accent);">${esc(a)} ↔ ${esc(b)}</h2>
+        ${[a, b].map(id => `
+          <div class="link-card" data-issue="${esc(id)}" style="margin-top:0;"><b style="color:var(--accent);">[${esc(id)}]</b> ${esc(issuesMap[id].title)}</div>
+        `).join('')}
+        <div class="box"><b>자동으로 찾은 근거</b>\n${autoReasons.length ? autoReasons.map(r => '· ' + esc(r)).join('\n') : '없음 (직접 연결한 이슈)'}</div>
+        <label for="linkNote" style="font-size:0.84rem; font-weight:700;">연결 이유</label>
+        <textarea id="linkNote" placeholder="예: 같은 원인에서 나온 문제">${esc(conn.note)}</textarea>
+        <div class="btn-row">
+          <button type="button" id="saveLinkBtn" class="primary">${conn.manual ? '이유 저장' : '직접 연결로 저장'}</button>
+          <button type="button" id="unlinkBtn" class="danger">연결 끊기</button>
+        </div>
+      `;
+      insp.querySelectorAll('[data-issue]').forEach(card => card.addEventListener('click', () => selectNode(card.dataset.issue)));
+      onClick($('saveLinkBtn'), async () => {
+        if (!(await saveLink(a, b, $('linkNote').value))) return;
+        selectEdge(a, b);
+        showToast(`${a} ↔ ${b} 연결을 저장했습니다.`, 'ok');
+      });
+      onClick($('unlinkBtn'), async () => {
+        if (await callLinkApi(`/${encodeURIComponent(a)}/${encodeURIComponent(b)}`, { method: 'DELETE' })) {
+          showToast(`${a} ↔ ${b} 연결을 끊었습니다.`, 'ok');
+          selectNode(selectedIssueId && [a, b].includes(selectedIssueId) ? selectedIssueId : a);
+        }
+      });
+    }
+
+    // ── 불러오기 ──
+    async function fetchIssues() {
+      const repoId = currentRepoId;
+      const repo = await api(`/api/repos/${repoId}`);
+      if (repoId !== currentRepoId) return;  // 그사이 다른 저장소를 골랐으면 버립니다.
+      issuesMap = (repo.data || {}).issues || {};
+      const missing = Object.keys(issuesMap).filter(id => !nodePos[id]).sort();
+      const firstLayout = Object.keys(issuesMap).length === missing.length;
+      nodePos = Object.fromEntries(Object.entries(nodePos).filter(([id]) => issuesMap[id] || id.startsWith('PR#')));
+      if (firstLayout) nodePos = computeDefaultPositions();
+      else placeNewNodes(missing);
+      repoHead = repo.last_commit_hash;
+      renderPullNodes();
+      return repo;
+    }
+
+    // 표시할 PR 이 바뀌었을 때: 자리가 없는 PR 만 놓고 다시 그립니다.
+    function renderPullNodes() {
+      placeNewNodes(shownPulls().filter(key => !nodePos[key]).sort());
+      renderNodes();
+    }
+
+    // ── PR 불러오기: 화면이 보이는 동안 주기적으로 확인합니다 ──
+    const PULL_POLL_MS = 120000;
+    let repoHead = '';
+    let pullError = '';
+
+    // 새로 들어온 PR 표시: { last: 본 것 중 가장 큰 번호, unread: 아직 눌러 보지 않은 열린 PR 번호 }
+    const seenKey = () => `vibe_tracker_map_seen_pulls_${currentRepoId}`;
+    const seenPulls = () => readStore(seenKey()) || { last: null, unread: [] };
+
+    function markPullRead(key) {
+      const seen = seenPulls();
+      const number = pullsMap[key].number;
+      if (!seen.unread.includes(number)) return;
+      writeStore(seenKey(), { ...seen, unread: seen.unread.filter(n => n !== number) });
+      if (!nodeEls[key]) return;
+      fillPullNode(nodeEls[key], pullsMap[key]);
+      applyFilters();
+    }
+
+    function announceNewPulls() {
+      const seen = seenPulls();
+      const all = Object.values(pullsMap);
+      const last = Math.max(0, ...all.map(pr => pr.number));
+      // 처음 여는 저장소에서는 이미 있던 PR 을 모두 본 것으로 칩니다.
+      const fresh = seen.last === null ? [] : all.filter(pr => pr.number > seen.last && isOpenPull(pr));
+      const unread = [...seen.unread, ...fresh.map(pr => pr.number)].filter(n => all.some(pr => pr.number === n && isOpenPull(pr)));
+      writeStore(seenKey(), { last: Math.max(last, seen.last || 0), unread });
+      fresh.sort((a, b) => a.number - b.number).forEach(pr => {
+        const ids = linksOf(pr).map(l => l.issue_id);
+        showToast(`새 PR #${pr.number} ${pr.title}\n${ids.length ? `이어진 이슈: ${ids.join(', ')}` : '이어진 이슈 없음'}`, 'ok');
+      });
+    }
+
+    async function fetchPulls() {
+      const repoId = currentRepoId;
+      let pulls;
+      try {
+        pulls = await api(`/api/repos/${repoId}/pull-links`);
+      } catch (err) {
+        if (repoId !== currentRepoId) return;
+        // GitHub 저장소가 아니면(400) 조용히 넘어가고, 같은 오류를 주기마다 되풀이해 알리지 않습니다.
+        if (err.status !== 400 && pullError !== err.message) showToast(`PR을 표시하지 못했습니다. ${err.message}`, 'warn');
+        pullError = err.message;
+        return;
+      }
+      if (repoId !== currentRepoId || drag) return;
+      pullError = '';
+      const before = JSON.stringify(pullsMap);
+      pullsMap = Object.fromEntries(pulls.map(pr => [`PR#${pr.number}`, pr]));
+      announceNewPulls();
+      if (JSON.stringify(pullsMap) === before) return;
+      renderPullNodes();
+      // 이슈를 보고 있었으면 '관련 PR' 을 채웁니다 (연결 이유를 적는 중이면 건드리지 않음).
+      if (selectedIssueId && !selectedEdge && !linkFrom) selectNode(selectedIssueId);
+    }
+
+    async function refreshMap() {
+      if (document.hidden || drag || !currentRepoId) return;
+      const repoId = currentRepoId;
+      try {
+        const state = await api(`/api/repos/${repoId}/status`);
+        if (repoId !== currentRepoId) return;
+        // 새 커밋이 들어와 다시 분석됐으면 이슈도 새로 읽습니다.
+        if (state.status === 'ready' && state.last_commit_hash !== repoHead && !drag) await fetchIssues();
+      } catch (_) {
+        return;  // 서버가 꺼져 있으면 다음 차례에 다시 확인합니다.
+      }
+      await fetchPulls();
+    }
+
+    async function loadRepoMindmap(repoId) {
+      stopLinking();
+      const keepIssue = repoId === currentRepoId ? selectedIssueId : null;   // 브랜치를 바꿔 다시 그릴 때 보던 이슈
+      currentRepoId = repoId;
+      issuesMap = {};
+      pullsMap = {};
+      pullError = '';
+      nodePos = loadPositions();
+      selectedIssueId = null;
+      selectedEdge = null;
+      const repo = await fetchIssues();
+      if (!repo) return;
+      page.watchSync(repo);
+      view.fit();
+      const first = Object.keys(issuesMap).sort((a, b) =>
+        (issuesMap[b].connections || []).length - (issuesMap[a].connections || []).length)[0];
+      if (first) selectNode(issuesMap[keepIssue] ? keepIssue : first);
+      else page.showEmpty(repo, '<div class="box">이 저장소에는 기록된 이슈가 없습니다.</div>');
+      addPulls(repoId);
+    }
+
+    // PR 은 GitHub 에 물어봐야 해서, 이슈를 먼저 보여 주고 뒤이어 붙입니다.
+    async function addPulls(repoId) {
+      await fetchPulls();
+      if (repoId !== currentRepoId) return;
+      if (!readStore(positionKey()) && shownPulls().length && !drag) {   // 옮겨 둔 자리가 없으면 PR 까지 함께 배치합니다.
+        nodePos = computeDefaultPositions();
+        renderNodes();
+      }
+      view.fit();
+    }
+
+    $('autoLayoutBtn').addEventListener('click', () => {
+      writeStore(positionKey(), null);
+      nodePos = computeDefaultPositions();
+      renderNodes();
+      view.fit();
+    });
+    $('pullModeSelect').innerHTML = Object.entries(PULL_MODES).map(([key, label]) =>
+      `<option value="${key}" ${key === pullMode ? 'selected' : ''}>${label}</option>`).join('');
+    $('pullModeSelect').addEventListener('change', (e) => {
+      pullMode = e.target.value;
+      writeStore(PULL_MODE_KEY, pullMode);
+      renderPullNodes();
+      view.fit();
+    });
+    setInterval(refreshMap, PULL_POLL_MS);
+    document.addEventListener('visibilitychange', refreshMap);
+    $('searchInput').addEventListener('input', applyFilters);
+    $('searchInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.isComposing) openNextMatch();
+    });
+    $('openOnlyBtn').addEventListener('click', (e) => toggleFilter('open', e.currentTarget));
+    $('unverifiedOnlyBtn').addEventListener('click', (e) => toggleFilter('unverified', e.currentTarget));
+    $('nodesLayer').addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', cancelDrag);
+    window.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      cancelDrag();
+      if (linkFrom) selectNode(linkFrom);
+    });
+
+    const page = createMapPage({ view, load: loadRepoMindmap });
+    page.start();
+  </script>
+</body>
+</html>

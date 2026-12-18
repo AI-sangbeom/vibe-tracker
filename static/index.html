@@ -1,0 +1,1764 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Vibe Coding Control Center</title>
+  <link rel="stylesheet" href="/static/common.css" />
+  <link rel="stylesheet" href="/static/sidebar.css" />
+  <link rel="stylesheet" href="/static/commit_view.css" />
+  <style>
+    body { display: grid; grid-template-columns: var(--sidebar-col) 1fr; }
+    .topbar-left { display: flex; align-items: center; gap: 8px; }
+    #sidebarToggleBtn { padding: 7px 11px; font-size: 0.95rem; line-height: 1.2; }
+
+    main {
+      padding: 22px 28px;
+      overflow-y: auto;
+    }
+
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 14px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .topbar-right {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .style-switcher {
+      display: inline-flex;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 3px;
+      gap: 3px;
+    }
+
+    .style-btn {
+      padding: 5px 11px;
+      border-radius: 7px;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 0.76rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .main-tabs {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 8px;
+      background: var(--sidebar);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 6px;
+      margin-bottom: 16px;
+    }
+
+    .main-tab {
+      padding: 9px 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      font-size: 0.81rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      margin-bottom: 14px;
+    }
+
+    .card h3 {
+      font-size: 0.94rem;
+      font-weight: 700;
+      margin-bottom: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .card-sub {
+      font-size: 0.75rem;
+      color: var(--muted);
+      font-weight: 500;
+    }
+
+    label {
+      display: block;
+      font-size: 0.76rem;
+      color: var(--muted);
+      margin-top: 10px;
+      font-weight: 600;
+    }
+
+    input, textarea, select {
+      width: 100%;
+      padding: 8px 11px;
+      margin-top: 5px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--field);
+      color: var(--text);
+      font-size: 0.84rem;
+      font-family: inherit;
+    }
+
+    .issue-commits { max-height: 270px; overflow-y: auto; margin: 6px 0 12px; }
+    .issue-commits .row { font-size: 0.81rem; }
+    .pull-body { max-height: 320px; overflow-y: auto; overflow-wrap: anywhere; }
+    .num-add { color: #6ee7b7; }
+    .num-del { color: #fda4af; }
+
+    .issue-section { font-size: 0.82rem; font-weight: 700; margin-top: 14px; }
+
+    .scope-tabs { display: flex; gap: 6px; margin-bottom: 8px; }
+    .scope-tab {
+      flex: 1;
+      margin: 0;
+      padding: 6px 4px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: transparent;
+      color: var(--muted);
+      font-size: 0.76rem;
+      font-weight: 700;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    .scope-tabs .slide-box { border-color: var(--accent); }
+
+    select.compact-select {
+      width: auto;
+      margin-top: 0;
+      padding: 5px 9px;
+      font-size: 0.76rem;
+    }
+
+    input:focus, textarea:focus, select:focus {
+      outline: none;
+      border-color: var(--border-strong);
+    }
+
+    textarea { min-height: 76px; resize: vertical; }
+
+    button, a.btn-link {
+      padding: 8px 13px;
+      border-radius: var(--radius-sm);
+      border: 1px solid transparent;
+      background: var(--accent);
+      color: #07101d;
+      font-weight: 700;
+      font-size: 0.81rem;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      text-decoration: none;
+    }
+
+    button:hover, a.btn-link:hover { filter: brightness(1.08); }
+    button.sec, a.btn-link.sec { background: rgba(148, 163, 184, 0.14); color: var(--text); border-color: var(--border); font-weight: 600; }
+    button.ok { background: var(--ok-soft); color: #6ee7b7; border-color: rgba(16, 185, 129, 0.35); }
+    button.ai { background: var(--ai-soft); color: #ddd6fe; border-color: rgba(167, 139, 250, 0.4); }
+    button.sm, a.btn-link.sm { padding: 5px 9px; font-size: 0.75rem; }
+    .full-btn { width: 100%; margin-top: 9px; }
+
+    .period-pills {
+      display: inline-flex;
+      gap: 5px;
+      background: rgba(5, 8, 15, 0.65);
+      padding: 4px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+    }
+
+    .period-btn {
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-size: 0.75rem;
+      background: transparent;
+      color: var(--muted);
+      border: none;
+    }
+
+    .bar-row {
+      padding: 9px 8px;
+      border-bottom: 1px solid var(--border);
+      cursor: pointer;
+      border-radius: 8px;
+    }
+    .bar-row:last-child { border-bottom: none; }
+    .bar-row:hover, .bar-row.selected { background: var(--accent-soft); }
+
+    .bar-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.81rem;
+      margin-bottom: 6px;
+      gap: 8px;
+    }
+
+    .bar-track {
+      width: 100%;
+      height: 12px;
+      background: rgba(5, 8, 15, 0.85);
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+
+    .bar-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--accent), #a78bfa);
+      border-radius: 999px;
+    }
+
+    .hist-item {
+      padding: 9px 10px;
+      border: 1px solid var(--border);
+      background: rgba(5, 8, 15, 0.65);
+      border-radius: var(--radius-sm);
+      margin-top: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+    }
+
+    .conn-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    .conn-chip {
+      padding: 5px 9px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: rgba(5, 8, 15, 0.7);
+      font-size: 0.76rem;
+      cursor: pointer;
+      color: var(--text);
+    }
+    .conn-chip:hover { border-color: var(--border-strong); background: var(--accent-soft); }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 11px;
+      margin-bottom: 14px;
+    }
+
+    .kpi {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px 14px;
+    }
+
+    .kpi .k-label { font-size: 0.74rem; color: var(--muted); }
+    .kpi .k-val { font-size: 1.3rem; font-weight: 800; margin-top: 2px; }
+
+    .tab-split {
+      display: grid;
+      grid-template-columns: 380px 1fr;
+      gap: 16px;
+      align-items: start;
+    }
+
+    .analytics-grid {
+      display: grid;
+      grid-template-columns: 1.25fr 1fr;
+      gap: 16px;
+      align-items: start;
+    }
+
+    .nav-scroll {
+      max-height: 540px;
+      overflow-y: auto;
+      margin-top: 8px;
+      padding-right: 4px;
+    }
+
+    .sticky-detail {
+      position: sticky;
+      top: 0;
+    }
+
+    .row {
+      padding: 9px 8px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .row:last-child { border-bottom: none; }
+    .row:hover, .row.selected { background: var(--accent-soft); }
+
+    .box {
+      background: var(--field);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--accent);
+      padding: 12px 14px;
+      border-radius: var(--radius-sm);
+      margin-top: 10px;
+      white-space: pre-wrap;
+      font-size: 0.84rem;
+    }
+    .box.warn { border-left-color: var(--warn); }
+
+    pre {
+      background: #05080f;
+      border: 1px solid var(--border);
+      padding: 14px;
+      border-radius: var(--radius-sm);
+      overflow-x: auto;
+      font-size: 0.8rem;
+      white-space: pre-wrap;
+      max-height: 460px;
+      overflow-y: auto;
+      margin-top: 10px;
+    }
+
+    .sync-banner {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 14px;
+      padding: 10px 14px;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      background: var(--accent-soft);
+      font-size: 0.82rem;
+    }
+    .spinner {
+      width: 14px;
+      height: 14px;
+      flex-shrink: 0;
+      border: 2px solid var(--border-strong);
+      border-top-color: transparent;
+      border-radius: 50%;
+      animation: spin 0.9s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 4s; } }
+
+    .brief { border: 1px solid rgba(167, 139, 250, 0.4); border-radius: var(--radius-sm); margin-top: 10px; overflow: hidden; }
+    .brief-hd { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 9px 12px; background: var(--ai-soft); font-size: 0.8rem; font-weight: 700; }
+    .brief-note { padding: 8px 12px 0; font-size: 0.76rem; color: #fcd34d; }
+    .brief-part { padding: 10px 12px; }
+    .brief-part + .brief-part { border-top: 1px solid var(--border); }
+    .brief-part-hd { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 0.78rem; font-weight: 700; color: #ddd6fe; }
+    .brief-text { margin-top: 4px; font-size: 0.83rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .brief-text code { padding: 1px 4px; border-radius: 4px; background: var(--field); font-size: 0.78rem; }
+    .brief details { padding: 8px 12px; border-top: 1px solid var(--border); font-size: 0.76rem; color: var(--muted); }
+    .brief details > summary { cursor: pointer; }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 4, 10, 0.75);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 50;
+    }
+    .modal-backdrop.open { display: flex; }
+
+    .modal {
+      width: min(740px, 95vw);
+      max-height: 86vh;
+      background: var(--panel);
+      border: 1px solid var(--border-strong);
+      border-radius: 14px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .modal-hd {
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-weight: 800;
+    }
+
+    .modal-bd {
+      padding: 16px 18px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .guide-item {
+      background: rgba(5, 8, 15, 0.65);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 11px 13px;
+      font-size: 0.82rem;
+    }
+
+    @media (max-width: 1060px) {
+      .main-tabs { grid-template-columns: repeat(2, 1fr); }
+      .analytics-grid { grid-template-columns: 1fr; }
+    }
+
+    @media (max-width: 980px) {
+      body { grid-template-columns: 1fr; height: auto; overflow: auto; }
+      .kpi-grid, .tab-split, .main-tabs { grid-template-columns: 1fr; }
+      .nav-scroll { max-height: 280px; }
+      .sticky-detail { position: static; }
+    }
+  </style>
+</head>
+<body>
+  <aside id="sidebar"></aside>
+
+  <main id="mainScroll">
+    <div class="topbar">
+      <div class="topbar-left">
+        <button id="sidebarToggleBtn" class="sec" type="button" aria-controls="sidebar">☰</button>
+        <div class="style-switcher" role="group" aria-label="테마 스타일 선택">
+          <button class="style-btn active" data-style-choice="linear" type="button">Linear 톤</button>
+          <button class="style-btn" data-style-choice="github" type="button">GitHub 톤</button>
+          <button class="style-btn" data-style-choice="sentry" type="button">Sentry 톤</button>
+        </div>
+      </div>
+      <div class="topbar-right">
+        <a id="featuremapNavLink" class="btn-link sec sm" href="/">← 기능 맵 (메인)</a>
+        <a id="mindmapNavLink" class="btn-link sec sm" href="/mindmap">이슈 마인드 맵</a>
+        <span id="aiKeyBadge" class="pill pill-info">AI: 로컬 초안 모드</span>
+        <button id="openAiSettingsBtn" class="ai sm" type="button">AI 키 설정</button>
+        <button id="openGuideBtn" class="sec sm" type="button">사용 가이드</button>
+      </div>
+    </div>
+    <div id="mainView"></div>
+  </main>
+
+  <!-- 저장소 브랜치·Token 설정 팝업 -->
+  <div id="repoSettingsModal" class="modal-backdrop">
+    <div class="modal" style="width:min(540px, 95vw);">
+      <div class="modal-hd">
+        <span id="repoSettingsTitle">저장소 설정</span>
+        <button id="closeRepoSettingsBtn" class="sec sm" type="button">닫기</button>
+      </div>
+      <div class="modal-bd" id="repoSettingsBody"></div>
+    </div>
+  </div>
+
+  <!-- AI API 키 설정 모달 -->
+  <div id="aiModal" class="modal-backdrop">
+    <div class="modal" style="width:min(540px, 95vw);">
+      <div class="modal-hd">
+        <span>AI 브리핑 API 키 설정</span>
+        <button id="closeAiBtn" class="sec sm" type="button">닫기</button>
+      </div>
+      <div class="modal-bd">
+        <div class="repo-meta" style="font-size:0.8rem;">
+          키를 입력하지 않아도 Diff 기반 로컬 초안이 생성되며, 키를 저장하면 실제 LLM이 원인·트레이드오프·확인 질문을 분석합니다.
+        </div>
+        <label>우선 사용할 AI 제공자</label>
+        <select id="aiProviderSelect">
+          <option value="auto">자동 (Gemini 우선, 없으면 OpenAI)</option>
+          <option value="gemini">Google Gemini (gemini-2.0-flash)</option>
+          <option value="openai">OpenAI (gpt-4o-mini)</option>
+        </select>
+        <label>Gemini API Key <span id="geminiStatusTag" class="card-sub"></span></label>
+        <input id="geminiKeyInput" type="password" placeholder="AIza... (비워두면 기존 값 유지)" />
+        <label>OpenAI API Key <span id="openaiStatusTag" class="card-sub"></span></label>
+        <input id="openaiKeyInput" type="password" placeholder="sk-... (비워두면 기존 값 유지)" />
+        <div style="display:flex; gap:8px; margin-top:12px;">
+          <button id="clearAiKeysBtn" class="sec" type="button" style="flex:1;">저장된 키 비우기</button>
+          <button id="saveAiBtn" type="button" style="flex:2;">AI 설정 저장</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 이해 정리 모달 (이슈별 원인 · 해결 · 주의사항, 새 이슈 기록) -->
+  <div id="understandingModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-hd">
+        <span id="understandingTitle">이해 정리</span>
+        <button id="closeUnderstandingBtn" class="sec sm" type="button">닫기</button>
+      </div>
+      <div class="modal-bd" id="understandingBody"></div>
+    </div>
+  </div>
+
+  <!-- 사용 가이드 모달 -->
+  <div id="guideModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-hd">
+        <span>사용 가이드</span>
+        <button id="closeGuideBtn" class="sec sm" type="button">닫기</button>
+      </div>
+      <div class="modal-bd">
+        <div class="guide-item"><b>1. 이슈 &amp; 연결된 커밋:</b> 이슈를 고르면 그 이슈와 연결된 커밋이 나오고, 커밋을 누르면 아래에 Diff가 표시됩니다. 연결된 이슈 칩을 누르면 연관 이슈로 바로 이동합니다. 원인·해결·주의사항 메모와 이해완료 서명은 '이해 정리' 버튼을 누르면 뜨는 팝업에서 적습니다.</div>
+        <div class="guide-item"><b>2. 커밋 Diff &amp; AI 브리핑:</b> 최근 커밋의 실제 코드 변경 내역(Diff)과 AI 브리핑·확인 질문을 넓은 화면에서 확인합니다.</div>
+        <div class="guide-item"><b>3. 파일 핫스팟 &amp; 안전 지시서:</b> 이슈가 누적된 파일의 과거 맥락이 담긴 에이전트 안전 지시서를 복사합니다.</div>
+        <div class="guide-item"><b>4. 기간별 수정 통계 &amp; 마인드 맵:</b> 기간별 수정 횟수 막대 그래프와 변경 이력을 확인하고, 상단 <b>[이슈 마인드 맵]</b>에서 이슈 간 연결 지점을, <b>[기능 맵 (메인)]</b>에서 분야별 기능과 걸려 있는 이슈를 살펴보세요.</div>
+        <div class="guide-item"><b>5. Pull Request:</b> GitHub에 올라온 PR을 열림·머지됨·닫힘으로 나눠 봅니다. PR을 고르면 설명, 관련 이슈, 커밋, 바뀐 파일의 Diff가 나옵니다. 보기 전용이며 승인·머지는 GitHub에서 합니다.</div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/common.js" onerror="document.write('<p style=&quot;padding:20px&quot;>화면 파일을 불러오지 못했습니다. 서버를 다시 실행해 주세요 (python vibe_tracker_app.py).</p>')"></script>
+  <script src="/static/sidebar.js"></script>
+  <script src="/static/commit_view.js"></script>
+  <script>
+    const SORT_STORAGE_KEY = 'vibe_tracker_issue_sort';
+    const SCOPE_STORAGE_KEY = 'vibe_tracker_issue_scope';
+    const ISSUE_SCOPES = { all: '모든 이슈', open: '미해결 이슈', closed: '닫힌 이슈' };
+    let issueSortMode = localStorage.getItem(SORT_STORAGE_KEY) || 'issue_desc';
+    let issueScope = localStorage.getItem(SCOPE_STORAGE_KEY);
+    if (!ISSUE_SCOPES[issueScope]) issueScope = 'all';
+    let activeTab = 'issues';
+    const PULL_SCOPES = { open: '열림', merged: '머지됨', closed: '닫힘', all: '전체' };
+    const PULL_STATES = {
+      open: ['열림', 'pill-ok'], draft: ['초안', 'pill-warn'], merged: ['머지됨', 'pill-ai'], closed: ['닫힘', 'pill-hot']
+    };
+    let pullScope = 'open';
+    let focusPullNumber = 0;
+    let analyticsPeriod = '14d';
+    let currentRepoId = null;
+    let currentRepoMeta = null;
+    let currentRepoData = null;
+    let selectedIssueId = '';   // 이슈 탭에서 보고 있는 이슈 — 동기화가 끝나 다시 그릴 때 그대로 엽니다.
+    let aiSettingsState = { ai_provider: 'auto', has_gemini_key: false, has_openai_key: false };
+
+    function parseIssueNum(issueId) {
+      const m = String(issueId || '').match(/(\d+)/);
+      return m ? parseInt(m[1], 10) : -1;
+    }
+
+    const inIssueScope = (iss, scope) => scope === 'all' || isClosedIssue(iss) === (scope === 'closed');
+
+    function sortIssuesList(rawIssues, mode) {
+      const list = [...rawIssues];
+      if (mode === 'issue_asc') {
+        return list.sort((a, b) => {
+          const na = parseIssueNum(a.issue_id);
+          const nb = parseIssueNum(b.issue_id);
+          if (na !== nb) return na - nb;
+          return String(a.issue_id).localeCompare(String(b.issue_id));
+        });
+      }
+      if (mode === 'unverified') {
+        return list.sort((a, b) => {
+          const vDiff = Number(Boolean(a.verified)) - Number(Boolean(b.verified));
+          if (vDiff !== 0) return vDiff;
+          return parseIssueNum(b.issue_id) - parseIssueNum(a.issue_id);
+        });
+      }
+      return list.sort((a, b) => {
+        const na = parseIssueNum(a.issue_id);
+        const nb = parseIssueNum(b.issue_id);
+        if (na !== nb) return nb - na;
+        return String(b.issue_id).localeCompare(String(a.issue_id));
+      });
+    }
+
+    function applyStyle(styleName) {
+      const style = STYLES.includes(styleName) ? styleName : 'linear';
+      document.body.dataset.style = style;
+      localStorage.setItem(STYLE_STORAGE_KEY, style);
+      document.querySelectorAll('.style-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.styleChoice === style);
+      });
+    }
+
+    const sidebar = createSidebar({
+      storeKey: 'vibe_tracker_sidebar_open',
+      getCurrentId: () => currentRepoId,
+      onPick: (id) => selectRepo(id)
+    });
+
+    function openGuide() { document.getElementById('guideModal').classList.add('open'); }
+    function closeGuide() { document.getElementById('guideModal').classList.remove('open'); }
+    function closeRepoSettingsModal() { document.getElementById('repoSettingsModal').classList.remove('open'); }
+
+    function updateMindmapLink() {
+      const query = currentRepoId ? `?repo_id=${currentRepoId}` : '';
+      document.getElementById('mindmapNavLink').href = `/mindmap${query}`;
+      document.getElementById('featuremapNavLink').href = `/${query}`;
+    }
+
+    function openRepoSettingsModal() {
+      if (!currentRepoMeta) return;
+      const repo = currentRepoMeta;
+      document.getElementById('repoSettingsTitle').textContent = `${repo.name} — 브랜치 & Token 설정`;
+      const body = document.getElementById('repoSettingsBody');
+      body.innerHTML = `
+        <div class="repo-meta" style="font-size:0.8rem;">현재 HEAD: <b>${esc(repo.last_commit_hash || '-')}</b> · 마지막 동기화: ${esc(repo.last_synced_at || '-')}</div>
+        <label>브랜치 이름</label>
+        <input id="modalBranchInput" value="${esc(repo.branch)}" placeholder="예: main, dev, feat/login" />
+        <button id="modalSwitchBranchBtn" class="sec full-btn" type="button">브랜치 전환 &amp; 동기화</button>
+        ${repo.is_local_source ? '' : `
+          <label style="margin-top:14px;">GitHub Token (현재: ${repo.has_token ? '저장됨' : '미설정'})</label>
+          <input id="modalTokenInput" type="password" placeholder="새 Personal Access Token 입력" />
+          <button id="modalSaveTokenBtn" class="sec full-btn" type="button">Token 저장 &amp; 동기화</button>
+        `}
+      `;
+
+      const saveSetting = async (path, body, message) => {
+        await api(`/api/repos/${repo.id}/${path}`, { method: 'PUT', body });
+        closeRepoSettingsModal();
+        showToast(message, 'ok');
+        await selectRepo(repo.id);
+      };
+      onClick(document.getElementById('modalSwitchBranchBtn'), async () => {
+        const branch = document.getElementById('modalBranchInput').value.trim();
+        if (!branch) return showToast('브랜치 이름을 입력해 주세요.', 'warn');
+        await saveSetting('branch', { branch }, `'${branch}' 브랜치로 바꾸고 동기화를 시작했습니다.`);
+      });
+      const tokBtn = document.getElementById('modalSaveTokenBtn');
+      if (tokBtn) onClick(tokBtn, () => saveSetting(
+        'token', { github_token: document.getElementById('modalTokenInput').value.trim() }, 'Token을 저장하고 동기화를 시작했습니다.'
+      ));
+
+      document.getElementById('repoSettingsModal').classList.add('open');
+    }
+
+    function renderAiBadge() {
+      const badge = document.getElementById('aiKeyBadge');
+      const hasAny = aiSettingsState.has_gemini_key || aiSettingsState.has_openai_key;
+      if (hasAny) {
+        badge.className = 'pill pill-ai';
+        badge.textContent = `AI: ${aiSettingsState.ai_provider.toUpperCase()} 키 활성`;
+      } else {
+        badge.className = 'pill pill-info';
+        badge.textContent = 'AI: 로컬 초안 모드';
+      }
+      document.getElementById('geminiStatusTag').textContent = aiSettingsState.has_gemini_key ? '(등록됨)' : '(미등록)';
+      document.getElementById('openaiStatusTag').textContent = aiSettingsState.has_openai_key ? '(등록됨)' : '(미등록)';
+    }
+
+    async function loadAiSettings() {
+      try {
+        aiSettingsState = await api('/api/settings/ai');
+        renderAiBadge();
+      } catch (_) { /* 저장소 목록을 읽을 때 같은 오류를 알려 줍니다. */ }
+    }
+
+    function openAiModal() {
+      document.getElementById('aiProviderSelect').value = aiSettingsState.ai_provider || 'auto';
+      document.getElementById('geminiKeyInput').value = '';
+      document.getElementById('openaiKeyInput').value = '';
+      renderAiBadge();
+      document.getElementById('aiModal').classList.add('open');
+    }
+
+    function closeAiModal() {
+      document.getElementById('aiModal').classList.remove('open');
+    }
+
+    async function saveAiModalSettings(clearKeys = false) {
+      const payload = {
+        ai_provider: document.getElementById('aiProviderSelect').value,
+        gemini_api_key: clearKeys ? '' : document.getElementById('geminiKeyInput').value.trim(),
+        openai_api_key: clearKeys ? '' : document.getElementById('openaiKeyInput').value.trim(),
+      };
+      if (!clearKeys) {
+        if (!payload.gemini_api_key && aiSettingsState.has_db_gemini) delete payload.gemini_api_key;
+        if (!payload.openai_api_key && aiSettingsState.has_db_openai) delete payload.openai_api_key;
+      }
+      aiSettingsState = await api('/api/settings/ai', { method: 'PUT', body: payload });
+      renderAiBadge();
+      closeAiModal();
+      showToast(clearKeys ? '저장된 API 키를 비웠습니다.' : 'AI 설정을 저장했습니다.', 'ok');
+    }
+
+    function renderOnboarding() {
+      sidebar.show(true);   // 저장소 연결 칸이 사이드바에 있으므로, 닫아 두었어도 보여 줍니다.
+      document.getElementById('mainView').innerHTML = `
+        <div class="card">
+          <span class="pill pill-info">온보딩</span>
+          <h2 style="font-size:1.18rem; margin-top:8px;">풀-와이드 탭과 이슈 마인드 맵으로 개발 맥락을 파악하세요</h2>
+          <p class="repo-meta" style="font-size:0.84rem; margin-top:4px;">
+            왼쪽에서 Git 저장소(비공개면 Token 포함) 또는 로컬 저장소 경로를 연결하면 이슈 연결 지점, 마인드 맵, 기간별 수정 그래프와 변경 이력을 확인할 수 있습니다.
+          </p>
+        </div>
+      `;
+    }
+
+    async function loadRepos() {
+      const repos = await sidebar.load();
+      if (!repos || currentRepoId) return;
+
+      const params = new URLSearchParams(window.location.search);
+      const queryRepoId = parseInt(params.get('repo_id') || '0', 10);
+      const queryIssueId = (params.get('issue_id') || '').toUpperCase();
+      focusPullNumber = parseInt(params.get('pull') || '0', 10);   // 이슈 맵의 '변경 내용 보기'
+      if (focusPullNumber) activeTab = 'pulls';
+      if (queryRepoId && repos.some(x => x.id === queryRepoId)) {
+        await selectRepo(queryRepoId, queryIssueId);
+      } else {
+        renderOnboarding();
+      }
+    }
+
+    let syncWatch = null;
+
+    function syncBannerHtml(stage = '') {
+      const now = stage || '동기화를 기다리는 중';
+      return `<div class="sync-banner" id="syncBanner" role="status"><span class="spinner"></span><span><b>동기화 중</b> · <span id="syncStage">${esc(now)}</span></span></div>`;
+    }
+
+    // 동기화가 끝날 때까지 상태만 가볍게 물어보고, 끝나면 상세를 한 번 다시 읽습니다.
+    function watchSync(id) {
+      const watch = { id };
+      syncWatch = watch;
+      let failures = 0;
+      const tick = async () => {
+        let delay = 1500;
+        try {
+          const state = await api(`/api/repos/${id}/status`);
+          if (syncWatch !== watch) return;
+          failures = 0;
+          if (!isSyncing(state)) {
+            syncWatch = null;
+            await selectRepo(id, selectedIssueId);
+            return;
+          }
+          paintSyncStage(state.stage);
+        } catch (err) {
+          if (syncWatch !== watch) return;
+          if (err.status === 404) {   // 그사이 지워진 저장소
+            syncWatch = null;
+            currentRepoId = null;
+            renderOnboarding();
+            loadRepos();
+            return;
+          }
+          failures += 1;
+          delay = Math.min(15000, 1500 * 2 ** failures);
+          paintSyncStage('서버에 연결하지 못해 다시 시도하는 중');
+        }
+        setTimeout(tick, delay);
+      };
+      setTimeout(tick, 1000);
+    }
+
+    function paintSyncStage(stage) {
+      const el = document.getElementById('syncStage');
+      if (el && stage && el.textContent !== stage) el.textContent = stage;
+    }
+
+    let selectSeq = 0;
+    async function selectRepo(id, focusIssueId = '') {
+      const seq = ++selectSeq;
+      syncWatch = null;
+      if (id !== currentRepoId) selectedIssueId = '';
+      currentRepoId = id;
+      writeStore(LAST_REPO_KEY, id);
+      updateMindmapLink();
+      loadRepos();
+      let repo;
+      try {
+        repo = await api(`/api/repos/${id}`);
+      } catch (err) {
+        if (seq === selectSeq) showToast(err.message, 'error');
+        return;
+      }
+      if (seq !== selectSeq) return;  // 그사이 다른 저장소를 골랐으면 그리지 않습니다.
+      currentRepoMeta = repo;
+      currentRepoData = repo.data || {};
+      const main = document.getElementById('mainView');
+
+      if (repo.status === 'error') {
+        renderSyncError(repo);
+        return;
+      }
+      if (isSyncing(repo)) watchSync(id);
+      if (!currentRepoData.summary) {  // 처음 받는 중이라 보여 줄 것이 아직 없음
+        main.innerHTML = `${syncBannerHtml()}<div class="card"><h3>${esc(repo.name)} (${esc(repo.branch || '기본')})</h3><div class="repo-meta">처음 받는 저장소는 크기에 따라 1~2분 걸릴 수 있습니다. 끝나면 자동으로 나타납니다.</div></div>`;
+        return;
+      }
+      const scrollTop = document.getElementById('mainScroll').scrollTop;
+      renderRepoDetail(repo, focusIssueId);
+      document.getElementById('mainScroll').scrollTop = scrollTop;
+    }
+
+    function renderSyncError(repo) {
+      document.getElementById('mainView').innerHTML = `
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+            <h3 style="color:#fda4af; margin:0;">동기화 오류: ${esc(repo.name)}</h3>
+            <div style="display:flex; gap:8px;">
+              <button id="errSettingsBtn" class="sec sm" type="button">브랜치·Token 설정</button>
+              <button id="errRetryBtn" class="sm" type="button">다시 동기화</button>
+            </div>
+          </div>
+          <pre>${esc(repo.error_message)}</pre>
+        </div>
+      `;
+      document.getElementById('errSettingsBtn').addEventListener('click', openRepoSettingsModal);
+      onClick(document.getElementById('errRetryBtn'), async () => {
+        await api(`/api/repos/${repo.id}/sync`, { method: 'POST' });
+        await selectRepo(repo.id);
+      });
+    }
+
+    function renderRepoDetail(repo, focusIssueId) {
+      const main = document.getElementById('mainView');
+      const s = currentRepoData.summary || {};
+      const verifyRate = s.total_issues ? Math.round(((s.verified_issues ?? 0) / s.total_issues) * 100) : 0;
+
+      main.innerHTML = `
+        ${isSyncing(repo) ? syncBannerHtml('끝나면 새 내용으로 바뀝니다') : ''}
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+            <div>
+              <h2 style="font-size:1.18rem; font-weight:800;">
+                ${esc(repo.name)}
+                <span class="pill pill-ok" style="margin-left:6px;">${esc(repo.branch || '기본')}</span>
+                <span class="pill pill-info" style="margin-left:4px;">HEAD ${esc(repo.last_commit_hash || '-')}</span>
+              </h2>
+              <div class="repo-meta">${esc(repo.git_url)} · 마지막 동기화 ${esc(repo.last_synced_at || '-')}</div>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button id="newIssueBtn" type="button">+ 새 이슈 기록</button>
+              <button id="openRepoSettingsBtn" class="sec" type="button">브랜치·Token 설정</button>
+              <button id="refreshRepoBtn" class="sec" type="button">새로고침</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi"><div class="k-label">전체 이슈</div><div class="k-val">${s.total_issues ?? 0}</div></div>
+          <div class="kpi"><div class="k-label">이해 완료율</div><div class="k-val" style="color:#6ee7b7;">${verifyRate}%</div></div>
+          <div class="kpi"><div class="k-label">미검증 이슈</div><div class="k-val" style="color:#fcd34d;">${s.unverified_issues ?? 0}</div></div>
+          <div class="kpi"><div class="k-label">핫스팟 파일</div><div class="k-val" style="color:#fda4af;">${s.hotspot_files ?? 0}</div></div>
+        </div>
+
+        <div class="main-tabs">
+          <button class="main-tab ${activeTab === 'issues' ? 'active' : ''}" data-tab="issues" type="button">1. 이슈 &amp; 연결된 커밋</button>
+          <button class="main-tab ${activeTab === 'commits' ? 'active' : ''}" data-tab="commits" type="button">2. 커밋 Diff &amp; AI 브리핑</button>
+          <button class="main-tab ${activeTab === 'files' ? 'active' : ''}" data-tab="files" type="button">3. 파일 핫스팟 &amp; 안전 지시서</button>
+          <button class="main-tab ${activeTab === 'analytics' ? 'active' : ''}" data-tab="analytics" type="button">4. 기간별 수정 통계 &amp; 분석</button>
+          <button class="main-tab ${activeTab === 'pulls' ? 'active' : ''}" data-tab="pulls" type="button">5. Pull Request</button>
+        </div>
+
+        <div id="tabWorkspace"></div>
+      `;
+
+      document.getElementById('openRepoSettingsBtn').addEventListener('click', openRepoSettingsModal);
+      document.getElementById('refreshRepoBtn').addEventListener('click', () => selectRepo(repo.id, selectedIssueId));
+      document.getElementById('newIssueBtn').addEventListener('click', () => openUnderstandingModal(null));
+      document.querySelectorAll('.main-tab').forEach(btn => {
+        btn.addEventListener('click', () => openTab(btn.dataset.tab));
+      });
+      slideChoice(main.querySelector('.main-tabs'), 'tab');
+
+      renderActiveTab(focusIssueId);
+    }
+
+    function openTab(tab, focusIssueId = '') {
+      activeTab = tab;
+      document.querySelectorAll('.main-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+      renderActiveTab(focusIssueId);
+    }
+
+    function renderActiveTab(focusIssueId = '') {
+      const wrap = document.getElementById('tabWorkspace');
+      if (!wrap || !currentRepoData) return;
+
+      if (activeTab === 'issues') {
+        const allIssues = Object.values(currentRepoData.issues || {});
+        // 마인드 맵이나 연결 칩으로 연 이슈가 지금 보기에 없으면 '모든 이슈'로 보여 줍니다.
+        const focusIssue = (currentRepoData.issues || {})[focusIssueId];
+        if (focusIssue && !inIssueScope(focusIssue, issueScope)) issueScope = 'all';
+        const listIssues = () => sortIssuesList(allIssues.filter(i => inIssueScope(i, issueScope)), issueSortMode);
+        const orderedIssues = listIssues();
+        const targetIssue = focusIssueId
+          ? (orderedIssues.find(x => x.issue_id === focusIssueId) || orderedIssues[0] || null)
+          : (orderedIssues[0] || null);
+
+        wrap.innerHTML = `
+          <div class="tab-split">
+            <div class="card" id="issueNavCard">
+              <h3>
+                <span>이슈 목록</span>
+                <select id="issueSortSelect" class="compact-select" aria-label="이슈 정렬 기준">
+                  <option value="issue_desc" ${issueSortMode === 'issue_desc' ? 'selected' : ''}>번호 내림차순</option>
+                  <option value="issue_asc" ${issueSortMode === 'issue_asc' ? 'selected' : ''}>번호 오름차순</option>
+                  <option value="unverified" ${issueSortMode === 'unverified' ? 'selected' : ''}>미검증 우선</option>
+                </select>
+              </h3>
+              <div class="scope-tabs" role="group" aria-label="이슈 상태로 나눠 보기">
+                ${Object.entries(ISSUE_SCOPES).map(([key, label]) => `
+                  <button type="button" class="scope-tab ${key === issueScope ? 'active' : ''}" data-scope="${key}" aria-pressed="${key === issueScope}">${label} ${allIssues.filter(i => inIssueScope(i, key)).length}</button>
+                `).join('')}
+              </div>
+              <input id="issueFilterInput" placeholder="이슈 번호 또는 제목 검색..." />
+              <div class="nav-scroll" id="issueNavList"></div>
+            </div>
+            <div class="card sticky-detail" id="issueDetailCard"></div>
+          </div>
+        `;
+        const listEl = document.getElementById('issueNavList');
+        const filterEl = document.getElementById('issueFilterInput');
+        const sortEl = document.getElementById('issueSortSelect');
+
+        function paintIssues(query = '', selectedId = '') {
+          const q = query.trim().toLowerCase();
+          const filtered = listIssues().filter(i =>
+            !q || i.issue_id.toLowerCase().includes(q) || (i.title || '').toLowerCase().includes(q)
+          );
+          listEl.innerHTML = '';
+          if (!filtered.length) {
+            listEl.innerHTML = '<div class="repo-meta">조건에 맞는 이슈가 없습니다.</div>';
+            return;
+          }
+          filtered.forEach((iss, idx) => {
+            const isSel = selectedId ? iss.issue_id === selectedId : (idx === 0 && !q);
+            const row = document.createElement('div');
+            row.className = 'row' + (isSel ? ' selected' : '');
+            const connCount = (iss.connections || []).length;
+            row.innerHTML = `
+              <div>
+                <div style="font-size:0.83rem; font-weight:700;">[${esc(iss.issue_id)}] ${esc(iss.title)}</div>
+                <div class="repo-meta">커밋 ${(iss.commits || []).length}건${connCount ? ` · 연결 이슈 ${connCount}건` : ''}${iss.verified ? ' · 이해완료' : ''}</div>
+              </div>
+              <span class="pill ${isClosedIssue(iss) ? 'pill-ok' : 'pill-warn'}">${esc(statusLabel(iss))}</span>
+            `;
+            row.addEventListener('click', () => {
+              document.querySelectorAll('#issueNavList .row').forEach(r => r.classList.remove('selected'));
+              row.classList.add('selected');
+              renderIssueDetail(iss);
+            });
+            listEl.appendChild(row);
+          });
+        }
+
+        sortEl.addEventListener('change', (e) => {
+          issueSortMode = e.target.value;
+          localStorage.setItem(SORT_STORAGE_KEY, issueSortMode);
+          const nextSorted = listIssues();
+          paintIssues(filterEl.value, nextSorted[0]?.issue_id || '');
+          if (nextSorted.length) renderIssueDetail(nextSorted[0]);
+        });
+
+        slideChoice(wrap.querySelector('.scope-tabs'), 'issueScope');
+        document.querySelectorAll('.scope-tab').forEach(btn => {
+          btn.addEventListener('click', () => {
+            issueScope = btn.dataset.scope;
+            localStorage.setItem(SCOPE_STORAGE_KEY, issueScope);
+            renderActiveTab();
+          });
+        });
+
+        filterEl.addEventListener('input', (e) => paintIssues(e.target.value, selectedIssueId));
+        paintIssues('', targetIssue?.issue_id || '');
+        renderIssueDetail(targetIssue);
+
+      } else if (activeTab === 'commits') {
+        const commits = (currentRepoData.recent_commits || []).slice(0, 30);
+        wrap.innerHTML = `
+          <div class="tab-split">
+            <div class="card" id="commitNavCard">
+              <h3><span>최근 커밋</span><span class="card-sub">선택 시 Diff 표시</span></h3>
+              <div class="nav-scroll" id="commitNavList"></div>
+            </div>
+            <div class="card sticky-detail" id="commitDetailCard"><h3><span>코드 Diff &amp; AI 브리핑</span><span class="card-sub">넓은 뷰어</span></h3></div>
+          </div>
+        `;
+        const listEl = document.getElementById('commitNavList');
+        if (!commits.length) {
+          listEl.innerHTML = '<div class="repo-meta">커밋이 없습니다.</div>';
+          document.getElementById('commitDetailCard').innerHTML += '<div class="box warn">표시할 커밋이 없습니다.</div>';
+        } else {
+          commits.forEach((c, idx) => {
+            const row = document.createElement('div');
+            row.className = 'row' + (idx === 0 ? ' selected' : '');
+            row.innerHTML = `
+              <div style="font-size:0.81rem;">
+                <div><span class="pill pill-info" style="margin-right:5px;">${esc(c.hash)}</span><strong>${esc(c.message)}</strong></div>
+                <div class="repo-meta">${esc(c.date)} · ${esc(c.author)}</div>
+              </div>
+            `;
+            row.addEventListener('click', () => {
+              document.querySelectorAll('#commitNavList .row').forEach(r => r.classList.remove('selected'));
+              row.classList.add('selected');
+              renderCommitViewer(c);
+            });
+            listEl.appendChild(row);
+          });
+          renderCommitViewer(commits[0]);
+        }
+
+      } else if (activeTab === 'files') {
+        const files = (currentRepoData.files || []).filter(f => f.issue_count > 0 || f.commit_count > 0).slice(0, 40);
+        wrap.innerHTML = `
+          <div class="tab-split">
+            <div class="card" id="fileNavCard">
+              <h3><span>파일 핫스팟</span><span class="card-sub">이슈·커밋 순</span></h3>
+              <input id="fileFilterInput" placeholder="파일 경로 검색..." />
+              <div class="nav-scroll" id="fileNavList"></div>
+            </div>
+            <div class="card sticky-detail" id="fileDetailCard"><h3><span>에이전트 안전 지시서</span><span class="card-sub">과거 맥락 포함</span></h3></div>
+          </div>
+        `;
+        const listEl = document.getElementById('fileNavList');
+        const filterEl = document.getElementById('fileFilterInput');
+
+        function paintFiles(query = '') {
+          const q = query.trim().toLowerCase();
+          const filtered = files.filter(f => !q || f.path.toLowerCase().includes(q));
+          listEl.innerHTML = '';
+          if (!filtered.length) {
+            listEl.innerHTML = '<div class="repo-meta">조건에 맞는 파일이 없습니다.</div>';
+            return;
+          }
+          filtered.forEach((f, idx) => {
+            const row = document.createElement('div');
+            row.className = 'row' + (idx === 0 && !q ? ' selected' : '');
+            row.innerHTML = `
+              <div>
+                <div style="font-size:0.82rem; font-weight:700; overflow-wrap:anywhere;">${esc(f.path)}</div>
+                <div class="repo-meta">이슈 ${f.issue_count}건 · 커밋 ${f.commit_count}회</div>
+              </div>
+              <span class="pill ${f.issue_count >= 2 ? 'pill-hot' : 'pill-info'}">이슈 ${f.issue_count}</span>
+            `;
+            row.addEventListener('click', () => {
+              document.querySelectorAll('#fileNavList .row').forEach(r => r.classList.remove('selected'));
+              row.classList.add('selected');
+              renderFilePrompt(f);
+            });
+            listEl.appendChild(row);
+          });
+        }
+
+        filterEl.addEventListener('input', (e) => paintFiles(e.target.value));
+        paintFiles('');
+        if (files.length) {
+          renderFilePrompt(files[0]);
+        } else {
+          document.getElementById('fileDetailCard').innerHTML += '<div class="box warn">표시할 파일이 없습니다.</div>';
+        }
+
+      } else if (activeTab === 'pulls') {
+        renderPullsTab(wrap);
+
+      } else if (activeTab === 'analytics') {
+        renderAnalyticsTab();
+      }
+    }
+
+    function renderAnalyticsTab() {
+      const wrap = document.getElementById('tabWorkspace');
+      if (!wrap || !currentRepoData) return;
+
+      const periodMap = currentRepoData.period_stats || {};
+      const rankings = periodMap[analyticsPeriod] || [];
+      const maxCommits = rankings.length ? Math.max(...rankings.map(x => x.commits), 1) : 1;
+      const couplings = currentRepoData.couplings || [];
+      const debtIssues = currentRepoData.debt_issues || [];
+
+      wrap.innerHTML = `
+        <div class="analytics-grid">
+          <div>
+            <div class="card">
+              <h3>
+                <span>기간별 파일 수정 횟수 막대 그래프</span>
+                <div class="period-pills" role="group" aria-label="기간 선택">
+                  <button class="period-btn ${analyticsPeriod === '7d' ? 'active' : ''}" data-period="7d" type="button">7일</button>
+                  <button class="period-btn ${analyticsPeriod === '14d' ? 'active' : ''}" data-period="14d" type="button">14일</button>
+                  <button class="period-btn ${analyticsPeriod === '30d' ? 'active' : ''}" data-period="30d" type="button">30일</button>
+                  <button class="period-btn ${analyticsPeriod === 'all' ? 'active' : ''}" data-period="all" type="button">전체</button>
+                </div>
+              </h3>
+              <div class="repo-meta" style="margin-bottom:10px;">
+                막대 또는 파일을 클릭하면 우측에서 해당 파일의 <b>커밋별 변경 이력</b>과 <b>Diff</b>를 바로 볼 수 있습니다.
+              </div>
+              <div id="periodChartList"></div>
+            </div>
+
+            <div class="card">
+              <h3><span>동시 변경 결합도 (Co-change)</span><span class="card-sub">같이 고쳐지는 파일 쌍</span></h3>
+              ${couplings.length ? couplings.map(c => `
+                <div class="row" style="cursor:default;">
+                  <div style="font-size:0.81rem;"><b>${esc(c.file_a)}</b> ↔ <b>${esc(c.file_b)}</b></div>
+                  <span class="pill pill-info">${c.count}회 동시 수정</span>
+                </div>
+              `).join('') : '<div class="repo-meta">이슈 커밋에서 함께 수정된 파일 쌍 데이터가 아직 없습니다.</div>'}
+            </div>
+
+            <div class="card">
+              <h3><span>이해 부채 레이더</span><span class="card-sub">미문서·미서명 이슈</span></h3>
+              ${debtIssues.length ? debtIssues.map(d => `
+                <div class="row" style="cursor:default;">
+                  <div>
+                    <div style="font-size:0.81rem; font-weight:700;">[${esc(d.issue_id)}] ${esc(d.title)}</div>
+                    <div class="repo-meta">${esc(d.reasons.join(' · '))}</div>
+                  </div>
+                  <span class="pill pill-warn">점검 필요</span>
+                </div>
+              `).join('') : '<div class="pill pill-ok">모든 이슈가 문서화되고 이해완료 서명되었습니다!</div>'}
+            </div>
+          </div>
+
+          <div class="sticky-detail">
+            <div class="card" id="periodDetailCard">
+              <h3><span>파일 변경 이력 &amp; 안전 지시서</span><span class="card-sub">클릭 연동</span></h3>
+              <div class="box warn">왼쪽 그래프에서 파일을 클릭하면 해당 파일의 변경 이력 목록과 Diff 보기 버튼이 나타납니다.</div>
+            </div>
+          </div>
+        </div>
+      `;
+
+      slideChoice(wrap.querySelector('.period-pills'), 'period');
+      document.querySelectorAll('.period-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          analyticsPeriod = btn.dataset.period;
+          renderAnalyticsTab();
+        });
+      });
+
+      const chartEl = document.getElementById('periodChartList');
+      if (!rankings.length) {
+        chartEl.innerHTML = '<div class="box warn">해당 기간에 기록된 파일 수정 이력이 없습니다. 다른 기간(30일 또는 전체)을 선택해 보세요.</div>';
+        return;
+      }
+
+      rankings.forEach((item, idx) => {
+        const pct = Math.max(8, Math.round((item.commits / maxCommits) * 100));
+        const row = document.createElement('div');
+        row.className = 'bar-row' + (idx === 0 ? ' selected' : '');
+        row.innerHTML = `
+          <div class="bar-top">
+            <span style="font-weight:700; word-break:break-all;">${idx + 1}. ${esc(item.path)}</span>
+            <span class="pill pill-info">${item.commits}회 수정 · +${item.added}/-${item.deleted}</span>
+          </div>
+          <div class="bar-track">
+            <div class="bar-fill" style="width:${pct}%;"></div>
+          </div>
+        `;
+        row.addEventListener('click', () => {
+          document.querySelectorAll('#periodChartList .bar-row').forEach(r => r.classList.remove('selected'));
+          row.classList.add('selected');
+          renderPeriodFileDetail(item);
+        });
+        chartEl.appendChild(row);
+      });
+
+      renderPeriodFileDetail(rankings[0]);
+    }
+
+    // 에이전트에게 줄 지시서: 이 파일을 고친 이슈들의 원인 · 해결 · 주의사항을 붙입니다.
+    function buildSafetyPrompt(file, intro) {
+      const issuesMap = currentRepoData.issues || {};
+      const context = (file.issue_ids || []).map(id => {
+        const i = issuesMap[id] || { issue_id: id, title: id };
+        return `- [${i.issue_id}] ${i.title}: 원인=${i.why_summary || '미기록'} / 해결=${i.how_summary || '미기록'} / 주의=${i.tradeoff_summary || '미기록'}`;
+      }).join('\n') || '- 과거 기록된 이슈 없음';
+      return `[안전 작업 지시서 — ${file.path}]\n${intro}\n\n` +
+        `## 과거 이슈 맥락\n${context}\n\n` +
+        `## 규칙\n1. 수정 전 기존 동작과 충돌할 부분 3줄 요약 후 승인 받기\n2. 수정 후 원인·해결·트레이드오프와 확인 질문 1개 제시하기\n3. 커밋 메시지에 [ISS-번호] 포함하기`;
+    }
+
+    function renderPeriodFileDetail(periodItem) {
+      const panel = document.getElementById('periodDetailCard');
+      if (!panel) return;
+      const historyList = periodItem.history || [];
+      const fullFile = (currentRepoData.files || []).find(f => f.path === periodItem.path) || {
+        path: periodItem.path,
+        issue_ids: [],
+        issue_count: 0,
+        commit_count: periodItem.commits
+      };
+
+      const prompt = buildSafetyPrompt(fullFile,
+        `선택 기간(${analyticsPeriod}) 수정 ${periodItem.commits}회(변동 ${periodItem.churn}줄), 누적 이슈 ${fullFile.issue_count}건 파일입니다.`);
+
+      panel.innerHTML = `
+        <h3><span>${esc(periodItem.path)}</span><span class="pill pill-ok">${periodItem.commits}회 수정</span></h3>
+        <div class="repo-meta">선택 기간 변동: +${periodItem.added}/-${periodItem.deleted} (${periodItem.churn}줄) · 최근 수정 ${periodItem.last_modified}</div>
+
+        <div style="margin-top:12px; font-size:0.82rem; font-weight:700;">파일 변경 이력 (${historyList.length}건)</div>
+        <div id="fileHistoryBox"></div>
+        <div id="fileHistoryDiffBox"></div>
+
+        <label style="margin-top:14px;">에이전트 안전 작업 지시서</label>
+        <textarea id="periodPromptTa" style="min-height:140px;"></textarea>
+        <button id="copyPeriodPromptBtn" class="full-btn" type="button">안전 지시서 복사</button>
+      `;
+
+      const histBox = document.getElementById('fileHistoryBox');
+      if (!historyList.length) {
+        histBox.innerHTML = '<div class="repo-meta">상세 커밋 이력이 없습니다.</div>';
+      } else {
+        historyList.forEach(h => {
+          const div = document.createElement('div');
+          div.className = 'hist-item';
+          const issTags = (h.issues || []).map(id => `<span class="pill pill-warn" style="margin-left:4px;">${esc(id)}</span>`).join('');
+          div.innerHTML = `
+            <div style="font-size:0.79rem;">
+              <div><span class="pill pill-info">${esc(h.hash)}</span> <strong>${esc(h.message)}</strong>${issTags}</div>
+              <div class="repo-meta">${esc(h.date)} · ${esc(h.author)} · <span style="color:#6ee7b7;">+${h.added}</span> / <span style="color:#fda4af;">-${h.deleted}</span></div>
+            </div>
+          `;
+          const diffBtn = document.createElement('button');
+          diffBtn.className = 'sec sm';
+          diffBtn.type="button";
+          diffBtn.textContent = 'Diff';
+          diffBtn.addEventListener('click', () => loadFileCommitDiff(h.hash, periodItem.path));
+          div.appendChild(diffBtn);
+          histBox.appendChild(div);
+        });
+      }
+
+      const ta = document.getElementById('periodPromptTa');
+      ta.value = prompt;
+      document.getElementById('copyPeriodPromptBtn').addEventListener('click', () => copyText(ta.value));
+    }
+
+    async function loadFileCommitDiff(commitHash, filePath) {
+      const diffBox = document.getElementById('fileHistoryDiffBox');
+      if (!diffBox) return;
+      const box = document.createElement('div');
+      diffBox.replaceChildren(box);
+      await showCommit(box, commitHash, { filePath });
+    }
+
+    // Diff 글. 실패하면 이유를 Diff 자리에 그대로 보여 줍니다.
+    async function fetchDiff(hash, filePath = '') {
+      const query = filePath ? `?file_path=${encodeURIComponent(filePath)}` : '';
+      try {
+        return (await api(`/api/repos/${currentRepoId}/commits/${hash}/diff${query}`)).diff || '변경 내역이 없습니다.';
+      } catch (err) {
+        return err.message;
+      }
+    }
+
+    // box 에 커밋 메시지와 바뀐 파일을 보여 줍니다. 읽는 동안에는 보던 커밋을 흐리게 남겨 화면이 출렁이지 않게 합니다.
+    async function showCommit(box, hash, { filePath = '', showTitle = true } = {}) {
+      box.hidden = false;
+      box.dataset.hash = hash;
+      if (box.firstChild) box.classList.add('loading');
+      else renderCommitView(box, '커밋을 불러오는 중...');
+      const text = await fetchDiff(hash, filePath);
+      if (box.dataset.hash !== hash) return;  // 그사이 다른 커밋을 눌렀으면 버립니다.
+      box.classList.remove('loading');
+      renderCommitView(box, text, {
+        showTitle,
+        issues: (currentRepoData || {}).issues || {},
+        onIssue: (id) => openTab('issues', id)
+      });
+    }
+
+    async function renderCommitViewer(commitObj) {
+      const panel = document.getElementById('commitDetailCard');
+      if (!panel) return;
+      panel.innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+          <h3 style="margin:0;"><span>[${esc(commitObj.hash)}] ${esc(commitObj.message)}</span></h3>
+          <div style="display:flex; gap:6px;">
+            <button id="aiCommitBtn" class="ai sm" type="button">AI 브리핑 &amp; 확인 질문</button>
+            <button id="promoteIssueBtn" class="sec sm" type="button">이슈로 기록</button>
+          </div>
+        </div>
+        <div id="aiCommitBox"></div>
+        <div id="commitBox"></div>
+      `;
+
+      let briefing = null;
+      onClick(document.getElementById('aiCommitBtn'), async () => {
+        const box = document.getElementById('aiCommitBox');
+        briefing = await loadBriefing(box, { commit_hash: commitObj.hash, title: commitObj.message });
+      });
+      document.getElementById('promoteIssueBtn').addEventListener('click', () => {
+        openUnderstandingModal(null, { title: commitObj.message, briefing });
+      });
+
+      await showCommit(document.getElementById('commitBox'), commitObj.hash, { showTitle: false });
+    }
+
+    // ── AI 브리핑 ──
+    const BRIEFING_PARTS = [
+      { key: 'why_summary', label: '근본 원인', field: 'ed_why' },
+      { key: 'how_summary', label: '해결 과정', field: 'ed_how' },
+      { key: 'tradeoff_summary', label: '트레이드오프 · 주의사항', field: 'ed_tradeoff' },
+      { key: 'quiz_question', label: '확인 질문' }
+    ];
+    const BRIEFING_MODES = { 'llm:gemini': 'Gemini', 'llm:openai': 'OpenAI', local_draft: '로컬 초안' };
+
+    // 굵게 · 코드 표시만 살리고 나머지는 글 그대로 보여 줍니다.
+    const formatBriefing = (text) => esc(text)
+      .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
+      .replace(/`([^`\n]+)`/g, '<code>$1</code>');
+
+    async function loadBriefing(box, request, editable = false) {
+      box.innerHTML = '<div class="box warn">AI 브리핑 생성 중...</div>';
+      try {
+        const data = await api(`/api/repos/${currentRepoId}/ai-briefing`, { method: 'POST', body: request });
+        if (box.isConnected) renderBriefing(box, data, editable);
+        return data;
+      } catch (err) {
+        box.innerHTML = `<div class="box warn">${esc(err.message)}</div>`;
+        return null;
+      }
+    }
+
+    // editable 이면 항목마다 이해 정리 칸에 넣는 버튼을 붙입니다. 이미 적힌 글은 지우지 않습니다.
+    function renderBriefing(box, data, editable = false) {
+      const parts = BRIEFING_PARTS.filter(p => data[p.key]);
+      const notes = [];
+      if (data.notice) notes.push(`${data.notice} — 로컬 초안을 대신 보여 줍니다.`);
+      if (data.mode === 'local_draft') notes.push('AI가 분석한 내용이 아니라 Diff의 줄 수만 보고 만든 초안입니다. 확인하고 고쳐 적어 주세요.');
+      if (!parts.length) notes.push('항목별로 나누지 못해 받은 글을 그대로 보여 줍니다.');
+      const canApply = editable && parts.some(p => p.field);
+
+      box.innerHTML = `
+        <div class="brief">
+          <div class="brief-hd">
+            <span>AI 브리핑 · ${esc(BRIEFING_MODES[data.mode] || data.mode)}${data.commit_hash ? ` · 커밋 ${esc(data.commit_hash)}` : ''}</span>
+            ${canApply ? '<button type="button" class="ai sm" data-fill-all>빈 칸에 모두 넣기</button>' : ''}
+          </div>
+          ${notes.map(n => `<div class="brief-note">${esc(n)}</div>`).join('')}
+          ${parts.map(p => `
+            <div class="brief-part">
+              <div class="brief-part-hd">
+                <span>${p.label}</span>
+                ${editable && p.field ? `<button type="button" class="sec sm" data-fill="${p.key}"></button>` : ''}
+              </div>
+              <div class="brief-text">${formatBriefing(data[p.key])}</div>
+            </div>
+          `).join('') || `<div class="brief-part"><div class="brief-text">${formatBriefing(data.raw_briefing)}</div></div>`}
+          ${parts.length && data.mode !== 'local_draft' ? `<details><summary>받은 글 전체 보기</summary><div class="brief-text">${esc(data.raw_briefing)}</div></details>` : ''}
+        </div>
+      `;
+      if (!canApply) return;
+
+      const targets = parts.filter(p => p.field).map(p => ({
+        text: data[p.key], input: document.getElementById(p.field), button: box.querySelector(`[data-fill="${p.key}"]`)
+      }));
+      const fillAll = box.querySelector('[data-fill-all]');
+      const refresh = () => {
+        targets.forEach(({ text, input, button }) => {
+          const used = input.value.includes(text);
+          button.disabled = used;
+          button.textContent = used ? '✓ 넣었음' : input.value.trim() ? '뒤에 덧붙이기' : '이 칸에 넣기';
+        });
+        fillAll.disabled = !targets.some(t => !t.input.value.trim());
+      };
+      const fill = ({ text, input }) => {
+        input.value = input.value.trim() ? `${input.value.trimEnd()}\n\n${text}` : text;
+      };
+      targets.forEach(t => {
+        t.button.addEventListener('click', () => { fill(t); refresh(); t.input.focus(); });
+        t.input.addEventListener('input', refresh);
+      });
+      fillAll.addEventListener('click', () => {
+        const empty = targets.filter(t => !t.input.value.trim());
+        empty.forEach(fill);
+        refresh();
+        showToast(`빈 칸 ${empty.length}곳에 넣었습니다. 내용을 확인한 뒤 저장해 주세요.`, 'ok');
+      });
+      refresh();
+    }
+
+    // panel 안의 [data-commit-idx] 줄을 누르면 box 에 그 커밋을 보여 줍니다.
+    function bindCommitList(panel, commits, box) {
+      const rows = panel.querySelectorAll('[data-commit-idx]');
+      const show = (idx) => {
+        rows.forEach(r => r.classList.toggle('selected', Number(r.dataset.commitIdx) === idx));
+        return showCommit(box, commits[idx].hash);
+      };
+      rows.forEach(row => row.addEventListener('click', () => show(Number(row.dataset.commitIdx))));
+      return show;
+    }
+
+    // ── 5. Pull Request ──
+    const fmtTime = (iso) => iso ? new Date(iso).toLocaleString('sv-SE').slice(0, 16) : '';
+    const pullPill = (pr) => `<span class="pill ${PULL_STATES[pr.state][1]}">${PULL_STATES[pr.state][0]}</span>`;
+    const inPullScope = (pr, scope) => scope === 'all' || pr.state === scope || (scope === 'open' && pr.state === 'draft');
+
+    async function renderPullsTab(wrap) {
+      const repoId = currentRepoId;
+      wrap.innerHTML = '<div class="card"><div class="repo-meta">GitHub에서 PR을 불러오는 중...</div></div>';
+      const loading = wrap.firstElementChild;
+      let pulls;
+      try {
+        pulls = await api(`/api/repos/${repoId}/pulls`);
+      } catch (err) {
+        loading.innerHTML = `<div class="box warn">${esc(err.message)}</div>`;
+        return;
+      }
+      if (!loading.isConnected) return;  // 그사이 다른 탭이나 저장소로 옮겼으면 그리지 않습니다.
+      let focusPull = pulls.find(p => p.number === focusPullNumber);
+      focusPullNumber = 0;
+      if (focusPull && !inPullScope(focusPull, pullScope)) pullScope = 'all';
+
+      wrap.innerHTML = `
+        <div class="tab-split">
+          <div class="card">
+            <h3><span>PR 목록</span><button id="reloadPullsBtn" class="sec sm" type="button">다시 불러오기</button></h3>
+            <div class="scope-tabs" role="group" aria-label="PR 상태로 나눠 보기">
+              ${Object.entries(PULL_SCOPES).map(([key, label]) => `
+                <button type="button" class="scope-tab" data-pull-scope="${key}">${label} ${pulls.filter(p => inPullScope(p, key)).length}</button>
+              `).join('')}
+            </div>
+            <input id="pullFilterInput" placeholder="번호, 제목, 브랜치, 작성자 검색..." />
+            <div class="nav-scroll" id="pullNavList"></div>
+          </div>
+          <div class="card sticky-detail" id="pullDetailCard"></div>
+        </div>
+      `;
+      const listEl = document.getElementById('pullNavList');
+      const filterEl = document.getElementById('pullFilterInput');
+
+      const paint = (openFirst) => {
+        const q = filterEl.value.trim().toLowerCase();
+        const shown = pulls.filter(p => inPullScope(p, pullScope) &&
+          (!q || `#${p.number} ${p.title} ${p.head} ${p.base} ${p.author}`.toLowerCase().includes(q)));
+        wrap.querySelectorAll('[data-pull-scope]').forEach(b => {
+          b.classList.toggle('active', b.dataset.pullScope === pullScope);
+          b.setAttribute('aria-pressed', b.dataset.pullScope === pullScope);
+        });
+        const current = document.getElementById('pullDetailCard').dataset.number;
+        listEl.innerHTML = shown.map(p => `
+          <div class="row ${String(p.number) === current ? 'selected' : ''}" data-pull="${p.number}">
+            <div>
+              <div style="font-size:0.83rem; font-weight:700; overflow-wrap:anywhere;">#${p.number} ${esc(p.title)}</div>
+              <div class="repo-meta">${esc(p.head)} → ${esc(p.base)} · ${esc(p.author)} · ${fmtTime(p.created_at).slice(0, 10)}</div>
+            </div>
+            ${pullPill(p)}
+          </div>
+        `).join('') || '<div class="repo-meta">조건에 맞는 PR이 없습니다.</div>';
+        const open = (row) => {
+          listEl.querySelectorAll('.row').forEach(r => r.classList.toggle('selected', r === row));
+          renderPullDetail(repoId, Number(row.dataset.pull));
+        };
+        listEl.querySelectorAll('.row').forEach(row => row.addEventListener('click', () => open(row)));
+        if (!openFirst) return;
+        const first = (focusPull && listEl.querySelector(`[data-pull="${focusPull.number}"]`)) || listEl.querySelector('.row');
+        if (first) {
+          focusPull = null;
+          first.scrollIntoView({ block: 'nearest' });
+          return open(first);
+        }
+        const panel = document.getElementById('pullDetailCard');
+        panel.dataset.number = '';
+        panel.innerHTML = '<div class="repo-meta">표시할 PR이 없습니다.</div>';
+      };
+
+      wrap.querySelectorAll('[data-pull-scope]').forEach(b => b.addEventListener('click', () => {
+        pullScope = b.dataset.pullScope;
+        paint(true);
+      }));
+      filterEl.addEventListener('input', () => paint(false));
+      document.getElementById('reloadPullsBtn').addEventListener('click', () => renderPullsTab(wrap));
+      paint(true);
+      slideChoice(wrap.querySelector('.scope-tabs'), 'pullScope');
+    }
+
+    async function renderPullDetail(repoId, number) {
+      const panel = document.getElementById('pullDetailCard');
+      panel.dataset.number = number;
+      panel.innerHTML = `<div class="repo-meta">#${number} 불러오는 중...</div>`;
+      const isCurrent = () => panel.isConnected && panel.dataset.number === String(number);
+      let pr;
+      try {
+        pr = await api(`/api/repos/${repoId}/pulls/${number}`);
+      } catch (err) {
+        if (isCurrent()) panel.innerHTML = `<div class="box warn">${esc(err.message)}</div>`;
+        return;
+      }
+      if (!isCurrent()) return;
+
+      const REVIEW = { APPROVED: '승인', CHANGES_REQUESTED: '변경 요청', COMMENTED: '의견', DISMISSED: '취소됨', PENDING: '작성 중' };
+      const issuesMap = currentRepoData.issues || {};
+      const isOpen = pr.state === 'open' || pr.state === 'draft';
+      const facts = [
+        `${esc(pr.head)} → ${esc(pr.base)}`,
+        `${esc(pr.author)}`,
+        `올림 ${fmtTime(pr.created_at)}`,
+        pr.merged_at ? `머지 ${fmtTime(pr.merged_at)}` : (pr.closed_at ? `닫음 ${fmtTime(pr.closed_at)}` : ''),
+        pr.comment_count ? `댓글 ${pr.comment_count}건` : ''
+      ].filter(Boolean);
+
+      panel.innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px;">
+          <h3 style="margin:0; justify-content:flex-start; gap:8px;">${pullPill(pr)}<span>#${pr.number} ${esc(pr.title)}</span></h3>
+          <a class="btn-link sec sm" style="flex-shrink:0;" href="${esc(pr.url)}" target="_blank" rel="noopener">GitHub에서 열기</a>
+        </div>
+        <div class="repo-meta" style="margin-top:6px;">${facts.join(' · ')}</div>
+        <div class="repo-meta">리뷰: ${pr.reviews.length ? pr.reviews.map(r => `${esc(r.user)} ${REVIEW[r.state] || esc(r.state)}`).join(', ') : '아직 없음'}${isOpen && pr.mergeable === false ? ' · <b class="num-del">충돌 있음 — 머지 전에 해결 필요</b>' : ''}</div>
+
+        ${pr.body.trim() ? `<div class="box pull-body">${esc(pr.body.trim())}</div>` : '<div class="repo-meta" style="margin-top:10px;">설명이 없습니다.</div>'}
+
+        ${pr.issues.length ? `
+          <div class="issue-section">언급된 이슈 (${pr.issues.length}건)</div>
+          <div class="conn-list">
+            ${pr.issues.map(id => issuesMap[id]
+              ? `<span class="conn-chip" data-pull-issue="${esc(id)}"><b>[${esc(id)}]</b> ${esc(issuesMap[id].title)} · ${esc(statusLabel(issuesMap[id]))}</span>`
+              : `<span class="conn-chip" style="cursor:default;"><b>[${esc(id)}]</b> 이 브랜치에는 없는 이슈</span>`).join('')}
+          </div>
+        ` : ''}
+
+        <div class="issue-section">커밋 (${pr.commit_count}건)</div>
+        <div class="issue-commits">
+          ${pr.commits.map((c, i) => `
+            <div class="row" data-commit-idx="${i}">
+              <div>
+                <div><span class="pill pill-info" style="margin-right:5px;">${esc(c.hash)}</span><strong>${esc(c.message)}</strong></div>
+                <div class="repo-meta">${fmtTime(c.date)} · ${esc(c.author)}</div>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+        <div id="pullCommitBox" hidden></div>
+
+        <div class="issue-section">바뀐 파일 (${pr.file_count}개 · <span class="num-add">+${pr.additions}</span> <span class="num-del">−${pr.deletions}</span>)</div>
+        ${pr.files.map((f, i) => `
+          <details class="cf-file" data-file-idx="${i}">
+            <summary>${pathHtml(f.path)}${FILE_STATE_LABELS[f.status] ? `<span class="cf-note">${FILE_STATE_LABELS[f.status]}</span>` : ''}${countsHtml({ added: f.additions, deleted: f.deletions })}</summary>
+            <div class="diff-lines"></div>
+          </details>
+        `).join('')}
+        ${pr.files.length < pr.file_count ? `<div class="repo-meta" style="margin-top:6px;">파일이 많아 ${pr.files.length}개만 표시했습니다. 나머지는 GitHub에서 확인해 주세요.</div>` : ''}
+      `;
+
+      bindCommitList(panel, pr.commits, document.getElementById('pullCommitBox'));
+      panel.querySelectorAll('[data-pull-issue]').forEach(chip => chip.addEventListener('click', () => {
+        openTab('issues', chip.dataset.pullIssue);
+      }));
+      // Diff 는 파일을 펼칠 때 그립니다 (큰 PR 에서 화면이 느려지지 않게).
+      panel.querySelectorAll('[data-file-idx]').forEach(el => el.addEventListener('toggle', () => {
+        const lines = el.querySelector('.diff-lines');
+        if (!el.open || lines.firstChild) return;
+        const f = pr.files[Number(el.dataset.fileIdx)];
+        const note = (text) => `<div class="dl hunk"><span>${text}</span></div>`;
+        lines.innerHTML = f.patch
+          ? diffLinesHtml(f.patch.split('\n')) + (f.truncated ? note('길어서 이하 생략 — GitHub에서 확인해 주세요.') : '')
+          : note('표시할 Diff가 없습니다 (이미지 같은 파일이거나 너무 큰 변경).');
+      }));
+    }
+
+    // 이슈 한 건: 요약 → 연결된 커밋(누르면 Diff) → 연결된 이슈. 이해 정리는 팝업에서 적습니다.
+    function renderIssueDetail(iss) {
+      const panel = document.getElementById('issueDetailCard');
+      if (!panel) return;
+      selectedIssueId = iss ? iss.issue_id : '';
+      if (!iss) {
+        panel.innerHTML = '<div class="repo-meta">표시할 이슈가 없습니다.</div>';
+        return;
+      }
+      const commits = iss.commits || [];
+      const connections = iss.connections || [];
+      const issuesMap = currentRepoData.issues || {};
+
+      const commitTag = (c) => {
+        const tags = [];
+        if (c.closes) tags.push('<span class="pill pill-ok">이슈를 닫은 커밋</span>');
+        if (c.code_file_count) tags.push(`<span class="pill pill-info">코드 ${c.code_file_count}개</span>`);
+        else if (c.file_count) tags.push('<span class="pill">문서만</span>');
+        return tags.join(' ');
+      };
+
+      panel.innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px;">
+          <h3 style="margin:0;"><span>[${esc(iss.issue_id)}] ${esc(iss.title)}</span></h3>
+          <button id="openUnderstandingBtn" class="${iss.verified ? 'ok' : 'sec'} sm" type="button" style="flex-shrink:0;">${iss.verified ? '✓ 이해 정리' : '이해 정리'}</button>
+        </div>
+        <div class="repo-meta" style="margin-top:6px;">상태: ${esc(statusLabel(iss))} · 기능: ${esc(iss.feature || 'unassigned')}${iss.doc_path ? ` · ${iss.doc_path.endsWith('.md') ? codeLinkHtml(currentRepoMeta, iss.doc_path) : esc(iss.doc_path)}` : ''}</div>
+
+        <div class="issue-section">연결된 커밋 (${commits.length}건)</div>
+        ${commits.length ? `
+          <div class="issue-commits" id="issueCommitList">
+            ${commits.map((c, i) => `
+              <div class="row" data-commit-idx="${i}">
+                <div>
+                  <div><span class="pill pill-info" style="margin-right:5px;">${esc(c.hash)}</span><strong>${esc(c.message)}</strong></div>
+                  <div class="repo-meta">${esc(c.date)}</div>
+                </div>
+                <div style="display:flex; gap:4px; flex-shrink:0;">${commitTag(c)}</div>
+              </div>
+            `).join('')}
+          </div>
+          <div id="issueCommitBox"></div>
+        ` : '<div class="repo-meta" style="margin-top:6px;">아직 연결된 커밋이 없습니다. 커밋 제목에 이슈 번호를 넣거나 이슈 문서의 commits: 에 해시를 적으면 여기에 나옵니다.</div>'}
+
+        <div class="issue-section">연결된 이슈 (${connections.length}건)</div>
+        <div class="conn-list" id="issueConnChips">
+          ${connections.length ? connections.map(cn => `
+            <span class="conn-chip" data-jump-issue="${esc(cn.target_id)}"><b>[${esc(cn.target_id)}]</b> ${esc((issuesMap[cn.target_id] || {}).title)} · ${esc(cn.reasons.join(', '))}</span>
+          `).join('') : '<span class="repo-meta">연결된 다른 이슈가 아직 없습니다.</span>'}
+        </div>
+      `;
+
+      panel.querySelectorAll('[data-jump-issue]').forEach(chip => {
+        chip.addEventListener('click', () => {
+          if (issuesMap[chip.dataset.jumpIssue]) renderActiveTab(chip.dataset.jumpIssue);
+        });
+      });
+
+      const showIssueCommit = bindCommitList(panel, commits, document.getElementById('issueCommitBox'));
+      document.getElementById('openUnderstandingBtn').addEventListener('click', () => openUnderstandingModal(iss));
+      // 처음에는 코드를 고친 가장 최근 커밋을 보여 줍니다 (문서만 바꾼 커밋보다 먼저).
+      if (commits.length) showIssueCommit(Math.max(0, commits.findIndex(c => c.code_file_count)));
+    }
+
+    // iss 가 null 이면 새 이슈를 적는 팝업. draft 로 제목과 AI 브리핑을 미리 채울 수 있습니다.
+    function openUnderstandingModal(iss, draft = {}) {
+      document.getElementById('understandingTitle').textContent = iss ? `[${iss.issue_id}] 이해 정리` : '새 이슈 기록';
+      renderIssueEditor(iss, document.getElementById('understandingBody'), draft);
+      document.getElementById('understandingModal').classList.add('open');
+    }
+    function closeUnderstandingModal() { document.getElementById('understandingModal').classList.remove('open'); }
+
+    function renderIssueEditor(iss, panel, draft) {
+      const isVerified = Boolean(iss && iss.verified);
+      const noteText = (key) => esc(iss && iss[key] !== '(아직 작성되지 않음)' ? iss[key] : '');
+      const val = (id) => document.getElementById(id).value.trim();
+
+      panel.innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+          <h3 style="margin:0;"><span class="card-sub">${iss ? esc(iss.title) : '제목만 적어도 저장할 수 있습니다'}</span></h3>
+          <div style="display:flex; gap:6px;">
+            <button id="aiFillBtn" class="ai sm" type="button">AI 브리핑·확인 질문</button>
+            ${iss ? `<button id="quickVerifyBtn" class="${isVerified ? 'ok' : 'sec'} sm" type="button">${isVerified ? '✓ 이해완료 서명됨' : '이해완료 서명'}</button>` : ''}
+          </div>
+        </div>
+        <div id="briefingArea"></div>
+        <label for="ed_id">이슈 ID (비우면 자동 채번)</label>
+        <input id="ed_id" value="${esc(iss ? iss.issue_id : '')}" ${iss ? 'readonly' : ''} placeholder="예: ISS-001" />
+        <label for="ed_title">제목</label>
+        <input id="ed_title" value="${esc(iss ? iss.title : draft.title)}" placeholder="이슈 또는 피쳐 제목" />
+        <label for="ed_files">관련 파일 (쉼표로 구분)</label>
+        <input id="ed_files" value="${esc(((iss && iss.mentioned_files) || []).join(', '))}" placeholder="예: app.py, static/index.html" />
+        <label for="ed_why">1. 근본 원인 (Why — 왜 발생했는지)</label>
+        <textarea id="ed_why">${noteText('why_summary')}</textarea>
+        <label for="ed_how">2. 해결 과정 (How — 어떻게 고쳤는지)</label>
+        <textarea id="ed_how">${noteText('how_summary')}</textarea>
+        <label for="ed_tradeoff">3. 트레이드오프 및 주의사항 (Trade-off — 다음 작업 시 조심할 점)</label>
+        <textarea id="ed_tradeoff">${noteText('tradeoff_summary')}</textarea>
+        <label style="display:flex; align-items:center; gap:8px; color:var(--text); cursor:pointer;">
+          <input id="ed_verified" type="checkbox" style="width:auto; margin:0;" ${isVerified ? 'checked' : ''} />
+          원인과 해결 과정을 직접 확인하고 이해했습니다 (Human Verified)
+        </label>
+        <button id="saveEdBtn" class="full-btn" type="button">저장 및 반영</button>
+      `;
+      panel.scrollTop = 0;
+
+      const briefingArea = document.getElementById('briefingArea');
+      if (draft.briefing) renderBriefing(briefingArea, draft.briefing, true);
+      onClick(document.getElementById('aiFillBtn'), () => loadBriefing(briefingArea, {
+        issue_id: val('ed_id'), title: val('ed_title'), why_summary: val('ed_why'), how_summary: val('ed_how')
+      }, true));
+
+      if (iss) onClick(document.getElementById('quickVerifyBtn'), async () => {
+        await api(`/api/repos/${currentRepoId}/issues/${encodeURIComponent(iss.issue_id)}/verify?verified=${!isVerified}`, { method: 'POST' });
+        closeUnderstandingModal();
+        showToast(`${iss.issue_id} 이해완료 서명을 ${isVerified ? '취소' : '저장'}했습니다.`, 'ok');
+        await selectRepo(currentRepoId, iss.issue_id);
+      });
+
+      onClick(document.getElementById('saveEdBtn'), async () => {
+        if (!val('ed_title')) {
+          showToast('제목을 적어 주세요.', 'warn');
+          document.getElementById('ed_title').focus();
+          return;
+        }
+        const saved = await api(`/api/repos/${currentRepoId}/issues`, {
+          method: 'POST',
+          body: {
+            issue_id: val('ed_id'),
+            title: val('ed_title'),
+            status: 'open',
+            feature: 'unassigned',
+            target_files: val('ed_files').split(',').map(x => x.trim()).filter(Boolean),
+            why_summary: val('ed_why'),
+            how_summary: val('ed_how'),
+            tradeoff_summary: val('ed_tradeoff'),
+            verified: document.getElementById('ed_verified').checked,
+            write_to_repo_docs: true
+          }
+        });
+        closeUnderstandingModal();
+        const kept = BRIEFING_PARTS.filter(p => saved.skipped_sections.includes(p.key)).map(p => p.label);
+        if (kept.length) showToast(`${saved.issue_id} 저장했습니다. 문서의 '${kept.join("', '")}' 절은 화면에 다 보이지 않을 만큼 길어, 문서 파일은 그대로 두고 앱에만 저장했습니다.`, 'warn');
+        else showToast(`${saved.issue_id} 저장했습니다.`, 'ok');
+        if (!iss) activeTab = 'issues';
+        await selectRepo(currentRepoId, saved.issue_id);
+      });
+    }
+
+    function renderFilePrompt(fileObj) {
+      const panel = document.getElementById('fileDetailCard');
+      if (!panel) return;
+      const prompt = buildSafetyPrompt(fileObj, `이 파일은 이슈 ${fileObj.issue_count}건, 커밋 ${fileObj.commit_count}회 기록 파일입니다.`);
+
+      panel.innerHTML = `<h3><span>에이전트 안전 작업 지시서</span><span class="card-sub">${esc(fileObj.path)}</span></h3>`;
+      const ta = document.createElement('textarea');
+      ta.style.minHeight = '260px';
+      ta.value = prompt;
+      const copyBtn = document.createElement('button');
+      copyBtn.className = 'full-btn';
+      copyBtn.type = 'button';
+      copyBtn.textContent = '클립보드에 복사';
+      copyBtn.addEventListener('click', () => copyText(ta.value));
+      panel.appendChild(ta);
+      panel.appendChild(copyBtn);
+    }
+
+    document.querySelectorAll('.style-btn').forEach(btn => {
+      btn.addEventListener('click', () => applyStyle(btn.dataset.styleChoice));
+    });
+    document.getElementById('openAiSettingsBtn').addEventListener('click', openAiModal);
+    document.getElementById('closeAiBtn').addEventListener('click', closeAiModal);
+    onClick(document.getElementById('saveAiBtn'), () => saveAiModalSettings(false));
+    onClick(document.getElementById('clearAiKeysBtn'), () => saveAiModalSettings(true));
+    document.getElementById('openGuideBtn').addEventListener('click', openGuide);
+    // 적던 내용이 날아가지 않게, 이해 정리 팝업은 바깥을 눌러도 닫히지 않습니다.
+    document.getElementById('closeUnderstandingBtn').addEventListener('click', closeUnderstandingModal);
+    document.getElementById('closeGuideBtn').addEventListener('click', closeGuide);
+    document.getElementById('closeRepoSettingsBtn').addEventListener('click', closeRepoSettingsModal);
+    document.getElementById('guideModal').addEventListener('click', (e) => {
+      if (e.target.id === 'guideModal') closeGuide();
+    });
+    document.getElementById('aiModal').addEventListener('click', (e) => {
+      if (e.target.id === 'aiModal') closeAiModal();
+    });
+    document.getElementById('repoSettingsModal').addEventListener('click', (e) => {
+      if (e.target.id === 'repoSettingsModal') closeRepoSettingsModal();
+    });
+
+    updateMindmapLink();
+    applyStyle(currentStyle());
+    slideChoice(document.querySelector('.style-switcher'), 'style');
+    loadAiSettings();
+    loadRepos();
+  </script>
+</body>
+</html>

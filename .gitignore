@@ -1,0 +1,9 @@
+# 런타임 데이터 (DB · 비밀번호 · 토큰 · 백업 · 클론한 저장소)
+.vibe_tracker_data/
+
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+.env
