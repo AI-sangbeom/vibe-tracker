@@ -1,0 +1,35 @@
+# 이슈 폴더의 이슈 기록을 GitHub Issues 로 옮긴다 — 저장소 파일이 원본, GitHub 이슈는 사본 (AGENTS.md 1절).
+# 열린 이슈 파일 → GitHub 이슈를 만들거나 맞춤. 파일이 지워지고 'Issue: ISS-번호' 커밋이 있으면 그 커밋 메시지를 달고 닫음.
+# 개발 브랜치에서만 돈다 — 다른 브랜치(배포 브랜치 등)는 늦게 따라와서, 거기서 돌리면 고친 본문을 옛 내용으로 되돌린다.
+# branches 는 tools/docs/issues.py 의 SYNC_BRANCH 와 같게, paths 의 폴더는 ISSUES_REL 과 같게 둔다.
+name: issues-github
+
+on:
+  push:
+    branches: [{{BRANCH}}]
+    paths:
+      - docs/issues/**
+      - tools/docs/issues.py
+      - .github/workflows/issues-github.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: issues-github
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0       # 닫는 커밋(Issue: ISS-번호)을 git log 에서 찾는다
+          submodules: false
+      - name: GitHub Issues 로 옮기기
+        run: python3 tools/docs/issues.py github
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

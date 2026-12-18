@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>기능 마인드 맵 — Vibe Coding Control</title>
+  <link rel="stylesheet" href="/static/common.css" />
+  <link rel="stylesheet" href="/static/map.css" />
+  <link rel="stylesheet" href="/static/sidebar.css" />
+  <link rel="stylesheet" href="/static/feature_setup.css" />
+  <style>
+    .n {
+      position: absolute;
+      justify-content: flex-start;
+      padding: 0 10px;
+      white-space: nowrap;
+      overflow: hidden;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      transition: border-color 0.15s, opacity 0.15s;
+    }
+    .n .label { overflow: hidden; text-overflow: ellipsis; flex: 1; text-align: left; }
+    .n:hover { border-color: var(--border-strong); }
+    .n:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .n.root { justify-content: center; border-radius: 999px; background: var(--accent); color: #06101d; font-size: 0.92rem; font-weight: 800; }
+    .n.root .label { text-align: center; }
+    .n.cat { border-width: 2px; font-size: 0.86rem; font-weight: 800; }
+    .n.feat { font-size: 0.79rem; }
+    .n.unused .label { color: var(--muted); }
+    .n.removed .label { text-decoration: line-through; }
+    .n.active { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+    .n.linked { border-color: var(--ok); box-shadow: 0 0 0 3px var(--ok-soft); }
+    .n.dim { opacity: 0.22; }
+
+    .cnt { min-width: 19px; padding: 1px 5px; border-radius: 999px; font-size: 0.68rem; font-weight: 800; text-align: center; }
+    .cnt.open { background: var(--warn); color: #1c1203; }
+    .cnt.done { background: rgba(148, 163, 184, 0.26); color: var(--text); }
+    .fold { color: var(--muted); font-size: 0.72rem; font-weight: 600; }
+
+    .edge { fill: none; stroke-width: 1.8; opacity: 0.55; }
+    .edge.dim { opacity: 0.12; }
+    .rel { fill: none; stroke: var(--ok); stroke-width: 2.4; stroke-dasharray: 6 5; }
+
+    .card {
+      display: block;
+      width: 100%;
+      padding: 9px 11px;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      border-radius: var(--radius-sm);
+      color: var(--text);
+      font-size: 0.8rem;
+      font-weight: 600;
+      line-height: 1.45;
+      text-align: left;
+      text-decoration: none;
+      overflow-wrap: anywhere;
+      cursor: pointer;
+    }
+    .card:hover { border-color: var(--border-strong); }
+    .card + .card { margin-top: 8px; }
+    .card b { color: var(--accent); }
+    code { font-size: 0.76rem; color: #cbd5e1; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="hd-left">
+      <button id="sidebarToggleBtn" type="button" aria-controls="sidebar">☰</button>
+      <nav class="map-tabs" aria-label="마인드 맵 종류">
+        <a class="btn" data-repo-link="/mindmap" href="/mindmap">이슈 맵</a>
+        <a class="btn active" href="#" aria-current="page">기능 맵</a>
+      </nav>
+      <select id="repoSelect" aria-label="저장소 선택"></select>
+      <input id="searchInput" type="search" placeholder="기능 이름 검색..." aria-label="기능 검색" />
+      <button id="issueOnlyBtn" type="button" aria-pressed="false">이슈 있는 기능만</button>
+      <button id="foldAllBtn" type="button">모두 접기</button>
+      <button id="zoomOutBtn" type="button" aria-label="축소">−</button>
+      <button id="zoomInBtn" type="button" aria-label="확대">+</button>
+      <button id="zoomFitBtn" type="button">전체 보기</button>
+    </div>
+    <div class="hd-right">
+      <div class="legend"><span><span class="cnt open">1</span> 미해결 이슈</span><span><span class="cnt done">1</span> 닫힌 이슈</span></div>
+      <a class="btn primary" data-repo-link="/workspace" href="/workspace">작업 상세</a>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <aside id="sidebar"></aside>
+    <div class="canvas-wrap">
+      <div class="setup-card" id="setupCard" hidden></div>
+      <div class="map-sizer" id="mapSizer">
+        <div class="map-stage" id="mapStage">
+          <svg class="edges" id="edgeSvg"></svg>
+          <div id="nodesLayer"></div>
+        </div>
+      </div>
+    </div>
+    <aside class="inspector" id="inspector"></aside>
+  </div>
+
+  <script src="/static/common.js" onerror="document.write('<p style=&quot;padding:20px&quot;>화면 파일을 불러오지 못했습니다. 서버를 다시 실행해 주세요 (python vibe_tracker_app.py).</p>')"></script>
+  <script src="/static/map.js"></script>
+  <script src="/static/sidebar.js"></script>
+  <script src="/static/feature_setup.js"></script>
+  <script>
+    const SIZE = { root: [190, 46], cat: [190, 38], feat: [250, 30] };
+    const ROW = 37;          // 기능 한 줄 높이
+    const CAT_GAP = 22;      // 분야 사이 간격
+    const COL_CAT = 90;      // 가운데 → 분야 간격
+    const COL_FEAT = 60;     // 분야 → 기능 간격
+    const COLORS = ['#38bdf8', '#a78bfa', '#34d399', '#fbbf24', '#fb7185', '#22d3ee', '#f472b6', '#a3e635', '#fb923c', '#818cf8'];
+
+    let repoId = null;
+    let repoName = '';
+    let repo = null;
+    let isDraft = false;     // 저장소의 문서가 아니라 AI 로 만든 초안으로 그린 지도
+    let issuesMap = {};
+    let feats = [];          // 기능 문서 순서 그대로
+    let cats = [];           // { name, color, feats }
+    let folded = new Set();
+    let issueOnly = false;
+    let selected = null;     // { type: 'root' | 'cat' | 'feat', key }
+    let boxes = {};          // 'feat:키' → { x, y, w, h, side }
+    let stage = { w: 0, h: 0 };
+    const view = createStageView({ getSize: () => stage, maxFit: 1.2 });
+
+    const featByKey = (key) => feats.find(f => f.key === key);
+    const isDone = (id) => isClosedIssue(issuesMap[id]);
+    const countIssues = (list) => {
+      const ids = [...new Set(list.flatMap(f => f.issues))];
+      const done = ids.filter(isDone).length;
+      return { open: ids.length - done, done };
+    };
+    const countBadges = ({ open, done }) =>
+      (open ? `<span class="cnt open" title="미해결 이슈 ${open}건">${open}</span>` : '') +
+      (done ? `<span class="cnt done" title="닫힌 이슈 ${done}건">${done}</span>` : '');
+    const shownFeats = (cat) => cat.feats.filter(f => !issueOnly || f.issues.length);
+    const matches = (f) => {
+      const q = $('searchInput').value.trim().toLowerCase();
+      return !q || f.name.toLowerCase().includes(q) || f.category.toLowerCase().includes(q);
+    };
+
+    // ── 배치: 가운데 저장소, 양쪽에 분야, 그 바깥에 기능 ──
+    function layout() {
+      boxes = {};
+      const groups = cats.map(cat => ({ cat, list: shownFeats(cat) })).filter(g => g.list.length);
+      const heightOf = (g) => Math.max(SIZE.cat[1] + 8, folded.has(g.cat.name) ? 0 : g.list.length * ROW);
+      const total = groups.reduce((s, g) => s + heightOf(g) + CAT_GAP, 0);
+      const sides = { right: [], left: [] };
+      let used = 0;
+      groups.forEach(g => {
+        const h = heightOf(g) + CAT_GAP;
+        sides[used + h / 2 <= total / 2 ? 'right' : 'left'].push(g);
+        used += h;
+      });
+
+      const sideHeight = (list) => list.reduce((s, g) => s + heightOf(g) + CAT_GAP, -CAT_GAP);
+      const height = Math.max(SIZE.root[1], sideHeight(sides.right), sideHeight(sides.left));
+      const reach = SIZE.root[0] / 2 + COL_CAT + SIZE.cat[0] + COL_FEAT + SIZE.feat[0];
+      const cx = reach + 30;
+      stage = { w: cx * 2, h: height + 60 };
+      boxes['root:'] = { x: cx - SIZE.root[0] / 2, y: 30 + height / 2 - SIZE.root[1] / 2, w: SIZE.root[0], h: SIZE.root[1] };
+
+      Object.entries(sides).forEach(([side, list]) => {
+        const dir = side === 'right' ? 1 : -1;
+        const left = (from, w) => dir > 0 ? cx + from : cx - from - w;
+        let y = 30 + (height - sideHeight(list)) / 2;
+        list.forEach(g => {
+          const h = heightOf(g);
+          boxes[`cat:${g.cat.name}`] = {
+            x: left(SIZE.root[0] / 2 + COL_CAT, SIZE.cat[0]), y: y + (h - SIZE.cat[1]) / 2, w: SIZE.cat[0], h: SIZE.cat[1], side
+          };
+          if (!folded.has(g.cat.name)) {
+            const top = y + (h - g.list.length * ROW) / 2;
+            g.list.forEach((f, i) => {
+              boxes[`feat:${f.key}`] = {
+                x: left(SIZE.root[0] / 2 + COL_CAT + SIZE.cat[0] + COL_FEAT, SIZE.feat[0]),
+                y: top + i * ROW + (ROW - SIZE.feat[1]) / 2, w: SIZE.feat[0], h: SIZE.feat[1], side
+              };
+            });
+          }
+          y += h + CAT_GAP;
+        });
+      });
+    }
+
+    function addPath(d, cls, color) {
+      const p = document.createElementNS(SVG_NS, 'path');
+      p.setAttribute('d', d);
+      p.setAttribute('class', cls);
+      if (color) p.style.stroke = color;
+      $('edgeSvg').appendChild(p);
+      return p;
+    }
+
+    // 안쪽 상자 → 바깥쪽 상자 가지
+    function branch(a, b) {
+      const right = b.side === 'right';
+      const x1 = right ? a.x + a.w : a.x;
+      const x2 = right ? b.x : b.x + b.w;
+      const y1 = a.y + a.h / 2;
+      const y2 = b.y + b.h / 2;
+      const mid = (x1 + x2) / 2;
+      return `M ${x1} ${y1} C ${mid} ${y1}, ${mid} ${y2}, ${x2} ${y2}`;
+    }
+
+    // 기능끼리의 연결. 같은 쪽이면 바깥으로 둥글게, 반대쪽이면 가운데를 지나갑니다.
+    function relation(a, b) {
+      const y1 = a.y + a.h / 2;
+      const y2 = b.y + b.h / 2;
+      if (a.side === b.side) {
+        const dir = a.side === 'right' ? -1 : 1;   // 분야 쪽(안쪽) 가장자리에서 이어 화면 밖으로 나가지 않게
+        const x = a.side === 'right' ? a.x : a.x + a.w;
+        const bend = x + dir * Math.min(46, 18 + Math.abs(y2 - y1) * 0.12);
+        return `M ${x} ${y1} C ${bend} ${y1}, ${bend} ${y2}, ${x} ${y2}`;
+      }
+      const x1 = a.side === 'right' ? a.x : a.x + a.w;
+      const x2 = b.side === 'right' ? b.x : b.x + b.w;
+      const mid = (x1 + x2) / 2;
+      return `M ${x1} ${y1} C ${mid} ${y1}, ${mid} ${y2}, ${x2} ${y2}`;
+    }
+
+    function render() {
+      layout();
+      const svg = $('edgeSvg');
+      svg.innerHTML = '';
+      const html = [];
+      const current = selected && selected.type === 'feat' ? featByKey(selected.key) : null;
+      const linked = new Set(current ? current.related.map(r => r.key) : []);
+      const node = (type, key, cls, inner, title, style = '') => {
+        const b = boxes[`${type}:${key}`];
+        const active = selected && selected.type === type && selected.key === key;
+        html.push(`<button type="button" class="n ${type} ${cls}${active ? ' active' : ''}" data-type="${type}" data-key="${esc(key)}" title="${esc(title)}"
+          style="left:${b.x}px; top:${b.y}px; width:${b.w}px; height:${b.h}px; ${style}">${inner}</button>`);
+      };
+
+      node('root', '', '', `<span class="label">${esc(repoName.split('/').pop())}</span>`, `${repoName} — 기능 ${feats.length}개`);
+      cats.forEach(cat => {
+        const cb = boxes[`cat:${cat.name}`];
+        if (!cb) return;
+        const list = shownFeats(cat);
+        const isFolded = folded.has(cat.name);
+        const catDim = !list.some(matches);
+        addPath(branch(boxes['root:'], cb), `edge${catDim ? ' dim' : ''}`, cat.color);
+        node('cat', cat.name, catDim ? 'dim' : '',
+          `<span class="label">${esc(cat.name)}</span>${isFolded ? countBadges(countIssues(list)) : ''}<span class="fold">${isFolded ? `+${list.length}` : list.length}</span>`,
+          `${cat.name} — 기능 ${list.length}개`, `border-color:${cat.color};`);
+        if (isFolded) return;
+        list.forEach(f => {
+          const dim = !matches(f);
+          const cls = [
+            dim ? 'dim' : '', linked.has(f.key) ? 'linked' : '',
+            f.usage && !f.usage.startsWith('사용 중') ? 'unused' : '', f.usage.startsWith('제거') ? 'removed' : ''
+          ].filter(Boolean).join(' ');
+          addPath(branch(cb, boxes[`feat:${f.key}`]), `edge${dim ? ' dim' : ''}`, cat.color);
+          node('feat', f.key, cls, `<span class="label">${esc(f.name)}</span>${countBadges(countIssues([f]))}`, f.name);
+        });
+      });
+
+      if (current && boxes[`feat:${current.key}`]) {
+        current.related.forEach(r => {
+          const target = boxes[`feat:${r.key}`];
+          if (target) addPath(relation(boxes[`feat:${current.key}`], target), 'rel');
+        });
+      }
+      $('nodesLayer').innerHTML = html.join('');
+      view.apply();
+    }
+
+    // ── 오른쪽 상세 ──
+    const issueCards = (ids) => ids.map(id => {
+      const iss = issuesMap[id] || { title: '', status: '' };
+      return `<a class="card" href="/workspace?repo_id=${repoId}&issue_id=${encodeURIComponent(id)}"><b>[${esc(id)}]</b> ${esc(iss.title)} <span class="pill ${isDone(id) ? 'pill-ok' : 'pill-warn'}">${esc(iss.status)}</span></a>`;
+    }).join('');
+    const sortIssues = (ids) => [...ids].sort((a, b) => isDone(a) - isDone(b) || a.localeCompare(b));
+
+    function inspectRoot() {
+      const c = countIssues(feats);
+      const busy = feats.filter(f => f.issues.some(id => !isDone(id)))
+        .sort((a, b) => countIssues([b]).open - countIssues([a]).open);
+      return `
+        <h2 style="font-size:1rem; color:var(--accent);">${esc(repoName)}</h2>
+        ${isDraft ? `<div class="box">AI가 만든 초안입니다. 파일을 받아 저장소 맨 위에서 풀고 커밋하면, 그때부터 저장소의 문서로 그립니다. naviEYE와 같은 형식의 기능 문서와 이슈 기록 틀(작업 규칙 · 도구)이 함께 들어 있습니다.
+          <div style="display:flex; gap:6px; margin-top:8px;"><a class="btn" href="/api/repos/${repoId}/feature-docs/download">파일로 받기</a><button id="remakeBtn" type="button">다시 만들기</button></div></div>` : ''}
+        <div class="box">분야 ${cats.length}개 · 기능 ${feats.length}개<br>기능에 걸린 이슈: 미해결 ${c.open}건 · 닫힘 ${c.done}건</div>
+        <div class="muted">분야를 누르면 접거나 펼치고, 기능을 누르면 설명 · 이슈 · 관련 기능이 나옵니다.</div>
+        <div class="sec-title">미해결 이슈가 있는 기능 (${busy.length}개)</div>
+        <div>${busy.map(f => featCard(f, f.category)).join('') || '<div class="box muted">없습니다.</div>'}</div>`;
+    }
+
+    const featCard = (f, sub) => `<button type="button" class="card" data-goto="${esc(f.key)}"><b>${esc(f.name)}</b> ${countBadges(countIssues([f]))}<div class="muted" style="margin-top:2px;">${esc(sub)}</div></button>`;
+
+    const docLabel = (f) => isDraft ? `${esc(f.doc_path)} (초안, 저장소에는 아직 없음)` : codeLinkHtml(repo, f.doc_path);
+
+    function inspectCat(name) {
+      const cat = cats.find(c => c.name === name);
+      return `
+        <h2 style="font-size:1rem; color:${cat.color};">${esc(name)}</h2>
+        <div class="muted">${docLabel(cat.feats[0])}</div>
+        <div class="sec-title">기능 (${cat.feats.length}개)</div>
+        <div>${cat.feats.map(f => featCard(f, f.summary)).join('')}</div>`;
+    }
+
+    function inspectFeat(f) {
+      const row = (label, v) => v ? `<div><b>${label}:</b> ${esc(v)}</div>` : '';
+      return `
+        <div><div class="muted">${esc(f.category)}</div><h2 style="font-size:1.05rem; color:var(--accent);">${esc(f.name)}</h2></div>
+        ${f.summary ? `<div class="box">${esc(f.summary)}</div>` : ''}
+        <div class="box">${row('사용 여부', f.usage)}${row('분류', f.kind)}${row('기본값', f.default)}<div class="muted" style="margin-top:4px;">${docLabel(f)}</div></div>
+        <div class="sec-title">이슈 (${f.issues.length}건)</div>
+        <div>${f.issues.length ? issueCards(sortIssues(f.issues)) : '<div class="box muted">이 기능에 기록된 이슈가 없습니다.</div>'}</div>
+        <div class="sec-title">관련 기능 (${f.related.length}개)</div>
+        <div>${f.related.length
+          ? f.related.map(r => featCard(featByKey(r.key), r.reasons.join(' · '))).join('')
+          : '<div class="box muted">같은 이슈나 코드를 공유하는 기능이 없습니다.</div>'}</div>
+        <div class="sec-title">관련 코드 (${f.files.length}개)</div>
+        <div class="box">${f.files.map(p => `<div><code>${codeLinkHtml(repo, p)}</code></div>`).join('') || '<span class="muted">문서에 적힌 파일이 없습니다.</span>'}</div>`;
+    }
+
+    function inspect() {
+      const el = $('inspector');
+      el.innerHTML = selected.type === 'feat' ? inspectFeat(featByKey(selected.key))
+        : selected.type === 'cat' ? inspectCat(selected.key) : inspectRoot();
+      el.scrollTop = 0;
+      el.querySelectorAll('[data-goto]').forEach(b => b.addEventListener('click', () => goToFeat(b.dataset.goto)));
+      if ($('remakeBtn')) $('remakeBtn').addEventListener('click', () => setup.openChoice({ ...repo, hasDraft: true }));
+    }
+
+    function select(type, key) {
+      selected = { type, key };
+      render();
+      inspect();
+    }
+
+    // 접혀 있거나 걸러져 안 보이는 기능이면 보이게 한 뒤 고르고, 화면 안으로 옮깁니다.
+    function goToFeat(key) {
+      const f = featByKey(key);
+      folded.delete(f.category);
+      if (issueOnly && !f.issues.length) setIssueOnly(false);
+      if (!matches(f)) $('searchInput').value = '';
+      select('feat', key);
+      const el = [...document.querySelectorAll('.n.feat')].find(n => n.dataset.key === key);
+      if (el) el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+
+    function setIssueOnly(v) {
+      issueOnly = v;
+      $('issueOnlyBtn').classList.toggle('on', v);
+      $('issueOnlyBtn').setAttribute('aria-pressed', v);
+    }
+
+    function clearMap() {
+      feats = [];
+      cats = [];
+      selected = null;
+      stage = { w: 0, h: 0 };
+      $('edgeSvg').innerHTML = '';
+      $('nodesLayer').innerHTML = '';
+      view.apply();
+    }
+
+    async function load(id) {
+      const keepFeature = repoId === id && selected && selected.type === 'feat' ? selected.key : '';
+      repoId = id;
+      const loaded = await api(`/api/repos/${id}`);
+      const hasDocs = (loaded.data || {}).feature_docs?.length && !loaded.data.feature_docs_generated;
+      // 저장소에 문서가 없을 때만 만들기 상태를 봅니다. 읽지 못하면 '생성하기'를 누를 때 이유를 알려 줍니다.
+      const making = hasDocs ? {} : await api(`/api/repos/${id}/feature-docs`).catch(() => ({}));
+      if (repoId !== id) return;
+      repo = loaded;
+      setup.hide();
+      page.watchSync(repo);
+      repoName = repo.name;
+      const data = repo.data || {};
+      issuesMap = data.issues || {};
+      feats = data.feature_docs || [];
+      isDraft = Boolean(data.feature_docs_generated);
+      cats = [...new Set(feats.map(f => f.category))].map((name, i) => ({
+        name, color: COLORS[i % COLORS.length], feats: feats.filter(f => f.category === name)
+      }));
+      folded = new Set();
+      $('foldAllBtn').textContent = '모두 접기';
+      $('searchInput').value = '';
+      setIssueOnly(false);
+      if (making.state === 'running') {
+        showMaking();
+        setup.showProgress(repo, making);
+        return;
+      }
+      if (!feats.length) {
+        clearMap();
+        page.showEmpty(repo, `<div class="box">이 저장소에는 기능 문서가 없어 지도를 그릴 수 없습니다. '생성하기'를 누르면 자동으로 만들거나 직접 만드는 방법을 볼 수 있습니다.</div>`);
+        if (repo.status === 'ready') setup.showStart(repo, making.error);
+        return;
+      }
+      select('root', '');
+      view.fit();
+      if (keepFeature && featByKey(keepFeature)) goToFeat(keepFeature);
+    }
+
+    function showMaking() {
+      clearMap();
+      $('inspector').innerHTML = `<h2 style="font-size:1rem; color:var(--accent);">${esc(repoName)}</h2><div class="box">기능 문서를 만들고 있습니다. 끝나면 지도가 자동으로 나타납니다.</div>`;
+    }
+
+    $('searchInput').addEventListener('input', () => { if (feats.length) render(); });
+    $('issueOnlyBtn').addEventListener('click', () => {
+      if (!feats.length) return;
+      setIssueOnly(!issueOnly);
+      // 고른 기능이 걸러져 사라지면 처음 화면(저장소 요약)으로 돌아갑니다.
+      const f = selected.type === 'feat' && featByKey(selected.key);
+      if (f && issueOnly && !f.issues.length) select('root', '');
+      else render();
+      view.fit();
+    });
+    $('foldAllBtn').addEventListener('click', () => {
+      if (!feats.length) return;
+      const fold = folded.size < cats.length;
+      folded = new Set(fold ? cats.map(c => c.name) : []);
+      $('foldAllBtn').textContent = fold ? '모두 펼치기' : '모두 접기';
+      render();
+      view.fit();
+    });
+    $('nodesLayer').addEventListener('click', (e) => {
+      const n = e.target.closest('.n');
+      if (!n) return;
+      const { type, key } = n.dataset;
+      if (type === 'cat') {
+        folded.has(key) ? folded.delete(key) : folded.add(key);
+        $('foldAllBtn').textContent = folded.size < cats.length ? '모두 접기' : '모두 펼치기';
+      }
+      select(type, key);
+    });
+
+    const setup = createFeatureSetup({ card: $('setupCard'), onStart: showMaking, open: (id) => page.open(id) });
+    const page = createMapPage({ view, load });
+    page.start();
+  </script>
+</body>
+</html>

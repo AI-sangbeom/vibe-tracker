@@ -1,0 +1,266 @@
+/* 커밋 한 건을 읽기 좋게 그립니다. `git show --stat --patch` 글을 메시지 · 바뀐 파일 · Diff 로 나눕니다. */
+
+const FILE_STATE_LABELS = { added: '새 파일', removed: '삭제', renamed: '이름 변경', binary: '이미지 등' };
+
+// ── 나누기 ──
+
+/* git show 글 → { hash, author, date, isMerge, title, body, coAuthors, files, total, truncated }. 커밋 글이 아니면 null. */
+function parseCommitText(text) {
+  if (!text.startsWith('commit ')) return null;
+  const lines = text.split('\n');
+  const commit = { hash: lines[0].slice(7).trim(), author: '', date: '', isMerge: false, coAuthors: [] };
+  let i = 1;
+  for (; i < lines.length && lines[i]; i++) {
+    const [, key, value] = lines[i].match(/^(\w+):\s*(.*)$/) || [];
+    if (key === 'Author') commit.author = value;
+    else if (key === 'Date') commit.date = value;
+    else if (key === 'Merge') commit.isMerge = true;
+  }
+
+  // 메시지는 네 칸 들여쓴 줄들입니다.
+  const message = [];
+  for (i++; i < lines.length && (!lines[i] || lines[i].startsWith('    ')); i++) message.push(lines[i].slice(4));
+  while (message.length && !message[message.length - 1].trim()) message.pop();
+  commit.title = message.shift() || '(메시지 없음)';
+  commit.body = message.filter(line => {
+    const co = line.match(/^Co-Authored-By:\s*([^<]+)/i);
+    if (co) commit.coAuthors.push(co[1].trim());
+    return !co;
+  });
+
+  const diffStart = lines.findIndex((line, n) => n >= i && /^diff --/.test(line));
+  const rest = lines.slice(i, diffStart < 0 ? undefined : diffStart);
+  commit.total = (rest.find(line => /^ \d+ files? changed/.test(line)) || '').trim();
+  commit.truncated = /\n\.\.\. \(출력 길이 제한/.test(text.slice(-60));
+  commit.files = diffStart < 0 ? [] : parseDiffFiles(lines.slice(diffStart));
+  addStatOnlyFiles(commit, rest);
+  return commit;
+}
+
+function parseDiffFiles(lines) {
+  const files = [];
+  let file = null;
+  lines.forEach(line => {
+    const head = line.match(/^diff --(?:git a\/.* b\/(.*)|(?:cc|combined) (.*))$/);
+    if (head) {
+      file = { path: head[1] || head[2], state: '', patch: [] };
+      files.push(file);
+    } else if (!file) {
+      return;
+    } else if (file.patch.length || line.startsWith('@@')) {
+      file.patch.push(line);
+    } else if (/^new file/.test(line)) file.state = 'added';
+    else if (/^deleted file/.test(line)) file.state = 'removed';
+    else if (/^rename from /.test(line)) file.state = 'renamed';
+    else if (/^Binary files /.test(line)) file.state = 'binary';
+  });
+  files.forEach(f => {
+    while (f.patch.length && !f.patch[f.patch.length - 1]) f.patch.pop();
+    Object.assign(f, countPatch(f.patch));
+  });
+  return files;
+}
+
+// 파일 목록(--stat)에는 있는데 Diff 가 없는 파일: 머지로 들어왔거나, 너무 길어 뒤가 잘린 경우입니다.
+function addStatOnlyFiles(commit, statLines) {
+  statLines.forEach(line => {
+    const m = line.match(/^ (.+?)\s+\|\s+(\d+|Bin)/);
+    if (!m) return;
+    const path = m[1].replace(/\{(.*) => (.*)\}/, '$2').replace(/^.* => /, '').replace('//', '/');
+    const tail = path.replace(/^\.\.\./, '');   // 긴 경로는 앞을 ... 로 줄여 줍니다.
+    if (!commit.files.some(f => f.path.endsWith(tail))) commit.files.push({ path, state: '', patch: [], changed: Number(m[2]) || 0 });
+  });
+}
+
+// 머지 Diff 는 줄 앞 부호가 부모 수만큼 붙습니다 (@@@ 이면 두 칸).
+const signWidth = (patch) => Math.max(1, (patch[0] || '').match(/^@*/)[0].length - 1);
+
+function countPatch(patch) {
+  const width = signWidth(patch);
+  let added = 0, deleted = 0;
+  patch.forEach(line => {
+    const sign = line.slice(0, width);
+    if (line.startsWith('@@') || line.startsWith('\\')) return;
+    if (sign.includes('+')) added++;
+    else if (sign.includes('-')) deleted++;
+  });
+  return { added, deleted };
+}
+
+// ── 그리기 ──
+
+/* Diff 줄들 → 줄 번호가 붙은 HTML */
+function diffLinesHtml(patch) {
+  const width = signWidth(patch);
+  let oldNo = 0, newNo = 0;
+  return patch.map(line => {
+    if (line.startsWith('@@')) {
+      const at = line.match(/^@+ -(\d+).* \+(\d+)(?:,\d+)? @+ ?(.*)$/);
+      if (at) [oldNo, newNo] = [Number(at[1]), Number(at[2])];
+      return `<div class="dl hunk"><span>${at ? `${newNo}번째 줄부터${at[3] ? ` · ${esc(at[3].replace(/\uFFFD+$/, ''))}` : ''}` : esc(line)}</span></div>`;
+    }
+    if (line.startsWith('\\')) return '';   // '\ No newline at end of file'
+    const sign = line.slice(0, width);
+    const kind = sign.includes('+') ? 'add' : sign.includes('-') ? 'del' : '';
+    // 머지 Diff 는 부모마다 원래 줄 번호가 달라 새 번호만 적습니다.
+    const before = kind === 'add' || width > 1 ? '' : oldNo;
+    const after = kind === 'del' ? '' : newNo;
+    if (kind !== 'add') oldNo++;
+    if (kind !== 'del') newNo++;
+    return `<div class="dl ${kind}"><i>${before}</i><i>${after}</i><b>${kind === 'add' ? '+' : kind === 'del' ? '−' : ''}</b><span>${esc(line.slice(width)) || ' '}</span></div>`;
+  }).join('');
+}
+
+// 글 한 줄 안의 `코드` · **굵게** · ISS-번호. knownIssues 에 있는 이슈만 누를 수 있고, 파일 경로 속 번호는 그대로 둡니다.
+function inlineHtml(text, knownIssues) {
+  return esc(text).split(/(`[^`]+`)/).map((part, i) => i % 2
+    ? `<code>${part.slice(1, -1)}</code>`
+    : part.replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
+      .replace(/(?<![\w/.-])ISS-\d+\b(?!\.\w)/g, id => knownIssues[id] ? `<button type="button" class="cm-issue" data-issue="${id}" title="${esc(knownIssues[id].title)}">${id}</button>` : id)
+  ).join('');
+}
+
+/* 커밋 메시지 본문 → 문단 · 목록 · 소제목. 보기 좋으라고 넣은 줄바꿈은 이어 붙입니다. */
+function messageHtml(lines, knownIssues) {
+  const out = [];
+  let para = [], list = [], code = null;
+  const inline = (text) => inlineHtml(text, knownIssues);
+  const flush = () => {
+    if (para.length) {
+      let text = '';
+      para.forEach((line, i) => {
+        const label = line.match(/^([가-힣A-Za-z][^:`.]{0,22}):\s+(.*)$/);
+        const html = label ? `<b>${inline(label[1])}:</b> ${inline(label[2])}` : inline(line);
+        // 앞줄이 길면 폭에 맞춰 끊은 줄로 보고 잇고, 짧으면 쓴 사람이 나눈 줄로 봅니다.
+        text += (i ? (para[i - 1].length >= 45 && !label ? ' ' : '<br>') : '') + html;
+      });
+      out.push(`<p>${text}</p>`);
+    }
+    if (list.length) out.push(`<ul>${list.map(item => `<li${item.sub ? ' class="sub"' : ''}>${inline(item.text)}</li>`).join('')}</ul>`);
+    para = [];
+    list = [];
+  };
+  const pushCode = (line) => { (code = code || []).push(line); };
+  const flushCode = () => {
+    if (code) out.push(`<pre>${esc(code.join('\n').trimEnd())}</pre>`);
+    code = null;
+  };
+
+  let fenced = false;
+  lines.forEach(line => {
+    if (/^\s*```/.test(line)) {
+      flush();
+      flushCode();
+      fenced = !fenced;
+      return;
+    }
+    if (fenced || (!list.length && !para.length && /^ {4}\S/.test(line)) || (code && line.startsWith('    ')) || /^\s*\|.*\|\s*$/.test(line)) {
+      flush();
+      pushCode(line);
+      return;
+    }
+    flushCode();
+    const bullet = line.match(/^(\s*)(?:[-*•]|\d+[.)])\s+(.*)$/);
+    const heading = line.match(/^#{1,6}\s+(.*)$/) || line.match(/^\[([^\]]{1,20})\]$/);
+    if (!line.trim()) {
+      flush();
+    } else if (heading) {
+      flush();
+      out.push(`<h4>${inline(heading[1])}</h4>`);
+    } else if (bullet) {
+      // 목록 바로 앞의 짧은 한 줄은 소제목입니다: '확인 (PC)'
+      if (para.length === 1 && para[0].length <= 60 && !/[.다]$/.test(para[0])) {
+        out.push(`<h4>${inline(para[0].replace(/:$/, ''))}</h4>`);
+        para = [];
+      }
+      if (para.length) flush();
+      list.push({ sub: bullet[1].length >= 2, text: bullet[2] });
+    } else if (list.length && /^\s/.test(line)) {
+      list[list.length - 1].text += ` ${line.trim()}`;
+    } else {
+      if (list.length) flush();
+      para.push(line.trim());
+    }
+  });
+  flush();
+  flushCode();
+  return out.join('');
+}
+
+function commitDate(raw) {
+  const m = raw.match(/^\w+ (\w+ \d+) ([\d:]+) (\d+) ([+-]\d+)$/);   // Thu Dec 17 15:00:50 2026 +0900
+  const date = m ? new Date(`${m[1]} ${m[3]} ${m[2]} GMT${m[4]}`) : null;
+  return date && !Number.isNaN(date.getTime()) ? date.toLocaleString('sv-SE').slice(0, 16) : raw;
+}
+
+const countsHtml = ({ added, deleted }) =>
+  `<span class="cf-nums">${added ? `<span class="num-add">+${added}</span> ` : ''}${deleted ? `<span class="num-del">−${deleted}</span>` : ''}</span>`;
+
+function pathHtml(path) {
+  const cut = path.lastIndexOf('/') + 1;
+  return `<span class="cf-path"><span>${esc(path.slice(0, cut))}</span>${esc(path.slice(cut))}</span>`;
+}
+
+/* box 에 커밋을 그립니다. text 는 서버가 준 git show 글(또는 오류 문장)입니다.
+   showTitle: 제목 줄을 그릴지 · issues: 이슈 목록(번호 → 이슈) · onIssue(id): 메시지 속 이슈 번호를 누를 때 */
+function renderCommitView(box, text, { showTitle = true, issues = {}, onIssue = () => {} } = {}) {
+  box.classList.add('commit-view');
+  const commit = parseCommitText(text);
+  if (!commit) {
+    box.innerHTML = `<section class="repo-meta">${esc(text)}</section>`;
+    return;
+  }
+  const kind = commit.title.match(/^([a-z]+(?:\([^)]*\))?!?):\s+(.+)$/);
+  const body = messageHtml(commit.body, issues);
+  const files = commit.files;
+  const count = (word) => Number((commit.total.match(new RegExp(`(\\d+) ${word}`)) || [])[1] || 0);
+
+  box.innerHTML = `
+    <section>
+      ${showTitle ? `<div class="cm-title">${kind ? `<span class="cm-kind">${esc(kind[1])}</span>` : ''}${inlineHtml(kind ? kind[2] : commit.title, issues)}</div>` : ''}
+      <div class="cm-meta">
+        <span title="${esc(commit.author)}">${esc(commit.author.replace(/\s*<.*$/, ''))}</span>
+        <span>${esc(commitDate(commit.date))}</span>
+        ${commit.isMerge ? '<span>브랜치를 합친 커밋</span>' : ''}
+        ${commit.coAuthors.length ? `<span>함께 작성: ${esc([...new Set(commit.coAuthors)].join(', '))}</span>` : ''}
+        <button type="button" data-copy-hash title="커밋 해시 복사">${esc(commit.hash.slice(0, 7))} 복사</button>
+      </div>
+      ${body ? `<div class="cm-body">${body}</div>` : ''}
+    </section>
+    <section>
+      <div class="cf-head">
+        <span>바뀐 파일 ${files.length}개 ${countsHtml({ added: count('insertion'), deleted: count('deletion') })}</span>
+        ${files.filter(f => f.patch.length).length > 1 ? '<button type="button" class="sec sm" data-toggle-all></button>' : ''}
+      </div>
+      ${files.map((f, i) => f.patch.length ? `
+        <details class="cf-file" data-file="${i}">
+          <summary>${pathHtml(f.path)}${FILE_STATE_LABELS[f.state] ? `<span class="cf-note">${FILE_STATE_LABELS[f.state]}</span>` : ''}${countsHtml(f)}</summary>
+          <div class="diff-lines"></div>
+        </details>` : `
+        <div class="cf-file"><div class="cf-row">${pathHtml(f.path)}<span class="cf-note">${
+          FILE_STATE_LABELS[f.state] || (commit.truncated ? '길어서 생략' : commit.isMerge ? `합친 브랜치에서 온 변경${f.changed ? ` ${f.changed}줄` : ''}` : '내용 변경 없음')}</span></div></div>`).join('')}
+      ${commit.truncated ? '<div class="repo-meta" style="margin-top:8px;">변경이 많아 앞부분만 보여 줍니다.</div>' : ''}
+    </section>`;
+
+  // Diff 는 펼칠 때 그립니다 (파일이 많은 커밋에서 느려지지 않게).
+  const details = [...box.querySelectorAll('details')];
+  const toggle = box.querySelector('[data-toggle-all]');
+  const refreshToggle = () => { if (toggle) toggle.textContent = details.every(d => d.open) ? '모두 접기' : '모두 펼치기'; };
+  details.forEach(d => {
+    d.addEventListener('toggle', () => {
+      const lines = d.querySelector('.diff-lines');
+      if (d.open && !lines.firstChild) lines.innerHTML = diffLinesHtml(files[Number(d.dataset.file)].patch);
+      refreshToggle();
+    });
+    d.open = files.length === 1;
+  });
+  refreshToggle();
+  if (toggle) {
+    toggle.addEventListener('click', () => {
+      const open = !details.every(d => d.open);
+      details.forEach(d => { d.open = open; });
+    });
+  }
+  box.querySelector('[data-copy-hash]').addEventListener('click', () => copyText(commit.hash));
+  box.querySelectorAll('[data-issue]').forEach(b => b.addEventListener('click', () => onIssue(b.dataset.issue)));
+}

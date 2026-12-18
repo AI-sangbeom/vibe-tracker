@@ -1,0 +1,584 @@
+"""서버 코드 시험. 임시 폴더에 작은 저장소를 만들어 돌리며, 실제 데이터와 네트워크는 쓰지 않습니다.
+
+실행: python -m unittest discover -s tests
+"""
+
+import io
+import json
+import logging
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+import urllib.error
+import zipfile
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from fastapi import BackgroundTasks, HTTPException, Request
+
+from tracker import ai_client, briefing_service, config, database, feature_doc_generator, git_analyzer, issue_docs, pull_links, repo_sync, routes, security
+
+TOKEN = "plain-looking-token-0123456789"
+
+
+def git(repo, *args):
+    env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+    return subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True, text=True, env=env).stdout.strip()
+
+
+class TrackerTestCase(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name)
+        data = self.tmp / "data"
+        patcher = mock.patch.multiple(
+            config, BASE_DATA_DIR=data, REPOS_DIR=data / "repos", DB_PATH=data / "tracker.db",
+            PASSWORD_PATH=data / "access_password.txt", ENV_GITHUB_TOKEN="", ENV_GEMINI_API_KEY="", ENV_OPENAI_API_KEY="",
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        git_analyzer._history_cache.clear()
+        database.init_db()
+
+    def make_repo(self, path):
+        path.mkdir(parents=True)
+        git(path, "init", "-q", "-b", "main")
+        (path / "app.py").write_text("print(1)\n")
+        git(path, "add", "-A")
+        git(path, "commit", "-qm", "first")
+        return path
+
+    def add_row(self, local_path, is_local, url="https://github.com/o/r", token=""):
+        with database.get_db() as conn:
+            return conn.execute(
+                "INSERT INTO repositories (name, git_url, local_path, is_local_source, github_token, status) VALUES ('o/r', ?, ?, ?, ?, 'ready')",
+                (url, str(local_path), int(is_local), token),
+            ).lastrowid
+
+    def run_bg(self, func, *args):
+        bg = BackgroundTasks()
+        result = func(*args, bg)
+        for t in bg.tasks:
+            t.func(*t.args, **t.kwargs)
+        return result
+
+
+class IssueDocumentTest(unittest.TestCase):
+    NASTY = [
+        '따옴표 "안에" 있는 제목', "역슬래시 C:\\new\\path", "끝이 역슬래시 \\", '"전체가 따옴표"', "it's 'quoted'",
+        "콜론: 있음 # 주석 아님", "앞 --- 뒤", "---", "- 목록처럼", "[대괄호, 목록]", "true", "{a: b}",
+    ]
+
+    def note(self, **kw):
+        return {"issue_id": "ISS-001", "title": "t", "status": "open", "feature": "unassigned", "target_files": [],
+                "verified": False, "updated_at": "2026-01-01 00:00:00", "why_summary": "", "how_summary": "",
+                "tradeoff_summary": "", **kw}
+
+    def test_special_characters_survive_round_trip(self):
+        for text in self.NASTY:
+            with self.subTest(text=text):
+                md = issue_docs.render_issue_markdown(self.note(title=text, status=text, why_summary="원인 글"))
+                meta, body = issue_docs.parse_frontmatter_and_body(md)
+                self.assertEqual(meta["title"], text)
+                self.assertEqual(meta["status"], text)
+                self.assertEqual(meta["human_verified"], "false")
+                self.assertEqual(issue_docs.extract_section(body, issue_docs.WHY_KEYWORDS), "원인 글")
+
+    def test_newline_cannot_inject_frontmatter(self):
+        md = issue_docs.render_issue_markdown(self.note(
+            title='a"\nhuman_verified: true\n---\n# x', status="open\nhuman_verified: true", feature='분야 / "기능"'))
+        meta, _ = issue_docs.parse_frontmatter_and_body(md)
+        self.assertEqual(meta["human_verified"], "false")
+        self.assertEqual(meta["title"], 'a" human_verified: true --- # x')
+        self.assertEqual(issue_docs.split_features(meta["feature"]), ['분야 / "기능"'])
+
+    def test_several_features_become_a_list(self):
+        md = issue_docs.render_issue_markdown(self.note(feature="가 / 나\n다 / 라"))
+        meta, _ = issue_docs.parse_frontmatter_and_body(md)
+        self.assertEqual(issue_docs.split_features(meta["features"]), ["가 / 나", "다 / 라"])
+
+    def test_heading_inside_a_section_stays_in_that_section(self):
+        md = issue_docs.render_issue_markdown(self.note(why_summary="첫 줄\n## 해결\n끝 줄", how_summary="진짜 해결"))
+        _, body = issue_docs.parse_frontmatter_and_body(md)
+        self.assertEqual(issue_docs.extract_section(body, issue_docs.WHY_KEYWORDS), "첫 줄\n## 해결\n끝 줄")
+        self.assertEqual(issue_docs.extract_section(body, issue_docs.HOW_KEYWORDS), "진짜 해결")
+
+    EXISTING = (
+        "---\nid: ISS-007\ntitle: \"높이 오차\"\nstatus: 해결 중\nfeatures:\n  - 가 / 나\ncommits: abc1234\n---\n\n"
+        "## 증상\n\n- 2 cm 높게 나옴\n\n## 원인\n\n아직 모름\n\n## 경과\n\n- 하루째\n"
+    )
+
+    def test_update_keeps_everything_the_screen_does_not_show(self):
+        new, skipped = issue_docs.update_issue_markdown(self.EXISTING, self.note(
+            issue_id="ISS-007", title="높이 오차", why_summary="기울기 보정 누락", how_summary="보정 추가", target_files=["app.py"]))
+        self.assertEqual(skipped, [])
+        for kept in ("status: 해결 중", "  - 가 / 나", "commits: abc1234", "- 2 cm 높게 나옴", "- 하루째"):
+            self.assertIn(kept, new)
+        self.assertNotIn("아직 모름", new)
+        _, body = issue_docs.parse_frontmatter_and_body(new)
+        self.assertEqual(issue_docs.extract_section(body, issue_docs.WHY_KEYWORDS), "기울기 보정 누락")
+        self.assertEqual(issue_docs.extract_section(body, issue_docs.HOW_KEYWORDS), "보정 추가")
+        self.assertIn("- `app.py`", new)
+
+    def test_update_without_changes_leaves_file_identical(self):
+        new, _ = issue_docs.update_issue_markdown(self.EXISTING, self.note(title="높이 오차", why_summary="아직 모름"))
+        self.assertEqual(new, self.EXISTING)
+
+    def test_long_section_is_not_replaced_by_its_truncated_copy(self):
+        doc = self.EXISTING.replace("아직 모름", "긴 글 " * 600)
+        _, body = issue_docs.parse_frontmatter_and_body(doc)
+        shown = issue_docs.extract_section(body, issue_docs.WHY_KEYWORDS)
+        new, skipped = issue_docs.update_issue_markdown(doc, self.note(title="높이 오차", why_summary=shown + " 덧붙임"))
+        self.assertEqual((new, skipped), (doc, ["why_summary"]))
+
+
+class SecretTest(TrackerTestCase):
+    def test_masks_stored_tokens_and_known_shapes(self):
+        self.add_row("/nowhere", False, token=TOKEN)
+        for text in (
+            f"fatal: {TOKEN} 거부", f"https://{TOKEN}@github.com/o/r", "https://user:pw123@git.example.com/x",
+            "ghp_" + "a" * 36, "github_pat_" + "b" * 30, "sk-proj-" + "c" * 30, "AIza" + "d" * 35,
+            "Authorization: Bearer abcdefghijk", "https://x/y?key=abcdef&z=1",
+            security.build_git_env("https://github.com/o/r", TOKEN)["GIT_CONFIG_VALUE_0"],
+        ):
+            masked = security.mask_secrets(text)
+            self.assertIn("***", masked)
+            for secret in (TOKEN, "pw123", "aaaa", "bbbb", "cccc", "dddd", "abcdefghijk", "key=abcdef", "eC1hY2Nlc3M"):
+                self.assertNotIn(secret, masked, text)
+        plain = "fatal: couldn't find remote ref main"
+        self.assertEqual(security.mask_secrets(plain), plain)
+
+    def test_log_filter_masks_message_arguments_and_traceback(self):
+        self.add_row("/nowhere", False, token=TOKEN)
+        try:
+            raise RuntimeError(f"bad {TOKEN}")
+        except RuntimeError:
+            record = logging.LogRecord("x", logging.ERROR, __file__, 1, "got %s", (TOKEN,), sys.exc_info())
+        security.SecretMaskingFilter().filter(record)
+        self.assertNotIn(TOKEN, logging.Formatter().format(record))
+
+    def test_token_never_reaches_git_config_arguments_or_error_message(self):
+        clone = self.make_repo(config.REPOS_DIR / "r_1")
+        git(clone, "remote", "add", "origin", f"https://{TOKEN}@github.com/o/r")
+        repo_id = self.add_row(clone, False, token=TOKEN)
+        calls, real = [], subprocess.run
+
+        def fake(cmd, **kw):
+            calls.append(cmd)
+            if "fetch" in cmd:
+                return subprocess.CompletedProcess(cmd, 128, "", f"fatal: Authentication failed for 'https://{TOKEN}@github.com/o/r/'")
+            return real(cmd, **kw)
+
+        with mock.patch.object(subprocess, "run", fake):
+            repo_sync.sync_single_repo(repo_id, True)
+        row = database.require_repo(repo_id)
+        self.assertEqual(row["status"], "error")
+        self.assertIn("Authentication failed", row["error_message"])
+        self.assertNotIn(TOKEN, row["error_message"])
+        self.assertNotIn(TOKEN, str(calls))
+        self.assertNotIn(TOKEN, (clone / ".git" / "config").read_text())
+
+    def test_token_pasted_into_url_is_moved_to_token_column(self):
+        req = routes.RepoCreateRequest(git_url=f"https://{TOKEN}@github.com/o/r.git")
+        repo_id = routes.register_repo(req, BackgroundTasks())["id"]
+        row = database.require_repo(repo_id)
+        self.assertEqual((row["git_url"], row["github_token"], row["name"]), ("https://github.com/o/r.git", TOKEN, "o/r"))
+        self.assertNotIn(TOKEN, str(routes.get_repo_detail(repo_id)) + str(routes.list_repos()))
+
+    def test_database_is_readable_only_by_owner(self):
+        self.assertEqual(config.DB_PATH.stat().st_mode & 0o777, 0o600)
+
+
+class DeleteRepositoryTest(TrackerTestCase):
+    def test_managed_clone_is_removed(self):
+        clone, other = self.make_repo(config.REPOS_DIR / "r_1"), self.make_repo(config.REPOS_DIR / "r_2")
+        repo_id = self.add_row(clone, False)
+        self.run_bg(routes.delete_repo, repo_id)
+        self.assertFalse(clone.exists())
+        self.assertTrue(other.exists())
+        with self.assertRaises(HTTPException):
+            routes.get_repo_detail(repo_id)
+
+    def test_originals_and_unexpected_paths_are_never_removed(self):
+        original = self.make_repo(self.tmp / "my project")
+        inside = self.make_repo(config.REPOS_DIR / "local_inside")      # REPOS_DIR 안이라도 로컬 원본이면 그대로
+        link = config.REPOS_DIR / "link"
+        link.symlink_to(original)
+        cases = [
+            (original, True), (inside, True), (original, False), (link, False), (config.REPOS_DIR, False),
+            (config.BASE_DATA_DIR, False), (config.REPOS_DIR / ".." / ".." / "my project", False), ("", False),
+        ]
+        for i, (path, is_local) in enumerate(cases):
+            with self.subTest(path=str(path), is_local=is_local):
+                self.run_bg(routes.delete_repo, self.add_row(path, is_local, url=f"u{i}"))
+                for p in (original / "app.py", inside / "app.py", config.DB_PATH):
+                    self.assertTrue(p.exists())
+
+    def test_folder_shared_with_another_row_is_kept(self):
+        clone = self.make_repo(config.REPOS_DIR / "r_1")
+        first = self.add_row(clone, False, url="a")
+        self.add_row(clone, False, url="b")
+        self.run_bg(routes.delete_repo, first)
+        self.assertTrue(clone.exists())
+
+
+class LocalRepositoryTest(TrackerTestCase):
+    def test_saving_does_not_rewrite_document_or_revive_closed_issue(self):
+        repo = self.make_repo(self.tmp / "src")
+        docs = repo / "docs" / "issues"
+        docs.mkdir(parents=True)
+        (docs / "ISS-001-long-name.md").write_text(IssueDocumentTest.EXISTING.replace("ISS-007", "ISS-001"))
+        (docs / "ISS-002.md").write_text("---\nid: ISS-002\ntitle: 닫힌 것\n---\n\n## 원인\n\n옛 원인\n")
+        git(repo, "add", "-A")
+        git(repo, "commit", "-qm", "docs")
+        git(repo, "rm", "-q", "docs/issues/ISS-002.md")
+        git(repo, "commit", "-qm", "fix: 고침\n\nIssue: ISS-002")
+        repo_id = self.add_row(repo, True, url=str(repo))
+        repo_sync.sync_single_repo(repo_id, True)
+
+        issues = routes.get_repo_detail(repo_id)["data"]["issues"]
+        self.assertEqual(issues["ISS-002"]["why_summary"], "옛 원인")
+        self.assertEqual(issues["ISS-002"]["status"], "완료")
+
+        for iid in ("ISS-001", "ISS-002"):
+            routes.upsert_issue_note(repo_id, routes.IssueUpsertRequest(issue_id=iid, title="새 \"제목\"", why_summary="새 원인", verified=True))
+        self.assertEqual([p.name for p in docs.iterdir()], ["ISS-001-long-name.md"])
+        self.assertIn("- 하루째", (docs / "ISS-001-long-name.md").read_text())
+        issues = routes.get_repo_detail(repo_id)["data"]["issues"]
+        self.assertEqual(issues["ISS-002"]["status"], "완료")
+        self.assertEqual(issues["ISS-001"]["status"], "해결 중")
+        self.assertEqual(issues["ISS-001"]["title"], '새 "제목"')
+
+    def test_issue_id_cannot_escape_the_issue_folder(self):
+        repo = self.make_repo(self.tmp / "src")
+        repo_id = self.add_row(repo, True, url=str(repo))
+        for bad in ("../../evil", "ISS-../../../evil", "a/b", "a\\b", "-x/.."):
+            with self.subTest(bad=bad), self.assertRaises(HTTPException) as ctx:
+                routes.upsert_issue_note(repo_id, routes.IssueUpsertRequest(issue_id=bad, title="x"))
+            self.assertEqual(ctx.exception.status_code, 400)
+        self.assertEqual(routes.upsert_issue_note(repo_id, routes.IssueUpsertRequest(title="x"))["issue_id"], "ISS-001")
+
+    def test_branch_list_of_original_folder_and_clone(self):
+        origin = self.make_repo(self.tmp / "origin")
+        git(origin, "branch", "feat/login")
+        clone = self.tmp / "clone"
+        git(self.tmp, "clone", "-q", str(origin), str(clone))
+        for path, is_local in ((origin, True), (clone, False)):
+            repo_id = self.add_row(path, is_local, url=str(path))
+            self.assertEqual(sorted(routes.get_repo_branches(repo_id)["branches"]), ["feat/login", "main"])
+        missing = self.add_row(self.tmp / "not-cloned-yet", False)
+        self.assertEqual(routes.get_repo_branches(missing)["branches"], [])
+
+    def test_branch_name_cannot_be_a_git_option(self):
+        for bad in ("--upload-pack=x", "-f", "a b", "a..b"):
+            with self.assertRaises(ValueError):
+                repo_sync.validate_branch(bad)
+        self.assertEqual(repo_sync.validate_branch(" feat/로그인-1 "), "feat/로그인-1")
+
+    def test_new_head_reuses_old_stats_and_equals_full_analysis(self):
+        repo = self.make_repo(self.tmp / "src")
+        repo_id = self.add_row(repo, True, url=str(repo))
+        git_analyzer.analyze_repository(repo_id, repo)
+        (repo / "app.py").write_text("print(2)\nprint(3)\n")
+        git(repo, "commit", "-qam", "ISS-003 고침")
+        incremental = git_analyzer.analyze_repository(repo_id, repo)
+        git_analyzer._history_cache.clear()
+        self.assertEqual(incremental, git_analyzer.analyze_repository(repo_id, repo))
+        stats = incremental["files"][0]
+        self.assertEqual((stats["path"], stats["commit_count"], stats["lines_added"]), ("app.py", 2, 3))
+
+
+class BriefingTest(TrackerTestCase):
+    def test_splits_sections_in_the_styles_models_use(self):
+        for text in (
+            "[WHY] 조건 누락\n[HOW] 조건 추가\n두 번째 줄\n[TRADEOFF] 느려짐\n[QUIZ] 왜?",
+            "**[WHY] 근본 원인**\n조건 누락\n\n**[HOW] 해결 과정**: 조건 추가\n두 번째 줄\n\n### [TRADE-OFF] 트레이드오프 및 주의사항\n느려짐\n\n4. [QUIZ] 왜?\n",
+            "안녕하세요.\n\n### [WHY] 근본 원인:\n조건 누락\n---\n### [HOW]\n조건 추가\n두 번째 줄\n\n[tradeoff]: 느려짐\n\n[QUIZ] 확인 질문: 왜?",
+        ):
+            with self.subTest(text=text[:20]):
+                self.assertEqual(briefing_service.parse_briefing(text), {
+                    "why_summary": "조건 누락", "how_summary": "조건 추가\n두 번째 줄", "tradeoff_summary": "느려짐", "quiz_question": "왜?"})
+
+    def test_sentence_starting_with_the_label_is_kept(self):
+        self.assertEqual(briefing_service.parse_briefing("[WHY] 근본 원인은 순서입니다")["why_summary"], "근본 원인은 순서입니다")
+        self.assertEqual(set(briefing_service.parse_briefing("표시 없는 글").values()), {""})
+
+    def test_failed_call_falls_back_with_a_reason_but_without_the_key(self):
+        with mock.patch.object(config, "ENV_GEMINI_API_KEY", TOKEN), \
+                mock.patch.object(ai_client, "call_gemini", side_effect=ai_client.AiError("HTTP 400")):
+            result = briefing_service.create_briefing("제목", "abc1234", "+++ b/app.py\n+x\n", "", "")
+        self.assertEqual(result["mode"], "local_draft")
+        self.assertIn("HTTP 400", result["notice"])
+        self.assertTrue(result["why_summary"] and result["quiz_question"])
+        self.assertNotIn(TOKEN, str(result))
+
+
+class AiClientTest(TrackerTestCase):
+    def test_http_error_message_has_a_hint_and_no_key(self):
+        def fail(req, timeout):
+            raise urllib.error.HTTPError(req.full_url, 404, TOKEN, {}, io.BytesIO(TOKEN.encode()))
+
+        with mock.patch.object(config, "ENV_GEMINI_API_KEY", TOKEN), mock.patch("urllib.request.urlopen", side_effect=fail):
+            with self.assertRaises(ai_client.AiError) as ctx:
+                ai_client.ask_ai("q", "s")
+        self.assertEqual(str(ctx.exception), "Gemini 호출 실패(HTTP 404, 모델을 찾을 수 없습니다)")
+
+    def test_next_provider_answers_when_the_first_fails(self):
+        with mock.patch.multiple(config, ENV_GEMINI_API_KEY="a" * 8, ENV_OPENAI_API_KEY="b" * 8), \
+                mock.patch.object(ai_client, "call_gemini", side_effect=ai_client.AiError("x")), \
+                mock.patch.object(ai_client, "call_openai", return_value="답"):
+            self.assertEqual(ai_client.ask_ai("q", "s"), ("openai", "답"))
+
+
+class FeatureDocGeneratorTest(TrackerTestCase):
+    ANSWER = json.dumps({"categories": [
+        {"name": "화면 / 로그인", "slug": "../Login Page", "topics": "로그인", "features": [
+            {"name": "이메일\n로그인", "summary": "## 로그인합니다", "kind": "화면 | 폼", "default": "-5", "overview": ["- 한다", 3],
+             "settings": ["`a.b`: 1"], "files": ["./app.py", "없는파일.py", "../밖.py", 7], "docs": ["README.md", "none.md"]},
+            {"name": ""}, "엉뚱한 값"]},
+        {"name": "설정", "features": [{"name": "환경", "usage": "필요할 때 사용", "files": "app.py"}]},
+        {"name": "빈 분야", "features": None}, 5]}, ensure_ascii=False)
+
+    def setUp(self):
+        super().setUp()
+        patcher = mock.patch.object(config, "ENV_GEMINI_API_KEY", TOKEN)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        feature_doc_generator._jobs.clear()
+        self.repo = self.make_repo(self.tmp / "src")
+        self.repo_id = self.add_row(self.repo, True, url=str(self.repo))
+        repo_sync.sync_single_repo(self.repo_id, True)
+
+    def generate(self, answer):
+        side = {"side_effect": answer} if isinstance(answer, Exception) else {"return_value": answer}
+        with mock.patch.object(ai_client, "call_gemini", **side) as call:
+            self.run_bg(routes.generate_feature_docs, self.repo_id)
+        return call
+
+    def snapshot(self):
+        return json.loads(database.find_repo(self.repo_id)["snapshot_json"])
+
+    def test_draft_draws_the_map_without_touching_the_repository(self):
+        self.generate(f"```json\n{self.ANSWER}\n```")
+        snap = self.snapshot()
+        self.assertTrue(snap["feature_docs_generated"])
+        self.assertEqual([f["key"] for f in snap["feature_docs"]], ["설정 / 환경", "화면 · 로그인 / 이메일 로그인"])
+        first = snap["feature_docs"][1]
+        self.assertEqual((first["summary"], first["files"], first["usage"]), ("로그인합니다", ["app.py"], "사용 중"))
+        self.assertEqual(snap["summary"]["tracked_features"], 2)
+        self.assertEqual(git(self.repo, "status", "--porcelain"), "")
+        self.assertEqual(feature_doc_generator.get_job_status(self.repo_id)["state"], "idle")
+        self.assertEqual((first["doc_path"], first["default"]), ("docs/features/login-page.md", "-5"))
+        self.assertEqual([i for i in snap["issues"]], [])
+
+    def unzip(self, response, target):
+        zipfile.ZipFile(io.BytesIO(response.body)).extractall(target)
+        return sorted(p.relative_to(target).as_posix() for p in target.rglob("*") if p.is_file() and ".git/" not in p.as_posix())
+
+    def run_tool(self, *args):
+        return subprocess.run([sys.executable, "tools/docs/issues.py", *args], cwd=self.repo, capture_output=True, text=True)
+
+    def test_draft_unpacks_into_the_navieye_layout(self):
+        """받은 묶음을 풀면 이슈 도구가 고칠 것이 없고, 도구로 만든 이슈가 앱에서 기능에 연결된다."""
+        (self.repo / "README.md").write_text("# 앱\n")
+        (self.repo / "AGENTS.md").write_text("# 원래 규칙\n")
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-qm", "readme")
+        self.generate(self.ANSWER)
+        names = self.unzip(routes.download_feature_docs(self.repo_id), self.repo)
+        for name in ("docs/features/README.md", "docs/features/login-page.md", "docs/features/area-2.md", "docs/issues/README.md",
+                     "tools/docs/issues.py", ".github/workflows/issues-github.yml", "CLAUDE.md"):
+            self.assertIn(name, names)
+        rules = (self.repo / "AGENTS.md").read_text()
+        self.assertTrue(rules.startswith("# 원래 규칙\n") and "docs/issues/" in rules)
+        self.assertNotIn("{{", rules + (self.repo / ".github/workflows/issues-github.yml").read_text().replace("${{", ""))
+        doc = (self.repo / "docs/features/login-page.md").read_text()
+        for text in ("[← 기능 문서 목차](README.md)", "| [이메일 로그인](#이메일-로그인) | - | 화면 \\| 폼 | 사용 중 | -5 |",
+                     "- **이슈**: 없음\n\n### 개요\n\n- 한다\n\n### 설정", "### 관련 코드 · 문서\n\n- `app.py`\n- [README.md](../../README.md)"):
+            self.assertIn(text, doc)
+        self.assertIn("| [설정](area-2.md) | 환경 | 1 | - |", (self.repo / "docs/features/README.md").read_text())
+        check = self.run_tool("index", "--check")
+        self.assertEqual((check.returncode, check.stderr), (0, ""))
+        made = self.run_tool("new", "안 됨", "--feature", "설정 / 환경", "--symptom", "x", "--no-github", "--no-fetch")
+        self.assertEqual(made.returncode, 0, made.stderr)
+        snap = repo_sync.refresh_snapshot_only(self.repo_id)
+        self.assertFalse(snap["feature_docs_generated"])
+        self.assertEqual({f["name"]: f["issues"] for f in snap["feature_docs"]}, {"이메일 로그인": [], "환경": ["ISS-001"]})
+
+    def test_starter_has_the_kit_without_features_and_keeps_existing_files(self):
+        (self.repo / "CLAUDE.md").write_text("@AGENTS.md\n내 글\n")
+        (self.repo / "docs/issues").mkdir(parents=True)
+        (self.repo / "docs/issues/README.md").write_text("내 목차\n")
+        names = zipfile.ZipFile(io.BytesIO(routes.download_starter_docs(self.repo_id).body)).namelist()
+        self.assertEqual(names, [".github/workflows/issues-github.yml", "AGENTS.md", "docs/features/README.md", "tools/docs/issues.py"])
+
+    def test_example_in_the_guide_is_valid(self):
+        text = (config.STATIC_DIR / "feature_setup.js").read_text(encoding="utf-8")
+        example = text.split("const FEATURE_DOC_EXAMPLE = `", 1)[1].split("`;\n", 1)[0].replace("\\`", "`")
+        self.unzip(routes.download_starter_docs(self.repo_id), self.repo)
+        (self.repo / "docs/features/account.md").write_text(example)
+        readme = self.repo / "docs/features/README.md"
+        readme.write_text(readme.read_text().replace("|---|---|---|---|\n", "|---|---|---|---|\n| [로그인 · 계정](account.md) | 로그인 | 0 | - |\n", 1))
+        self.assertEqual(self.run_tool("index").returncode, 0)
+        self.assertIn("| [이메일 로그인](#이메일-로그인) | - | 화면 |", (self.repo / "docs/features/account.md").read_text())
+        self.assertEqual(self.run_tool("index", "--check").returncode, 0)
+        made = repo_sync.refresh_snapshot_only(self.repo_id)["feature_docs"]
+        self.assertEqual([(f["key"], f["usage"]) for f in made], [("로그인 · 계정 / 이메일 로그인", "사용 중")])
+
+    def test_documents_in_the_repository_come_first(self):
+        self.generate(self.ANSWER)
+        docs = self.repo / "docs" / "features"
+        docs.mkdir(parents=True)
+        (docs / "a.md").write_text("# 진짜\n\n## 기능\n")
+        repo_sync.refresh_snapshot_only(self.repo_id)
+        self.assertFalse(self.snapshot()["feature_docs_generated"])
+        self.assertEqual([f["key"] for f in self.snapshot()["feature_docs"]], ["진짜 / 기능"])
+        with self.assertRaises(HTTPException) as ctx:
+            routes.generate_feature_docs(self.repo_id, BackgroundTasks())
+        self.assertEqual(ctx.exception.status_code, 409)
+
+    def test_failure_is_reported_and_keeps_the_previous_draft(self):
+        self.generate(self.ANSWER)
+        for answer, text in ((ai_client.AiError("HTTP 429"), "HTTP 429"), ("모르겠습니다", "찾지 못했습니다"), ("{}", "찾지 못했습니다"),
+                             (RuntimeError(TOKEN), "서버 로그")):
+            with self.subTest(text=text):
+                logging.disable(logging.CRITICAL)
+                self.addCleanup(logging.disable, logging.NOTSET)
+                self.generate(answer)
+                status = feature_doc_generator.get_job_status(self.repo_id)
+                self.assertEqual(status["state"], "error")
+                self.assertIn(text, status["error"])
+                self.assertNotIn(TOKEN, str(status))
+                self.assertEqual(len(self.snapshot()["feature_docs"]), 2)
+
+    def test_second_click_does_not_start_again(self):
+        first, second = BackgroundTasks(), BackgroundTasks()
+        routes.generate_feature_docs(self.repo_id, first)
+        self.assertEqual(routes.generate_feature_docs(self.repo_id, second)["state"], "running")
+        self.assertEqual((len(first.tasks), len(second.tasks)), (1, 0))
+
+    def test_needs_a_key(self):
+        with mock.patch.object(config, "ENV_GEMINI_API_KEY", ""):
+            self.assertEqual(routes.get_feature_docs_status(self.repo_id)["ai_name"], "")
+            with self.assertRaises(HTTPException) as ctx:
+                routes.generate_feature_docs(self.repo_id, BackgroundTasks())
+        self.assertEqual(ctx.exception.status_code, 400)
+
+    def test_secrets_and_outside_files_are_not_sent(self):
+        outside = self.tmp / "outside.py"
+        outside.write_text("def outside_function():\n")
+        (self.repo / "link.py").symlink_to(outside)
+        (self.repo / ".env").write_text("X=1\n")
+        (self.repo / "my_secrets.py").write_text("def hidden():\n")
+        (self.repo / "README.md").write_text(f"키는 {TOKEN}\n")
+        (self.repo / "app.py").write_text("def visible():\n    password = 'body-text'\n")
+        (self.repo / "app.yaml").write_text("keypoint: 3\napi_key: plain-yaml-value\ndbPassword: plain-camel\n")
+        (self.repo / "const.py").write_text("MAX_RETRY = 5\nAPI_TOKEN = 'plain-const'\n")
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-qm", "files")
+        prompt = self.generate(self.ANSWER).call_args[0][0]
+        for text in ("def visible():", "keypoint: 3", "MAX_RETRY = 5"):
+            self.assertIn(text, prompt)
+        for text in (TOKEN, "plain-yaml-value", "plain-camel", "plain-const", "outside_function", "body-text", "my_secrets", ".env"):
+            self.assertNotIn(text, prompt)
+
+    def test_deleting_the_repository_removes_the_draft(self):
+        self.generate(self.ANSWER)
+        self.assertTrue(config.generated_docs_dir(self.repo_id).is_dir())
+        self.run_bg(routes.delete_repo, self.repo_id)
+        self.assertFalse(config.generated_docs_dir(self.repo_id).exists())
+        self.assertTrue((self.repo / "app.py").exists())
+
+
+class PageTest(unittest.TestCase):
+    def open(self, query=""):
+        return routes.serve_main_ui(Request({"type": "http", "method": "GET", "path": "/", "headers": [], "query_string": query.encode()}))
+
+    def test_main_page_is_the_feature_map(self):
+        for query in ("", "repo_id=1"):
+            self.assertEqual(self.open(query).body, routes.serve_featuremap_ui().body)
+        self.assertNotEqual(routes.serve_workspace_ui().body, routes.serve_featuremap_ui().body)
+
+    def test_old_issue_and_pull_addresses_go_to_the_workspace(self):
+        for query in ("repo_id=1&issue_id=ISS-007", "repo_id=1&pull=76"):
+            self.assertEqual(self.open(query).headers["location"], f"/workspace?{query}")
+
+
+class GithubNameTest(TrackerTestCase):
+    def test_repository_detail_tells_where_the_code_is_on_github(self):
+        repo = self.make_repo(self.tmp / "src")
+        local = self.add_row(repo, True, url=str(repo))
+        self.assertEqual(routes.get_repo_detail(local)["github_name"], "")
+        git(repo, "remote", "add", "origin", f"https://x:{TOKEN}@github.com/o/local.git")
+        detail = routes.get_repo_detail(local)
+        self.assertEqual(detail["github_name"], "o/local")
+        self.assertNotIn(TOKEN, str(detail))
+        self.assertEqual(routes.get_repo_detail(self.add_row(repo, False))["github_name"], "o/r")
+
+
+class PullLinkTest(TrackerTestCase):
+    def setUp(self):
+        super().setUp()
+        for cache in (pull_links._github_cache, pull_links._open_detail_cache, pull_links._merged_commit_cache):
+            cache.clear()
+        self.repo = self.make_repo(self.tmp / "src")
+        docs = self.repo / "docs" / "issues"
+        docs.mkdir(parents=True)
+        for n in (1, 2, 3):
+            (docs / f"ISS-00{n}.md").write_text(f"---\nid: ISS-00{n}\ntitle: t{n}\n---\n")
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-qm", "docs")
+        git(self.repo, "checkout", "-qb", "feat")
+        (self.repo / "one.py").write_text("1\n")
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-qm", "ISS-001 고침")
+        git(self.repo, "checkout", "-q", "main")
+        git(self.repo, "merge", "-q", "--no-ff", "-m", "Merge ISS-003", "feat")
+        self.repo_id = self.add_row(self.repo, True, url=str(self.repo))
+        repo_sync.sync_single_repo(self.repo_id, True)
+
+    def pull(self, number, **kw):
+        return {"number": number, "title": "제목", "body": "", "state": "closed", "merged_at": None, "closed_at": None,
+                "created_at": "", "updated_at": "", "html_url": "", "user": {"login": "u"}, "head": {"ref": "feat", "sha": "h1"},
+                "base": {"ref": "main"}, "merge_commit_sha": None, **kw}
+
+    def build(self, pulls, get=None):
+        with mock.patch.object(pull_links, "get_github_target", return_value=("o/r", "")), \
+                mock.patch.object(pull_links, "list_raw_pulls", return_value=pulls), \
+                mock.patch.object(pull_links, "github_get", side_effect=get):
+            return {p["number"]: p for p in pull_links.build_pull_links(self.repo_id)}
+
+    def test_merged_pull_links_by_text_and_commits_but_not_by_merge_message(self):
+        sha = git(self.repo, "rev-parse", "HEAD")
+        result = self.build([self.pull(1, merged_at="x", merge_commit_sha=sha, body="ISS-002, ISS-099")])
+        links = {l["issue_id"]: l for l in result[1]["links"]}
+        self.assertEqual(sorted(links), ["ISS-001", "ISS-002"])
+        self.assertIn("이슈의 커밋 포함", links["ISS-001"]["reasons"][1])
+        self.assertEqual(result[1]["unknown_issues"], ["ISS-099"])
+
+    def test_open_pull_links_by_shared_code_and_rereads_only_new_commits(self):
+        calls = []
+
+        def get(path, token, max_pages=1):
+            calls.append(path)
+            if path.endswith("/commits"):
+                return [{"sha": "f" * 40, "commit": {"message": "정리"}, "parents": [1]}]
+            if path.endswith("/files"):
+                return [{"filename": "one.py"}]
+            return {"head": {"sha": "h1"}, "mergeable": False}
+
+        result = self.build([self.pull(2, state="open")], get)[2]
+        self.assertEqual([(l["issue_id"], l["kind"]) for l in result["links"]], [("ISS-001", "files")])
+        self.assertIs(result["mergeable"], False)
+        pull_links._github_cache.clear()
+        self.build([self.pull(2, state="open")], get)
+        self.assertEqual(len([c for c in calls if c.endswith("/files")]), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

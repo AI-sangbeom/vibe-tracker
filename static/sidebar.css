@@ -1,0 +1,91 @@
+/* 왼쪽 사이드바 모양. 메인(기능 맵)과 작업 상세가 함께 씁니다 (static/sidebar.js). */
+
+/* 자리(#sidebar)의 폭을 0 까지 줄이고, 안쪽은 폭을 그대로 둔 채 오른쪽 끝에 붙여 왼쪽으로 밀려 나가게 합니다.
+   폭은 이 칸을 담은 그리드가 정합니다: 열림 var(--sidebar-col), 닫힘 0px. */
+body { --sidebar-col: 300px; }
+body.sidebar-closed { --sidebar-col: 0px; }
+#sidebar { position: relative; overflow: hidden; }
+body.sidebar-closed #sidebar { visibility: hidden; }   /* 닫힌 동안 Tab 키로 들어가지 않게 */
+.sidebar-in {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 300px;
+  background: var(--sidebar);
+  border-right: 1px solid var(--border);
+  padding: 18px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  overflow-y: auto;
+}
+/* 사람이 열고 닫을 때만 움직입니다 (화면을 처음 열 때는 바로 제자리). */
+body.sidebar-animate, body.sidebar-animate .workspace { transition: grid-template-columns 0.28s cubic-bezier(0.4, 0, 0.2, 1); }
+body.sidebar-animate #sidebar { transition: visibility 0.28s; }
+@media (prefers-reduced-motion: reduce) {
+  body.sidebar-animate, body.sidebar-animate .workspace, body.sidebar-animate #sidebar { transition: none; }
+}
+
+#sidebar .brand h1 { font-size: 1.05rem; font-weight: 800; color: var(--accent); }
+#sidebar .brand p { font-size: 0.74rem; color: var(--muted); margin-top: 2px; }
+
+#sidebar .repo-form { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; font-size: 0.8rem; }
+#sidebar input, #sidebar select {
+  width: 100%;
+  padding: 8px 11px;
+  margin-top: 5px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--field);
+  color: var(--text);
+  font-size: 0.84rem;
+  font-family: inherit;
+}
+#sidebar input:focus, #sidebar select:focus { outline: none; border-color: var(--border-strong); }
+#addRepoBtn {
+  width: 100%;
+  margin-top: 9px;
+  padding: 8px 13px;
+  justify-content: center;
+  border: 1px solid transparent;
+  background: var(--accent);
+  color: #07101d;
+  font-size: 0.81rem;
+  font-weight: 700;
+}
+#addRepoBtn:hover { filter: brightness(1.08); }
+#repoFormMsg { font-size: 0.74rem; margin-top: 6px; color: #6ee7b7; overflow-wrap: anywhere; }
+#repoFormMsg.error { color: #fda4af; }
+
+#sidebar .repo-form[hidden] { display: none; }
+#sidebar .branch-row { display: flex; gap: 6px; margin-top: 8px; }
+#branchField { flex: 1; min-width: 0; }
+#sidebar #branchChoice { margin-top: 0; height: 34px; padding: 0 9px; font-size: 0.8rem; }
+#switchBranchBtn { height: 34px; padding: 0 12px; border: 1px solid var(--border-strong); background: var(--accent-soft); color: var(--text); font-size: 0.79rem; font-weight: 700; white-space: nowrap; }
+#currentRepo .repo-item-hd { align-items: flex-start; gap: 8px; }
+#currentRepo .repo-error { margin-top: 6px; font-size: 0.74rem; color: #fda4af; overflow-wrap: anywhere; }
+.sync-dot { display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: var(--warn); animation: sync-dot 1s ease-in-out infinite alternate; }
+@keyframes sync-dot { to { opacity: 0.25; } }
+
+#sidebar .list-head { display: flex; justify-content: space-between; font-size: 0.74rem; color: var(--muted); }
+#reloadReposLink { cursor: pointer; color: var(--accent); font-weight: 700; }
+
+.repo-item {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  margin-bottom: 8px;
+  cursor: pointer;
+  background: rgba(255, 255, 255, 0.02);
+}
+.repo-item-ft { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.repo-item .repo-delete { flex-shrink: 0; padding: 0 2px; border: none; background: none; color: var(--muted); font-size: 0.73rem; font-weight: 600; cursor: pointer; }
+.repo-item .repo-delete:hover, .repo-item .repo-delete:focus-visible { color: #fda4af; text-decoration: underline; }
+.repo-item.active, .repo-item:hover { border-color: var(--border-strong); background: var(--accent-soft); }
+.repo-item-hd { display: flex; justify-content: space-between; align-items: center; font-size: 0.85rem; font-weight: 700; overflow-wrap: anywhere; }
+.repo-meta { font-size: 0.73rem; color: var(--muted); margin-top: 3px; }
+
+/* 좁은 화면에서는 사이드바가 위로 올라갑니다. */
+@media (max-width: 980px) {
+  body.sidebar-closed #sidebar { display: none; }
+  .sidebar-in { position: static; width: auto; border-right: none; border-bottom: 1px solid var(--border); }
+}

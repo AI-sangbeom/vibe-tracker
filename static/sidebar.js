@@ -1,0 +1,185 @@
+/* 왼쪽 사이드바: 지금 보는 저장소와 브랜치 · 저장소 연결 · 추적 중인 저장소와 삭제 · 열고 닫기. 모든 화면이 함께 씁니다.
+   페이지에 <aside id="sidebar"> 와 ☰ 버튼(#sidebarToggleBtn)이 있어야 합니다.
+
+   storeKey        열고 닫은 상태를 기억할 이름 (화면마다 따로 기억)
+   getCurrentId()  지금 보고 있는 저장소
+   onPick(id)      저장소를 눌렀거나, 새로 등록했거나, 브랜치를 바꿨을 때
+   onList(repos)   저장소 목록을 새로 읽었을 때 */
+function createSidebar({ storeKey, getCurrentId, onPick, onList = () => {} }) {
+  $('sidebar').innerHTML = `<div class="sidebar-in">
+    <div class="brand">
+      <h1>Vibe Coding Control</h1>
+      <p>이슈 마인드 맵 · 이해 서명 · 통계</p>
+    </div>
+    <div id="currentRepo" class="repo-form" hidden></div>
+    <div class="repo-form">
+      <b>저장소 연결</b>
+      <input id="gitUrlInput" placeholder="https://github.com/... 또는 /경로" />
+      <input id="branchInput" placeholder="브랜치 (선택)" />
+      <input id="githubTokenInput" type="password" placeholder="GitHub Token (비공개 저장소용, 선택)" />
+      <button id="addRepoBtn" type="button">저장 및 추적 시작</button>
+      <div id="repoFormMsg" role="status"></div>
+    </div>
+    <div class="list-head"><span>추적 중인 저장소</span><span id="reloadReposLink">갱신</span></div>
+    <div id="repoList"></div></div>`;
+
+  let repos = [];
+  let shownRepo = '';   // '지금 보는 저장소' 칸에 그려 둔 내용. 그대로면 다시 그리지 않아, 고르던 브랜치가 남습니다.
+
+  function badge(r) {
+    if (r.status === 'error') return ['pill-hot', '오류'];
+    if (isSyncing(r)) return ['pill-info', '동기화 중'];
+    if (r.is_local_source) return ['pill-ok', 'LOCAL'];
+    return r.has_token ? ['pill-ok', 'TOKEN'] : ['pill-info', r.status];
+  }
+
+  function paint() {
+    $('repoList').innerHTML = repos.map(r => {
+      const [cls, text] = badge(r);
+      return `
+        <div class="repo-item${r.id === getCurrentId() ? ' active' : ''}" data-id="${r.id}">
+          <div class="repo-item-hd"><span>${esc(r.name)}</span><span class="pill ${cls}">${esc(text)}</span></div>
+          <div class="repo-item-ft">
+            <div class="repo-meta">브랜치: <b>${esc(r.branch || '기본')}</b> · 이슈 ${(r.summary || {}).total_issues ?? 0}건</div>
+            <button class="repo-delete" type="button" aria-label="${esc(r.name)} 삭제">삭제</button>
+          </div>
+        </div>`;
+    }).join('') || '<div class="repo-meta">등록된 저장소가 없습니다.</div>';
+    paintCurrent(repos.find(r => r.id === getCurrentId()));
+  }
+
+  function paintCurrent(repo) {
+    const box = $('currentRepo');
+    box.hidden = !repo;
+    const key = repo ? JSON.stringify([repo.id, repo.branch, repo.status, repo.last_commit_hash, repo.last_synced_at, repo.error_message]) : '';
+    if (key === shownRepo) return;
+    shownRepo = key;
+    if (!repo) return;
+    const busy = isSyncing(repo);
+    box.innerHTML = `
+      <div class="repo-item-hd"><span>${esc(repo.name)}</span><span class="pill pill-info">HEAD ${esc(repo.last_commit_hash || '-')}</span></div>
+      <div class="repo-meta">${busy ? '<span class="sync-dot"></span>동기화 중' : `마지막 동기화 ${esc(repo.last_synced_at || '-')}`}</div>
+      ${repo.status === 'error' ? `<div class="repo-error">동기화 오류: ${esc(repo.error_message)}</div>` : ''}
+      <div class="branch-row">
+        <span id="branchField"><input id="branchChoice" aria-label="브랜치" value="${esc(repo.branch)}" placeholder="브랜치 이름" /></span>
+        <button id="switchBranchBtn" type="button">바꾸기</button>
+      </div>
+      ${repo.is_local_source ? '<div class="repo-meta">내 폴더를 연결한 저장소라, 바꾸면 그 폴더의 브랜치도 실제로 바뀝니다.</div>' : ''}`;
+
+    const button = $('switchBranchBtn');
+    const choice = () => $('branchChoice').value.trim();
+    const update = () => { button.disabled = busy || !choice() || (choice() === repo.branch && repo.status !== 'error'); };
+    $('branchField').addEventListener('input', update);
+    update();
+    button.addEventListener('click', async () => {
+      const branch = choice();
+      button.disabled = true;
+      try {
+        await api(`/api/repos/${repo.id}/branch`, { method: 'PUT', body: { branch } });
+        showToast(`'${branch}' 브랜치로 바꾸는 중입니다. 동기화가 끝나면 화면이 바뀝니다.`);
+        await onPick(repo.id);
+      } catch (err) {
+        showToast(err.message, 'error');
+        update();
+      }
+    });
+
+    // 브랜치 목록을 읽으면 고르는 칸으로 바꿉니다. 읽지 못하면 이름을 직접 적는 칸을 그대로 둡니다.
+    api(`/api/repos/${repo.id}/branches`).then(({ branches }) => {
+      if (shownRepo !== key || !branches.length) return;
+      const names = !repo.branch || branches.includes(repo.branch) ? branches : [repo.branch, ...branches];
+      $('branchField').innerHTML = `<select id="branchChoice" aria-label="브랜치">${names.map(n =>
+        `<option ${n === repo.branch ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>`;
+      update();
+    }).catch(() => {});
+  }
+
+  // 목록을 다시 읽어 그리고 돌려줍니다. 읽지 못하면 이유를 보여 주고 null 을 돌려줍니다.
+  async function load() {
+    try {
+      repos = await api('/api/repos');
+    } catch (err) {
+      $('repoList').innerHTML = `<div class="repo-meta">${esc(err.message)}</div>`;
+      return null;
+    }
+    paint();
+    onList(repos);
+    return repos;
+  }
+
+  function show(open) {
+    document.body.classList.toggle('sidebar-closed', !open);
+    const label = open ? '왼쪽 사이드바 닫기' : '왼쪽 사이드바 열기';
+    $('sidebarToggleBtn').title = label;
+    $('sidebarToggleBtn').setAttribute('aria-label', label);
+    $('sidebarToggleBtn').setAttribute('aria-expanded', open);
+  }
+
+  function setMsg(text, isError = false) {
+    $('repoFormMsg').textContent = text;
+    $('repoFormMsg').classList.toggle('error', isError);
+  }
+
+  async function addRepo() {
+    const fields = ['gitUrlInput', 'branchInput', 'githubTokenInput'].map($);
+    const [git_url, branch, github_token] = fields.map(f => f.value.trim());
+    if (!git_url) return setMsg('Git 주소 또는 폴더 경로를 입력하세요.', true);
+    setMsg('등록 중...');
+    try {
+      const data = await api('/api/repos', { method: 'POST', body: { git_url, branch, github_token } });
+      fields.forEach(f => { f.value = ''; });
+      setMsg(`등록됨: ${data.name}`);
+      await onPick(data.id);
+    } catch (err) {
+      setMsg(err.message, true);
+    }
+  }
+
+  async function deleteRepo(repo) {
+    const ok = await confirmDanger({
+      title: `'${repo.name}' 저장소를 삭제할까요?`,
+      bodyHtml: `
+        이 앱에서 지워지며 되돌릴 수 없습니다. 다른 PC에서 보는 화면에서도 사라집니다.
+        <ul>
+          <li>이 앱에 저장한 이해 정리와 이해완료 서명</li>
+          <li>직접 잇거나 끊은 이슈 연결</li>
+          ${repo.has_token ? '<li>저장한 GitHub Token</li>' : ''}
+        </ul>
+        <div class="keep">${repo.is_local_source ? '연결한 내 PC 폴더와 그 안의 파일은 지우지 않습니다.' : 'GitHub 에 있는 저장소는 지우지 않습니다.'}</div>`,
+      confirmText: '삭제'
+    });
+    if (!ok) return;
+    try {
+      await api(`/api/repos/${repo.id}`, { method: 'DELETE' });
+    } catch (err) {
+      showToast(err.message, 'error');
+      return;
+    }
+    if (repo.id === getCurrentId()) {
+      // 보던 저장소를 지웠으면 남은 저장소로 화면을 새로 엽니다.
+      const next = repos.find(r => r.id !== repo.id);
+      location.href = location.pathname + (next ? `?repo_id=${next.id}` : '');
+      return;
+    }
+    showToast(`'${repo.name}' 저장소를 삭제했습니다.`, 'ok');
+    await load();
+  }
+
+  onClick($('addRepoBtn'), addRepo);
+  $('reloadReposLink').addEventListener('click', load);
+  $('repoList').addEventListener('click', (e) => {
+    const item = e.target.closest('.repo-item');
+    if (!item) return;
+    const id = Number(item.dataset.id);
+    if (e.target.closest('.repo-delete')) deleteRepo(repos.find(r => r.id === id));
+    else onPick(id);
+  });
+  $('sidebarToggleBtn').addEventListener('click', () => {
+    const open = document.body.classList.contains('sidebar-closed');
+    document.body.classList.add('sidebar-animate');
+    show(open);
+    writeStore(storeKey, open);
+  });
+  show(readStore(storeKey, true));
+  return { load, show, markCurrent: paint };
+}

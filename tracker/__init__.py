@@ -1,0 +1,16 @@
+"""Vibe Tracker 서버 코드. 화면(static/)과 실행(vibe_tracker_app.py)을 뺀 나머지가 여기 있습니다.
+
+config            경로 · 상수 · 환경 변수
+database          SQLite 연결, 표 만들기(마이그레이션), 저장소 · AI 설정 읽기
+security          비밀번호 확인, 토큰 가리기, git 인증, 클론 폴더 지우기
+issue_docs        이슈 문서(frontmatter · 절) 읽고 쓰기
+git_analyzer      저장소 하나를 읽어 분석 결과(snapshot) 만들기, 이슈 연결
+repo_sync         동기화, 다시 분석, 주기 실행
+github_client     GitHub Pull Request 읽기
+pull_links        PR 과 이슈 연결 (이슈 맵의 PR 표시)
+ai_client         AI(Gemini · OpenAI) 호출
+briefing_service  AI 브리핑 만들기 · 나누기
+feature_doc_generator  기능 문서가 없는 저장소의 초안을 AI 로 만들기
+doc_kit           기능 문서 · 이슈 기록 묶음(naviEYE 형식) 만들기. 틀은 kit/ 에 있습니다
+routes            HTTP 경로
+"""
