@@ -83,6 +83,7 @@ class GitHistory:
         self.messages = {c.hash: c.message for c in self.commits}
         self._extra: Dict[str, Optional[Commit]] = {}   # 문서에 적힌 해시 → 커밋 (없으면 None)
         self._deleted_docs: Optional[Dict[str, Tuple[str, str]]] = None
+        self._lineage: Dict[str, List[str]] = {}       # 경로 → 지금 내용까지 이어지는 커밋 (HEAD 마다 다름)
 
     def _load_log(self, known: Dict[str, Stats]) -> List[Commit]:
         """최근 커밋. 변경량(--numstat)을 세는 데 시간이 거의 다 들어서, known 에 없는 커밋만 셉니다."""
@@ -165,6 +166,13 @@ class GitHistory:
                     self._deleted_docs.setdefault(m.group(1).upper(), (c_hash, line))
         return self._deleted_docs
 
+    def doc_lineage(self, path: str) -> List[str]:
+        """path 를 고친 커밋 중 지금 내용(또는 지운 것)까지 이어지는 것 — git log 의 기본 단순화로,
+        머지에서 한쪽 내용을 버렸으면 버린 쪽 브랜치의 커밋은 빠집니다."""
+        if path not in self._lineage:
+            self._lineage[path] = git_output(self.repo_dir, "log", "--format=%h", "--", path).split()
+        return self._lineage[path]
+
     def read_blobs(self, specs: Iterable[str]) -> Dict[str, str]:
         """`커밋:경로` 여러 개의 내용을 한 번에 읽습니다. 없으면 빈 글."""
         wanted = list(dict.fromkeys(specs))
@@ -236,6 +244,13 @@ def find_refs(text: str, own_id: str) -> List[str]:
     return sorted({m.upper() for m in ISSUE_ID_PATTERN.findall(text)} - {own_id})
 
 
+def doc_title(meta: Dict[str, str], body: str) -> str:
+    """이슈 문서의 제목 (frontmatter `title:`, 없으면 첫 `#` 줄). 앞의 `[ISS-번호]` 는 뺍니다."""
+    h1 = re.search(r"^#\s+(.+)$", body, re.MULTILINE)
+    title = meta.get("title") or (h1.group(1).strip() if h1 else "")
+    return re.sub(r"^\[ISS-\d+\]\s*", "", title, flags=re.I).strip()
+
+
 def load_issue_docs(repo_dir: Path) -> Issues:
     """docs/issues/*.md → 진행 중인 이슈."""
     issues: Issues = {}
@@ -253,9 +268,7 @@ def load_issue_docs(repo_dir: Path) -> Issues:
             m = ISSUE_ID_PATTERN.search(md_file.stem) or ISSUE_ID_PATTERN.search(text)
             iss_id = m.group(1).upper() if m else md_file.stem.upper()
 
-        h1 = re.search(r"^#\s+(.+)$", body, re.MULTILINE)
-        title = meta.get("title") or (h1.group(1).strip() if h1 else md_file.stem)
-        title = re.sub(r"^\[ISS-\d+\]\s*", "", title, flags=re.I)
+        title = doc_title(meta, body) or md_file.stem
 
         status = meta.get("status", "")
         if not status:
@@ -288,6 +301,53 @@ def load_issue_docs(repo_dir: Path) -> Issues:
             verified=meta.get("human_verified", "").lower() in ("true", "yes", "1"),
         )
     return issues
+
+
+def find_renumbered_mentions(history: GitHistory, issues: Issues) -> Dict[str, Dict[str, str]]:
+    """커밋에 적힌 ISS-번호가 그 커밋 때는 다른 이슈였던 경우: 커밋 해시 → {적힌 번호: 지금 번호}.
+
+    다른 브랜치에서 같은 번호를 먼저 쓰고 머지하며 번호를 바꾸면(예: ISS-007 → ISS-010)
+    이미 있는 커밋 메시지에는 옛 번호가 남습니다. 커밋이 고친 docs/issues/ISS-N.md 의 제목이 ISS-N 문서가
+    지금까지 거쳐 온 제목(doc_lineage) 어디에도 없고 다른 이슈 하나가 그 제목이면 그 이슈로 옮깁니다.
+    그런 이슈가 없으면(머지에서 버려진 제목 수정 등) 적힌 번호를 그대로 둡니다.
+    """
+    candidates: List[Tuple[str, str, str]] = []   # (커밋, 적힌 번호, 문서 경로)
+    for c in history.commits:
+        named = {m.upper() for m in ISSUE_ID_PATTERN.findall(c.subject) + ISSUE_TRAILER_PATTERN.findall(c.message)}
+        for path, _, _ in c.stats:
+            if not path.startswith("docs/issues/") or not path.endswith(".md") or "=>" in path:
+                continue
+            m = ISSUE_ID_PATTERN.search(Path(path).stem)
+            if m and m.group(1).upper() in named:
+                candidates.append((c.hash, m.group(1).upper(), path))
+    if not candidates:
+        return {}
+
+    def title_of(text: str) -> str:
+        return doc_title(*parse_frontmatter_and_body(text)) if text else ""
+
+    # 문서를 지운 커밋(닫는 커밋)은 지우기 전 내용을 봅니다.
+    now = history.read_blobs(f"{h}:{p}" for h, _, p in candidates)
+    before = history.read_blobs(f"{h}^:{p}" for h, _, p in candidates if not now[f"{h}:{p}"])
+    owner_of: Dict[str, List[str]] = defaultdict(list)
+    for iid, rec in issues.items():
+        owner_of[rec["title"]].append(iid)
+
+    moved: Dict[str, Dict[str, str]] = {}
+    for h, iid, path in candidates:
+        then = title_of(now[f"{h}:{path}"] or before.get(f"{h}^:{path}", ""))
+        if not then or then == (issues.get(iid) or {}).get("title") or len(owner_of.get(then, [])) != 1:
+            continue
+        lineage = history.doc_lineage(path)
+        if then in {title_of(t) for t in history.read_blobs(f"{x}:{path}" for x in lineage).values()}:
+            continue  # 같은 이슈의 옛 제목
+        moved.setdefault(h, {})[iid] = owner_of[then][0]
+    return moved
+
+
+def remap_ids(ids: Iterable[str], moved: Dict[str, str]) -> List[str]:
+    """find_renumbered_mentions 의 한 커밋 몫으로 번호를 바꿉니다."""
+    return sorted({moved.get(i, i) for i in ids})
 
 
 def recover_closed_issues(history: GitHistory, issues: Issues) -> None:
@@ -629,6 +689,7 @@ def analyze_repository(repo_id: int, repo_dir: Path) -> Dict[str, Any]:
     history = load_history(repo_dir)
     issues = load_issue_docs(repo_dir)
     recover_closed_issues(history, issues)
+    renumbered = find_renumbered_mentions(history, issues)
 
     file_stats: Dict[str, Dict[str, Any]] = {}
     co_changes: Counter = Counter()
@@ -638,7 +699,9 @@ def analyze_repository(repo_id: int, repo_dir: Path) -> Dict[str, Any]:
 
     for idx, commit in enumerate(history.commits):
         closed_here = ISSUE_TRAILER_PATTERN.findall(commit.message)
-        matched = sorted({m.upper() for m in ISSUE_ID_PATTERN.findall(commit.subject) + closed_here})
+        matched = remap_ids(
+            {m.upper() for m in ISSUE_ID_PATTERN.findall(commit.subject) + closed_here}, renumbered.get(commit.hash, {})
+        )
         if idx < 30:
             recent_commits.append({
                 "hash": commit.hash, "date": commit.date, "author": commit.author,
@@ -723,4 +786,5 @@ def analyze_repository(repo_id: int, repo_dir: Path) -> Dict[str, Any]:
             "all": build_period_file_rankings(events, None),
         },
         "recent_commits": recent_commits,
+        "renumbered": renumbered,
     }
