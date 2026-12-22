@@ -28,6 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from fastapi import BackgroundTasks, HTTPException, Request, Response
 
+import install
 import vibe_tracker_app
 from tracker import ai_client, app_update, briefing_service, config, database, feature_doc_generator, git_analyzer, github_issues, issue_docs, pull_links, repo_sync, routes, security, update_check
 
@@ -904,6 +905,59 @@ class AppUpdateTest(unittest.TestCase):
                 mock.patch.object(app_update.os, "name", "posix"), mock.patch.object(app_update.os, "execv") as run:
             app_update.restart()
         run.assert_called_once_with(sys.executable, [sys.executable, "-B", "vibe_tracker_app.py", "--port", "9000", "--pw", "a b"])
+
+
+class InstallTest(unittest.TestCase):
+    """vibetracker 명령을 셸 설정 파일에 등록합니다. 진짜 홈 폴더는 건드리지 않습니다."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.home = Path(tmp.name)
+
+    def test_finds_the_files_the_shells_read(self):
+        zsh, bash, mac = (self.home / name for name in (".zshrc", ".bashrc", ".bash_profile"))
+        with mock.patch.object(sys, "platform", "linux"):
+            self.assertEqual(install.find_rc_files(self.home, "/bin/fish"), [])
+            self.assertEqual(install.find_rc_files(self.home, "/usr/bin/zsh"), [zsh])
+            bash.write_text("")
+            self.assertEqual(install.find_rc_files(self.home, "/usr/bin/zsh"), [zsh, bash])
+            self.assertEqual(install.find_rc_files(self.home, "/bin/bash", str(self.home / "z")), [bash])
+        with mock.patch.object(sys, "platform", "darwin"):
+            self.assertEqual(install.find_rc_files(self.home, "/bin/bash"), [mac])
+
+    def test_keeps_the_other_lines_and_registers_once(self):
+        real, rc = self.home / "dotfiles", self.home / ".zshrc"
+        real.write_bytes(b"alias a='b'\nbroken \xff byte")   # 끝에 줄바꿈이 없고, 링크로 걸어 둔 파일
+        rc.symlink_to(real)
+        self.assertTrue(install.register(rc))
+        self.assertFalse(install.register(rc))
+        with mock.patch.object(sys, "executable", "/new/python"):
+            self.assertTrue(install.register(rc))
+        real.write_bytes(real.read_bytes() + b"after=1\n")
+        self.assertTrue(install.register(rc))
+        text = real.read_bytes()
+        self.assertTrue(rc.is_symlink())
+        self.assertTrue(text.startswith(b"alias a='b'\nbroken \xff byte\n\n" + install.BEGIN.encode()))
+        self.assertTrue(text.endswith(install.END.encode() + b"\nafter=1\n"))
+        self.assertEqual(text.count(b"alias vibetracker="), 1)
+        self.assertNotIn(b"/new/python", text)
+
+    @unittest.skipIf(os.name == "nt", "sh 가 없습니다")
+    def test_the_command_survives_spaces_and_quotes(self):
+        app = self.home / "it's my app"
+        app.mkdir()
+        (app / "vibetracker.sh").write_text('echo "$VIBE_TRACKER_PYTHON|$1"\n')
+        with mock.patch.object(install, "APP_DIR", app), mock.patch.object(sys, "executable", "/a b/python"):
+            block = install.make_block()
+        done = subprocess.run(["sh", "-c", block + "eval 'vibetracker stop'"], capture_output=True, text=True)
+        self.assertEqual(done.stdout, "/a b/python|stop\n", done.stderr)
+
+    def test_does_not_register_when_the_packages_failed(self):
+        with mock.patch.object(install.subprocess, "call", return_value=1), mock.patch.object(install, "register") as register:
+            with self.assertRaises(SystemExit):
+                install.main()
+        register.assert_not_called()
 
 
 class GithubNameTest(TrackerTestCase):

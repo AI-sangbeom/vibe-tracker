@@ -29,8 +29,26 @@ The user interface is in Korean and English; switch at the top right. The **[gui
 Requires Python 3.8 or later and `git`. Claude needs Python 3.10 or later, because the Anthropic SDK does.
 
 ```bash
-pip install -r requirements.txt
+git clone https://github.com/AI-sangbeom/vibe-tracker.git
+cd vibe-tracker
+python install.py
+```
 
+This installs the packages and adds the `vibetracker` command to your zsh and bash settings (`~/.zshrc`, `~/.bashrc`). Open a new terminal and start the app from any folder:
+
+```bash
+vibetracker                       # start in the background and open the browser
+vibetracker --port 9000 --local   # the same, with any of the options below
+vibetracker stop                  # stop it
+vibetracker log                   # follow the log (Ctrl+C to leave; the app keeps running)
+```
+
+The app keeps running after you close the terminal. It does not start by itself after a reboot.
+Run `python install.py` again if you move the folder or change the Python you use. To remove the command, delete the lines between the two `vibe-tracker` marks in those files.
+
+To run it in the terminal instead, or on Windows, where `install.py` only installs the packages:
+
+```bash
 python vibe_tracker_app.py                           # this PC only, on port 8000
 python vibe_tracker_app.py --port 9000               # also reachable from other PCs on the network (no password)
 python vibe_tracker_app.py --port 9000 --pw 'secret' # ask other PCs for this password
@@ -84,6 +102,8 @@ All optional.
 ## Layout
 
 ```
+install.py            installs the packages and adds the vibetracker command
+vibetracker.sh        starts and stops the app in the background
 vibe_tracker_app.py   creates and starts the app, nothing else
 tracker/              server code (module list in tracker/__init__.py)
   routes.py           HTTP routes (pages and /api)
@@ -114,7 +134,7 @@ python -m unittest discover -s tests
 
 When a newer release is out, a notice appears in the middle of the top bar. Click it and press **Update now**: the app gets the release, installs any packages it needs, restarts with the options you started it with, and reloads the page.
 
-This works from a browser on the PC that runs the app, when you got the app with `git clone` and started it with `python vibe_tracker_app.py`. Otherwise the notice opens the release notes.
+This works from a browser on the PC that runs the app, when you got the app with `git clone` and started it with `vibetracker` or `python vibe_tracker_app.py`. Otherwise the notice opens the release notes.
 Nothing in the app folder changes if you edited its files, have commits of your own there, or the new version does not start on your PC; the page says why.
 
 To check, the app reads the latest release of this repository from GitHub, once when it starts and then once a day after midnight, without a token. Without internet access it shows nothing.
