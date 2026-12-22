@@ -7,6 +7,8 @@
      route(frames)           [{nodes, func, path}] 를 맵에서 따라간 상자 key 들
      reveal(keys)            그 상자들까지 펼치고 마지막 것을 화면 가운데에
      openPassed(passed)      passed(상자) 가 참인 길만 펼치고 전체를 화면에 맞춤
+     showFound(found)        실행 기록에서 찾은 단계를 흐름에 더함. null 이면 뺌
+     goToStep(from, to, passed)   from 이 부르는 단계 to 로 이동. passed 가 참인 길을 먼저
      changed()               표시가 달라졌으니 맵과 오른쪽을 다시 그리라는 뜻
      fileHistory(path)       그 파일의 기능 · 이슈 · 커밋 HTML */
 function createWorkflowDebug(map) {
@@ -36,6 +38,7 @@ function createWorkflowDebug(map) {
       run = null;
       errors = found.errors;
     }
+    map.showFound(run && run.found);
     picked = 0;
     routeKeys = errors && errors.length ? map.route(errors[0].frames) : [];
   }
@@ -45,6 +48,7 @@ function createWorkflowDebug(map) {
     repoId = id;
     run = errors = null;
     routeKeys = [];
+    map.showFound(null);
     let source = null;
     try { source = JSON.parse(sessionStorage.getItem(storeKey())); } catch (_) { /* 저장이 막힌 브라우저 */ }
     if (source) await apply(source).catch(() => keep(null));
@@ -54,6 +58,7 @@ function createWorkflowDebug(map) {
     run = errors = null;
     routeKeys = [];
     keep(null);
+    map.showFound(null);
     map.changed();
   }
 
@@ -174,9 +179,23 @@ function createWorkflowDebug(map) {
       <div class="sec-title">${web ? t`많이 실행된 단계` : t`오래 걸린 단계`}</div>
       <div>${top.map(([id, n]) => `<button type="button" class="card" data-find="${esc(id)}"><b>${esc(n.title || n.name)}</b> <span class="tag ran">${web ? times(run.runs[id].calls) : time(run.runs[id].seconds)}</span><div class="muted">${esc(n.name)}${web ? '' : ` · ${times(run.runs[id].calls)}`}</div></button>`).join('')
         || `<div class="box muted">${web ? t`맵의 단계를 지나간 기록이 없습니다. 이 저장소의 화면을 연 것인지, 배포용으로 묶은 화면이면 소스맵이 있는지 확인해 주세요.` : t`맵의 단계를 지나간 기록이 없습니다. 실행한 파일이 이 저장소의 것인지 확인해 주세요.`}</div>`}</div>
+      ${foundHtml()}
       ${run.extra_count ? `<div class="sec-title">${t`맵에 없지만 실행된 함수 (${run.extra_count}개)`}</div>
-        <div class="muted">${web ? t`실행할 때 이름으로 찾아 부르거나 다른 함수 안에서 잠깐 쓰는 함수입니다. 코드만 읽어서는 찾지 못했습니다.` : t`실행할 때 이름으로 찾아 부르거나 데코레이터가 만든 함수입니다. 코드만 읽어서는 찾지 못했습니다.`}</div>
+        <div class="muted">${web ? t`실행할 때 이름으로 찾아 부르거나 다른 함수 안에서 잠깐 쓰는 함수입니다. 코드만 읽어서는 찾지 못했습니다.` : t`데코레이터가 만든 함수, 파일을 읽어 들일 때 도는 함수, 누가 불렀는지 기록에 없는 함수(다른 스레드에서 시작한 것 등)라 맵에 잇지 않았습니다.`}</div>
         <div class="frames">${run.extra.slice(0, 15).map(e => `<div class="frame"><div class="card"><b>${esc(e.name)}</b> <span class="tag ran">${times(e.calls)}</span><div class="muted">${esc(e.path)}:${e.line}${web ? '' : ` · ${time(e.seconds)}`}</div></div>${map.files.editorButton({ path: e.path, name: e.name, line: e.line }, 'VS Code')}</div>`).join('')}</div>` : ''}`;
+  }
+
+  // 코드만 읽어서는 못 찾아, 기록을 보고 맵에 이은 단계들
+  const foundSteps = () => Object.entries(run.found.steps).flatMap(([from, steps]) => steps.map(s => [from, s.to]));
+  function foundHtml() {
+    const { nodes, entries } = map.flow();
+    const list = foundSteps();
+    if (!list.length) return '';
+    const title = (id) => nodes[id] ? nodes[id].title || nodes[id].name : (e => e.title || e.name)(entries.find(e => e.source === id));
+    return `<div class="sec-title">${t`실행 기록에서 찾아 이은 단계 (${list.length}개)`}</div>
+      <div class="muted">${t`코드에는 이름이 바로 적혀 있지 않아 지도에 빠져 있던 단계입니다. 표시를 지우면 함께 사라집니다.`}</div>
+      <div>${list.slice(0, 30).map(([from, to], i) => `<button type="button" class="card" data-found="${i}"><b>${esc(title(to))}</b> <span class="tag ran">${times(run.edges[from]?.[to] || 0)}</span><div class="muted">${esc(nodes[to].name)} · ${t`부른 곳: ${esc(title(from))}`}</div></button>`).join('')}</div>
+      ${list.length > 30 ? `<div class="muted">${t`외 ${list.length - 30}개`}</div>` : ''}`;
   }
 
   // 가운데 저장소를 골랐을 때 맨 위에 나오는 것
@@ -207,10 +226,11 @@ function createWorkflowDebug(map) {
   }
 
   function onInspectorClick(e) {
-    const el = e.target.closest('[data-error], [data-frame], [data-clear]');
+    const el = e.target.closest('[data-error], [data-frame], [data-found], [data-clear]');
     if (!el) return false;
-    const { error, frame } = el.dataset;
-    if (error !== undefined) pickError(Number(error));
+    const { error, frame, found } = el.dataset;
+    if (found) map.goToStep(...foundSteps()[Number(found)], (item) => passedAt(item).passed);
+    else if (error !== undefined) pickError(Number(error));
     else if (frame) {
       const [name, i] = frame.split(':');
       const frames = name === 'error' ? errors[picked].frames : run.active[Number(name.slice(6))].frames;
@@ -262,7 +282,7 @@ function createWorkflowDebug(map) {
           <div class="box">${t`평소 쓰는 브라우저와 따로 뜨는 빈 창이라 로그인은 새로 해야 합니다. 걸린 시간은 기록하지 않습니다.`}<br>${t`Streamlit처럼 파이썬으로 만드는 화면은 하는 일이 파이썬 코드에 있으니 <b>파이썬 프로그램</b>으로 기록하세요.`}</div>
         </div>
         <div data-guide="python">
-        <p>${t`파이썬 프로그램을 기록 도구와 함께 실행하면, 실제로 지나간 단계와 횟수 · 걸린 시간 · 오류가 맵에 표시됩니다.`}</p>
+        <p>${t`파이썬 프로그램을 기록 도구와 함께 실행하면, 실제로 지나간 단계와 횟수 · 걸린 시간 · 오류가 맵에 표시됩니다. 코드만 읽어서는 찾지 못한 함수도 맵에 이어 그립니다.`}</p>
         <ol>
           <li>${t`기록 도구를 받아 저장소 폴더에 둡니다. 파일 하나뿐이고 설치할 것은 없습니다.`} <a href="/api/tools/vibe_record.py" download>${t`vibe_record.py 받기`}</a></li>
           <li>${t`평소 실행하던 명령에서 <code>python</code> 뒤에 <code>vibe_record.py</code>만 끼워 실행합니다.`}

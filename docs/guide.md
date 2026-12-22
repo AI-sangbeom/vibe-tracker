@@ -88,7 +88,7 @@ Open **Workflow map** at the top left. The boxes around the repository are its e
 - **Unfold automatically**, next to the area list title, turns this unfolding on or off. When off, nothing unfolds: the area's boxes and the boxes that lead to them stand out, and a colored dot on a folded box means the area is inside it. The choice is kept in this browser.
 - Press Esc to cancel everything you picked. Boxes go back to how they were unfolded before you picked an area.
 
-The names come from docstrings, or from the comment above a function. The app reads the code without running it and uses no AI. It leaves out calls inside external packages and functions looked up by name at run time.
+The names come from docstrings, or from the comment above a function. The app reads the code without running it and uses no AI. It leaves out calls inside external packages and functions looked up by name at run time. For Python, a [run recording](#debug-on-the-workflow-map) adds the ones looked up by name.
 
 It reads Python, and JavaScript and TypeScript, including JSX and the scripts inside HTML pages. A repository that mixes them gets one map. When a page calls an address such as `/api/items/3` and the same repository has the server function for it, the step is marked **Request** and the map continues into the server code, also from JavaScript to Python.
 
@@ -118,6 +118,8 @@ For a Streamlit page, run `python vibe_record.py -m streamlit run scripts/app.py
 It needs Python 3.8 or newer and no packages. When the program ends, a `vibe_run_….json` file is in the folder you ran it from. The file holds function names, call counts, times and error messages, not the values passed to functions.
 
 > The program runs slower while it is recorded: code that makes very many small calls took up to about 30 times longer on Python 3.10. On 3.12 a heavy case took about 3 times longer. **Do not record while a robot or other machine is moving.** Child processes are not recorded.
+
+Reading the code cannot find a function that is looked up by name, for example one named in a config file. If such a function ran, the recording adds it to the map under the function that called it, with the label **From the run**. It comes last and has no number, because the recording does not hold the order. The steps it calls are added too. The panel on the right lists what was added, and **Clear marks** removes it. This works for Python only: a browser does not record which function called which.
 
 **Browser page**: download `vibe_record_web.py` from the same tab. Start your development server, then run the tool with the address of your page (5173 is only an example):
 

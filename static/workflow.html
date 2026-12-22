@@ -77,11 +77,13 @@
     .tag.loop { background: var(--ok-soft); color: var(--ok-text); }
     .tag.cond { background: var(--warn-soft); color: var(--warn-text); }
     .tag.aside { background: var(--ai-soft); color: var(--ai-text); }
+    .tag.found { background: var(--accent-soft); color: var(--accent); }
     .tag.fail { background: var(--danger-soft); color: var(--danger-text); }
 
     .edge { fill: none; stroke-width: 1.8; opacity: 0.55; }
     .edge.cond { stroke-dasharray: 7 5; }
     .edge.aside { stroke-dasharray: 2 5; }
+    .edge.found { stroke-dasharray: 12 4 2 4; }
     .edge.dim { opacity: 0.12; }
     .edge.way { opacity: 0.35; }
 
@@ -148,6 +150,7 @@
     let repoId = null;
     let repo = null;
     let flow = { entries: [], nodes: {} };
+    let codeFlow = flow;     // 코드만 읽어 만든 흐름. flow 는 여기에 실행 기록에서 찾은 단계를 더한 것입니다.
     let callers = {};        // 함수 id → 부르는 함수 id 들
     let expanded = new Set();   // 펼친 상자의 key
     let partial = new Map();    // 일부 단계만 보이는 상자의 key → 보이는 단계의 key 들 (분야를 골랐을 때)
@@ -199,11 +202,11 @@
       let no = 0;
       let last = null;
       return stepsOf(item).filter(s => all || isShown(s)).map(step => {
-        if (!(last && step.alt && last.alt && last.line === step.line)) no += 1;
+        if (!step.found && !(last && step.alt && last.alt && last.line === step.line)) no += 1;
         last = step;
         return {
           key: item.key + SEP + step.to, entry: item.entry, step, node: flow.nodes[step.to], ids: [...item.ids, step.to],
-          depth: item.depth + 1, color: areaFor(flow.nodes[step.to].path).color, no: ordered ? no : '', again: item.ids.includes(step.to)
+          depth: item.depth + 1, color: areaFor(flow.nodes[step.to].path).color, no: ordered && !step.found ? no : '', again: item.ids.includes(step.to)
         };
       });
     }
@@ -278,6 +281,7 @@
         s.alt && ['cond', t`택1`, t`같은 자리의 후보 ${s.alt}개 가운데 설정이나 상태에 맞는 것이 실행됨`],
         s.how === 'background' && ['aside', t`별도`, t`별도 스레드 · 작업에서 동시에 실행`],
         s.how === 'callback' && ['aside', t`콜백`, t`함수를 넘겨 두고, 받은 쪽이 필요할 때 부름`],
+        s.found && ['found', t`실행에서 찾음`, t`코드에는 이름이 바로 적혀 있지 않아, 실행 기록을 보고 이은 단계. 순서는 알 수 없어 맨 뒤에 번호 없이 둠`],
         s.how === 'request' && ['aside', t`요청`, t`HTTP 요청을 보내 서버의 이 함수를 부름`],
         s.phase === 'error' && ['fail', t`오류`, t`오류가 났을 때 실행`],
         s.phase === 'finally' && ['aside', t`마침`, t`끝날 때 언제나 실행`],
@@ -314,7 +318,7 @@
         const dim = q && !hit(q, item.node || item.entry) && !(step.label || '').toLowerCase().includes(q) ? ' dim'
           : !pickedAreas.size || isPicked(item) || held.length ? '' : autoOpen && item.children.length ? ' way' : ' dim';
         const mark = debug.boxMark(item);
-        const kind = step.how ? ' aside' : step.when || step.unless || step.alt || step.phase ? ' cond' : '';
+        const kind = step.found ? ' found' : step.how ? ' aside' : step.when || step.unless || step.alt || step.phase ? ' cond' : '';
         paths.push(`<path class="edge${kind}${dim}${mark.cls.includes('idle') ? ' idle' : ''}" d="${branch(from, box)}" style="stroke:${item.color}"></path>`);
         const [first, second] = captions(item);
         const count = item.again ? 0 : stepsOf(item).filter(isShown).length;
@@ -480,8 +484,9 @@
           <span class="tag aside">${t`요청`}</span><span>${t`HTTP 요청으로 서버를 부름`}</span>
           <span class="tag aside">${t`마침`}</span><span>${t`끝날 때 언제나`}</span>
           <span class="tag fail">${t`오류`}</span><span>${t`오류가 났을 때`}</span>
+          ${flow === codeFlow ? '' : `<span class="tag found">${t`실행에서 찾음`}</span><span>${t`실행 기록을 보고 이은 단계`}</span>`}
         </div>
-        <div class="muted">${t`코드를 실행하지 않고 읽어서 찾은 흐름입니다. 외부 패키지 안의 동작과, 실행할 때 이름으로 찾아 부르는 함수는 나오지 않습니다.`}</div>
+        <div class="muted">${t`코드를 실행하지 않고 읽어서 찾은 흐름입니다. 외부 패키지 안의 동작과, 실행할 때 이름으로 찾아 부르는 함수는 나오지 않습니다. 이름으로 찾아 부르는 파이썬 함수는 '디버깅'에서 실행 기록을 올리면 이어집니다.`}</div>
         ${failed.length ? `<div class="box" style="color:var(--warn-text);">${t`문법 오류로 읽지 못한 파일:`} ${failed.map(esc).join(', ')}</div>` : ''}
         <div class="sec-title">${t`진입점 (${entries.length}개)`}</div>
         <div>${entries.map(e => card(e.key, e.title || e.name, t`${ENTRY_KINDS[e.kind]} · ${e.name} · 이어지는 함수 ${e.reach}개`)).join('')}</div>`;
@@ -600,8 +605,29 @@
       select(key);
     }
 
-    // ids 의 함수가 나오는 자리 가운데 from(없으면 진입점들)에서 가장 가까운 상자. depth 는 몇 단계까지 볼지입니다.
-    function findItem(ids, { from = null, all = false, depth = Infinity } = {}) {
+    // 실행 기록에서 찾은 단계를 흐름에 더합니다. found 가 없으면 코드만 읽어 만든 흐름으로 되돌립니다.
+    function showFound(found) {
+      const more = (id, steps) => found.steps[id] ? [...steps, ...found.steps[id]] : steps;
+      flow = !found || !Object.keys(found.steps).length ? codeFlow : {
+        ...codeFlow,
+        entries: codeFlow.entries.map(e => ({ ...e, steps: more(e.source, e.steps) })),
+        nodes: Object.fromEntries(Object.entries({ ...codeFlow.nodes, ...found.nodes }).map(([id, n]) => [id, { ...n, steps: more(id, n.steps), small: n.small && !found.steps[id] }]))
+      };
+      callers = {};
+      Object.entries(flow.nodes).forEach(([from, n]) => n.steps.forEach(s => (callers[s.to] ||= new Set()).add(from)));
+      if (selected && !resolve(selected)) selected = '';
+    }
+
+    // from(함수 id 나 진입점의 source)이 부르는 to 로 갑니다. 같은 함수가 여러 곳에 있으면 실제로 지나간(passed) 길을 먼저 봅니다.
+    function goToStep(from, to, passed) {
+      const starts = flow.entries.filter(e => e.source === from).map(entryItem);
+      const step = (item) => childItems(item, true).find(c => c.step.to === to);
+      const up = starts.find(i => passed(i)) || starts[0] || findItem([from], { all: true, only: i => !i.again && passed(i) && (i.step.to !== from || passed(step(i))) }) || findItem([from], { all: true });
+      if (up) reveal([step(up).key], true);
+    }
+
+    // ids 의 함수가 나오는 자리 가운데 from(없으면 진입점들)에서 가장 가까운 상자. depth 는 몇 단계까지 볼지, only 는 지나갈 수 있는 상자입니다.
+    function findItem(ids, { from = null, all = false, depth = Infinity, only = null } = {}) {
       const starts = from ? [from] : flow.entries.map(entryItem);
       for (const start of starts) {
         const seen = new Set();
@@ -613,7 +639,7 @@
             if (item !== from && ids.includes(at)) return item;
             if (at && seen.has(at)) continue;
             seen.add(at);
-            next.push(...childItems(item, all));
+            next.push(...childItems(item, all).filter(c => !only || only(c)));
           }
           level = next;
         }
@@ -684,7 +710,7 @@
     }
 
     function clearMap() {
-      flow = { entries: [], nodes: {} };
+      flow = codeFlow = { entries: [], nodes: {} };
       items = [];
       stage = { w: 0, h: 0 };
       $('edgeSvg').innerHTML = '';
@@ -715,7 +741,7 @@
 
     const files = createFileOpener();
     const debug = createWorkflowDebug({
-      files, flow: () => flow, repo: () => repo, route: routeOf, reveal, openPassed, fileHistory,
+      files, flow: () => flow, repo: () => repo, route: routeOf, reveal, openPassed, fileHistory, showFound, goToStep,
       changed: (home) => {
         if (home) {
           selected = '';
@@ -750,9 +776,7 @@
       }
       const found = await api(`/api/repos/${id}/workflow`);
       if (repoId !== id) return;
-      flow = found;
-      callers = {};
-      Object.entries(flow.nodes).forEach(([from, n]) => n.steps.forEach(s => (callers[s.to] ||= new Set()).add(from)));
+      flow = codeFlow = found;
       if (!flow.entries.length) {
         clearMap();
         page.showEmpty(repo, (Object.keys(found.languages).length

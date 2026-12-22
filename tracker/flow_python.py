@@ -522,4 +522,33 @@ def build(repo_dir: Path, files: List[str], so_far: Dict[str, Any]) -> Dict[str,
             if kind == "func":
                 func = index.funcs[target]
                 flow.add_entry("command", name, func.path, index.read_doc(func), steps[target], func.line, target)
-    return flow.finish()
+    result = flow.finish()
+    return {**result, "unlisted": list_unlisted(index, flow, result["nodes"])}
+
+
+def list_unlisted(index: PythonIndex, flow: FlowBuilder, nodes: Dict[str, Any]) -> Dict[str, Any]:
+    """진입점에서 이어지지 않아 맵에 없는 함수 · 클래스와, 실행 기록에서 찾은 함수를 맵에 이을 때 가려낼 것들 (run_trace.py).
+
+    nodes: 맵에 없는 것의 설명 · init_owner: {__init__ 의 id: 그 클래스} · decorated: 저장소의 데코레이터가 붙은 함수
+    · wrappers: 데코레이터가 만든, 함수를 감싸는 함수 · at_import: 데코레이터처럼 파일을 import 할 때 도는 것"""
+    init_owner = {c.methods[index.init_name]: c.id for c in index.classes.values() if index.init_name in c.methods}
+    decorated: Set[str] = set()
+    decorators: Set[str] = set()
+    for func in index.funcs.values():
+        for d in getattr(func.node, "decorator_list", []):
+            used = {target for kind, target in index.tokens(d.func if isinstance(d, ast.Call) else d, func.parent or func.module.body) if kind in ("func", "class")}
+            decorators |= used
+            if used:
+                decorated.add(func.id)
+    wrappers = {fid for fid in index.funcs if fid not in decorators and any(fid.startswith(f"{d}.") for d in decorators)}
+    started = {e["source"] for e in flow.entries}
+    at_import = decorators | {s["to"] for m in index.modules.values() if m.body.id not in started for s in flow.steps[m.body.id]}
+
+    rest: Dict[str, Any] = {}
+    for item in [*index.classes.values(), *index.funcs.values()]:
+        if item.id in nodes or item.id in init_owner or item.id.endswith("::"):
+            continue
+        node = rest[item.id] = flow.describe(item.id)
+        # 이름으로 찾아 부르는 함수는 짧은 것이 많습니다. 기록에서 찾은 것이 숨지 않게, 파이썬이 알아서 부르는 것만 작은 함수로 둡니다.
+        node["small"] = node["small"] and (getattr(item, "is_property", False) or bool(re.fullmatch(r"__\w+__", item.name)))
+    return {"nodes": rest, "init_owner": init_owner, "decorated": decorated, "wrappers": wrappers, "at_import": at_import}

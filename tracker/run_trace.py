@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 from collections import defaultdict
-from typing import Any, Dict, List, Set, Tuple
+from typing import Any, Dict, Iterator, List, Set, Tuple
 from urllib.parse import unquote
 
 from .flow_graph import MAIN_NAME
@@ -231,14 +231,89 @@ def read_recording(data: Dict[str, Any], flow: Flow) -> Dict[str, Any]:
         raise BadRecording("기록 파일이 손상되어 읽지 못했습니다.") from exc
 
 
+def find_missing_steps(ids: List[str], direct: Dict[int, Dict[int, int]], flow: Flow) -> Dict[str, Any]:
+    """기록에는 있는데 코드를 읽어서는 찾지 못한 단계 (설정에 적힌 이름으로 찾아 부르는 함수 등).
+
+    {steps: {부른 것: [단계]}, nodes: {id: 맵에 새로 나올 함수}}. 단계는 처음 실행된 순서입니다. 데코레이터가 끼운 함수는 건너뛰어
+    그것이 감싼 함수에 잇고, import 할 때 도는 함수는 부른 쪽이 하는 일이 아니라서 잇지 않습니다."""
+    nodes, rest = flow["nodes"], flow.get("unlisted") or {}
+    found: Dict[str, Any] = {"steps": {}, "nodes": {}}
+    if not rest:
+        return found
+    classes, owner = classes_by_init(flow), rest["init_owner"]
+    numbers: Dict[str, List[int]] = defaultdict(list)
+    for n, fid in enumerate(ids):
+        if fid:
+            numbers[fid].append(n)
+
+    known: Dict[str, Set[str]] = defaultdict(set)      # 이미 이어져 있는 단계
+    for entry in flow["entries"]:
+        if entry["source"]:
+            known[entry["source"]].update(s["to"] for s in entry["steps"])
+    starts = set(known)
+    for node_id, node in nodes.items():
+        known[node_id].update(s["to"] for s in node["steps"])
+
+    def called(n: int, is_start: bool, own: Set[str], seen: Set[int], wrapped: bool = False) -> Iterator[str]:
+        for b in sorted(direct.get(n, {})):
+            fid = ids[b]
+            if b in seen or not fid:
+                continue
+            if fid in rest["wrappers"]:
+                yield from called(b, is_start, own, seen | {b}, True)
+            elif wrapped and fid not in rest["decorated"]:
+                continue        # 감싸는 함수가 따로 하는 일 (시간 재기 등)
+            elif is_start and MAIN_NAME.match(last_name(fid)) and fid not in own:      # 진입점은 main 을 펼쳐 둡니다.
+                yield from called(b, is_start, own, seen | {b})
+            else:
+                yield fid
+
+    def target_of(fid: str) -> str:
+        shown = map_ids(fid, flow, classes)
+        own = owner.get(fid, fid)
+        if own in shown or len(shown) != 1:
+            return own if own in shown or own in rest["nodes"] else ""
+        return shown[0]
+
+    queue = list(known)
+    for parent in queue:        # 새로 이은 함수도 뒤에 붙어 차례로 살펴봅니다.
+        node = nodes.get(parent) or found["nodes"].get(parent)
+        source = node.get("init") or parent if node else parent
+        for n in numbers.get(source, ()):
+            for fid in called(n, parent in starts, known[parent], {n}):
+                target = target_of(fid)
+                same = {fid, target, *map_ids(fid, flow, classes)}
+                if not target or parent in same or fid == source or same & known[parent] or same & rest["at_import"]:
+                    continue
+                known[parent].add(target)
+                found["steps"].setdefault(parent, []).append({"to": target, "found": True})
+                new = [target]
+                while new:      # 그 함수에서 이어지는 단계는 코드를 읽어 이미 알고 있습니다.
+                    at = new.pop()
+                    if at in nodes or at in found["nodes"] or at not in rest["nodes"]:
+                        continue
+                    found["nodes"][at] = rest["nodes"][at]
+                    steps = [s["to"] for s in rest["nodes"][at]["steps"]]
+                    known[at].update(steps)
+                    queue.append(at)
+                    new += steps
+    return found
+
+
 def map_recording(data: Dict[str, Any], flow: Flow) -> Dict[str, Any]:
-    """{runs: {함수 id: 횟수 · 시간 · 오류}, edges: {부른 것: {불린 것: 횟수}}, extra: 맵에 없는 함수, ...}"""
-    functions, classes = flow["functions"], classes_by_init(flow)
+    """{runs: {함수 id: 횟수 · 시간 · 오류}, edges: {부른 것: {불린 것: 횟수}}, found: 기록에서 찾아 맵에 이을 단계, extra: 그래도 맵에 없는 함수, ...}"""
+    functions = flow["functions"]
     ids: List[str] = []
     for f in data["functions"]:
         path = str(f["path"])
         name = str(f["name"])
         ids.append(match_function(path, name, int(f["line"]), functions) if path in functions else "")
+    direct: Dict[int, Dict[int, int]] = defaultdict(dict)
+    for a, b, count in data["edges"]:
+        direct[int(a)][int(b)] = int(count)
+    found = find_missing_steps(ids, direct, flow)
+    flow = {**flow, "nodes": {**flow["nodes"], **found["nodes"]}}
+    classes = classes_by_init(flow)
 
     runs: Dict[str, Dict[str, Any]] = {}
     extra: List[Dict[str, Any]] = []
@@ -260,9 +335,6 @@ def map_recording(data: Dict[str, Any], flow: Flow) -> Dict[str, Any]:
             extra.append({"name": ids[n].split("::", 1)[1].split("#")[0] if ids[n] else str(source["name"]), "path": str(source["path"]), "line": int(source["line"]), **run})
 
     # 맵에 나오지 않는 함수(감싸는 데코레이터 등)와 펼쳐 둔 main 은 건너뛰고, 그것이 부른 것을 부른 쪽에 잇습니다.
-    direct: Dict[int, Dict[int, int]] = defaultdict(dict)
-    for a, b, count in data["edges"]:
-        direct[int(a)][int(b)] = int(count)
     through = {n for n, fid in enumerate(ids) if not map_ids(fid, flow, classes) or MAIN_NAME.match(last_name(fid))}
 
     def children(n: int, seen: Set[int]) -> Dict[int, int]:
@@ -291,7 +363,7 @@ def map_recording(data: Dict[str, Any], flow: Flow) -> Dict[str, Any]:
     return {
         "language": "python", "command": str(data["command"]), "commit": str(data.get("commit") or ""), "python": str(data["python"]),
         "started_at": str(data["started_at"]), "seconds": float(data["seconds"]), "ended": bool(data["ended"]),
-        "runs": runs, "edges": edges, "extra": extra[:200], "extra_count": len(extra),
+        "runs": runs, "edges": edges, "found": found, "extra": extra[:200], "extra_count": len(extra),
         "active": [{"thread": str(a["thread"]), "frames": [place(int(n)) for n in a["stack"]]} for a in data["active"]],
         "errors": read_log("\n".join(str(u) for u in data["uncaught"]), flow),
     }
@@ -360,7 +432,7 @@ def match_web_functions(ran: List[Dict[str, Any]], path: str, functions: Dict[st
 
 
 def map_web_recording(data: Dict[str, Any], flow: Flow) -> Dict[str, Any]:
-    """map_recording 과 같은 모양. 브라우저는 누가 불렀는지와 시간을 알려 주지 않아, 부른 쪽이 실행됐고 부르는 줄도
+    """map_recording 과 같은 모양이고 found 는 비어 있습니다. 브라우저는 누가 불렀는지와 시간을 알려 주지 않아, 부른 쪽이 실행됐고 부르는 줄도
     실행됐으면(실행되지 않은 줄 목록에 없으면) 그 길로 지나간 것으로 봅니다. 횟수는 길마다가 아니라 함수의 전체 횟수입니다."""
     functions, classes, nodes = flow["functions"], classes_by_init(flow), flow["nodes"]
     paths = match_web_paths(data, functions)
@@ -421,6 +493,6 @@ def map_web_recording(data: Dict[str, Any], flow: Flow) -> Dict[str, Any]:
     return {
         "language": "javascript", "command": str(data["command"]), "commit": str(data.get("commit") or ""), "browser": str(data["browser"]),
         "started_at": str(data["started_at"]), "seconds": float(data["seconds"]), "ended": bool(data["ended"]),
-        "runs": runs, "edges": edges, "extra": extra[:200], "extra_count": len(extra), "active": [],
+        "runs": runs, "edges": edges, "found": {"steps": {}, "nodes": {}}, "extra": extra[:200], "extra_count": len(extra), "active": [],
         "errors": read_log("\n".join(str(u) for u in data["uncaught"]), flow),
     }

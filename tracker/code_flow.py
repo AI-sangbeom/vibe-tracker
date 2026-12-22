@@ -36,7 +36,8 @@ def list_files(repo_dir: Path, reader: Any) -> List[str]:
 
 
 def build_flow(repo_dir: Path) -> Dict[str, Any]:
-    """{entries, nodes, functions, failed_files, languages: {언어: 읽은 파일 수}, missing: {언어: 읽는 데 모자란 패키지}}"""
+    """{entries, nodes, functions, failed_files, languages: {언어: 읽은 파일 수}, missing: {언어: 읽는 데 모자란 패키지},
+    unlisted: 맵에 없는 파이썬 함수들 (flow_python.list_unlisted)}"""
     return merge(repo_dir, {name: list_files(repo_dir, reader) for name, reader in READERS.items()})
 
 
@@ -56,6 +57,8 @@ def merge(repo_dir: Path, files: Dict[str, List[str]]) -> Dict[str, Any]:
         flow["failed_files"] += part["failed_files"]
         flow["nodes"].update(part["nodes"])          # id 가 파일 경로로 시작해 언어끼리 겹치지 않습니다.
         flow["functions"].update(part["functions"])
+        if "unlisted" in part:
+            flow["unlisted"] = part["unlisted"]
     flow["entries"].sort(key=lambda e: -e["reach"])
     return flow
 

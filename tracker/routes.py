@@ -499,7 +499,7 @@ def load_flow(repo_id: int) -> Dict[str, Any]:
 @router.get("/api/repos/{repo_id}/workflow")
 def get_workflow(repo_id: int):
     """코드를 읽어 만든 실행 흐름. 코드가 바뀐 뒤 처음 부를 때는 큰 저장소에서 몇 초 걸립니다."""
-    return {key: value for key, value in load_flow(repo_id).items() if key != "functions"}   # 줄 번호표는 서버에서만 씁니다.
+    return {key: value for key, value in load_flow(repo_id).items() if key not in ("functions", "unlisted")}   # 로그 · 기록을 맞출 때 서버에서만 씁니다.
 
 
 @router.post("/api/repos/{repo_id}/workflow/error-log")

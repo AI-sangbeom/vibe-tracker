@@ -101,20 +101,93 @@ FILES = {
 }
 
 
+NAMED_FILES = {
+    "run.py": '''
+        """이름으로 찾아 부르는 프로그램"""
+        from app import core, plugins
+
+        def main():
+            getattr(plugins, "on_" + "start")()
+            core.run(core.build("Loader"))
+
+        if __name__ == "__main__":
+            main()
+    ''',
+    "app/__init__.py": "",
+    "app/core.py": '''
+        import importlib
+
+        def build(name):
+            return getattr(importlib.import_module("app.plugins"), name)()
+
+        def run(plugin):
+            for name in ("load", "load"):
+                getattr(plugin, name)()
+            getattr(importlib.import_module("app.plugins"), "ti" + "med")()
+            note()
+
+        def note():
+            return len("a")
+    ''',
+    "app/plugins.py": '''
+        def logged(f):
+            def wrapper(*args):
+                before()
+                return f(*args)
+            return wrapper
+
+        def before():
+            pass
+
+        def register(name):
+            return name
+
+        NAME = register("plugins")
+
+        def on_start():
+            """켤 때 하는 일"""
+
+        class Loader:
+            def __init__(self):
+                self.n = 0
+
+            def load(self):
+                check()
+                if self.n:
+                    unused()
+
+        def check():
+            pass
+
+        def unused():
+            pass
+
+        @logged
+        def timed():
+            pass
+    ''',
+}
+
+
 class RunTraceTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         tmp = tempfile.TemporaryDirectory()
         cls.addClassCleanup(tmp.cleanup)
         cls.tmp = Path(tmp.name)
-        cls.repo = cls.tmp / "repo"
-        for name, text in FILES.items():
-            path = cls.repo / name
+        cls.repo = cls.make_repo("repo", FILES)
+        cls.flow = code_flow.build_flow(cls.repo)
+
+    @classmethod
+    def make_repo(cls, folder, files):
+        repo = cls.tmp / folder
+        for name, text in files.items():
+            path = repo / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(textwrap.dedent(text).lstrip("\n"), encoding="utf-8")
-        subprocess.run(["git", "init", "-q", str(cls.repo)], check=True)
-        subprocess.run(["git", "-C", str(cls.repo), "add", "-A"], check=True)
-        cls.flow = code_flow.build_flow(cls.repo)
+        subprocess.run(["git", "init", "-q", str(repo)], check=True)
+        subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True)
+        return repo
 
     def line(self, path, text):
         lines = (self.repo / path).read_text(encoding="utf-8").splitlines()
@@ -189,6 +262,39 @@ Oct 21 16:42:02 jetson run[77]: next line
         self.assertEqual(edges["app/work.py::watch"], {"app/work.py::tick": 1})
         self.assertNotIn("app/work.py::lookup", runs)
         self.assertTrue([e for e in found["extra"] if e["name"].endswith("wrapper")], "맵에 없는 함수는 따로 알려 줌")
+
+    def test_steps_found_only_in_a_recording_are_joined_to_the_map(self):
+        """설정에 적힌 이름으로 찾아 부르는 함수"""
+        repo = self.make_repo("names", NAMED_FILES)
+        flow = code_flow.build_flow(repo)
+        before = json.dumps(flow["nodes"], sort_keys=True)
+        for hidden in ("Loader", "Loader.load", "check", "on_start", "timed"):
+            self.assertNotIn(f"app/plugins.py::{hidden}", flow["nodes"], "코드만 읽어서는 찾지 못함")
+        out = self.tmp / "names.json"
+        subprocess.run([sys.executable, str(RECORDER), "-o", str(out), str(repo / "run.py")], check=True, capture_output=True, cwd=str(repo), timeout=60)
+        found = run_trace.read_recording(json.loads(out.read_text(encoding="utf-8")), flow)
+        steps = {parent: [s["to"].split("::")[1] for s in items] for parent, items in found["found"]["steps"].items()}
+        self.assertEqual(steps, {
+            "run.py::": ["on_start"],                       # main 은 펼쳐 두므로 진입점에
+            "app/core.py::build": ["Loader"],               # __init__ 은 그 클래스로
+            "app/core.py::run": ["Loader.load", "timed"],   # 데코레이터가 끼운 함수는 건너뜀
+        })
+        nodes = found["found"]["nodes"]
+        self.assertEqual({key.split("::")[1] for key in nodes}, {"on_start", "Loader", "Loader.load", "timed", "check", "unused"},
+                         "찾은 함수가 부르는 것은 돌지 않은 것도 함께")
+        self.assertEqual(nodes["app/plugins.py::on_start"]["title"], "켤 때 하는 일")
+        self.assertFalse(nodes["app/plugins.py::on_start"]["small"], "짧아도 숨지 않음")
+        self.assertEqual(found["edges"]["app/core.py::run"], {"app/plugins.py::Loader.load": 2, "app/plugins.py::timed": 1, "app/core.py::note": 1})
+        self.assertEqual(found["edges"]["app/plugins.py::Loader.load"], {"app/plugins.py::check": 2})
+        self.assertEqual(found["runs"]["app/plugins.py::Loader"]["calls"], 1)
+        extra = {e["name"] for e in found["extra"]}
+        self.assertLessEqual({"logged", "register"}, extra, "import 할 때 도는 것은 잇지 않음")
+        self.assertFalse(extra & {"on_start", "Loader.load", "timed", "check"})
+        self.assertEqual(json.dumps(flow["nodes"], sort_keys=True), before, "다시 쓰는 흐름은 바뀌지 않음")
+
+    def test_nothing_is_joined_when_the_code_already_shows_every_step(self):
+        found = run_trace.read_recording(self.record()[2], self.flow)
+        self.assertEqual(found["found"], {"steps": {}, "nodes": {}})
 
     def test_file_run_by_another_tool_counts_as_the_program(self):
         """python vibe_record.py -m streamlit run app.py 처럼 다른 도구가 파일을 대신 실행하는 경우"""
