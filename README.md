@@ -5,7 +5,7 @@ A web app that shows a repository's **issues, commits, features and pull request
 Register a Git repository and the app pulls and analyzes it on a schedule. It shows:
 
 - the repository's feature docs (`docs/features/`) as a feature map
-- issue records, read from GitHub Issues and `docs/issues/ISS-<number>.md`, and the commits that closed them (an `Issue: ISS-<number>` line) as an issue map
+- issue records, read from GitHub Issues (or `docs/issues/ISS-<number>.md` for issues that are only in files), and the commits that closed them (an `Issue: ISS-<number>` line) as an issue map
 - the GitHub pull requests linked to each issue
 - the order in which the code runs, read from the Python source, as a workflow map
 
@@ -50,10 +50,11 @@ On start, the terminal prints the address to open, plus the password that other 
    The token needs read access to Contents, Issues and Pull requests.
 3. Repositories sync automatically every 5 minutes. To sync one right away, open **Branch & token settings** on the work details page and press **Switch branch & sync**.
    Issues come from GitHub Issues with the `이슈 기록` label and an `[ISS-<number>]` title, so issues made on other branches show up too.
-   When GitHub can't be read, the app shows the issue files of the synced branch and says why in the sidebar.
+   GitHub is the source: when an issue is also in a file or a closing commit, the GitHub title and status win.
+   When GitHub can't be read, the app shows what it last read and says why in the sidebar.
 4. A repository without feature docs has two options:
    - Have AI write a draft of the feature docs. The draft is stored in the data folder, not in the repository.
-   - Download the **doc bundle** and add it to the repository. It contains `docs/features/`, `docs/issues/`, `AGENTS.md`, the issue tool `tools/docs/issues.py` and a GitHub Actions workflow.
+   - Download the **doc bundle** and add it to the repository. It contains `docs/features/`, `docs/issues.md`, `AGENTS.md`, the issue tool `tools/docs/issues.py` and a GitHub Actions workflow.
      The working rules for a repository with the bundle are in the bundle's `AGENTS.md`.
 
 ## Configuration (environment variables)

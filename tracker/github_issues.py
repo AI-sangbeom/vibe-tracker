@@ -29,6 +29,8 @@ TITLE_PATTERN = re.compile(r"^\[(ISS-\d+)\]\s*", re.I)
 CLOSING_PATTERN = re.compile(r"^(`{3,})text\n(.*)\n\1\s*$", re.S | re.M)
 # 표 없이 GitHub 에 바로 적은 이슈는 본문 첫 줄에 기능을 적습니다. 화면에는 이슈 제목 아래에 따로 나옵니다.
 FEATURE_LINE = re.compile(r"\A기능:.*\n*")
+# 이슈 파일을 GitHub 로 옮기며 경과에 남긴 줄: "… 앞선 커밋 abc1234, def5678 …"
+PRIOR_PATTERN = re.compile(r"앞선 커밋:?\s*(`?[0-9a-f]{7,40}`?(?:\s*,\s*`?[0-9a-f]{7,40}`?)*)")
 BRANCH_PATTERN = re.compile(r"/blob/([^)\s]+?)/docs/issues/")
 
 Records = Dict[str, Dict[str, Any]]
@@ -72,10 +74,11 @@ def parse_issue(raw: Dict[str, Any]) -> Optional[Tuple[str, Dict[str, Any]]]:
         "url": raw.get("html_url") or "",
         "branch": branch.group(1) if branch else "",
         "closed": raw["state"] == "closed",
+        "copied": bool(table or closing),   # 이슈 파일이나 닫는 커밋을 옮겨 적은 본문
         "title": TITLE_PATTERN.sub("", title).strip() or iid,
         "status": read_status(raw, table),
         "features": split_features(features.replace(", ", "\n")),
-        "related_commits": COMMIT_HASH_PATTERN.findall(table.get("앞선 커밋", "")),
+        "related_commits": COMMIT_HASH_PATTERN.findall(table.get("앞선 커밋", "") or " ".join(PRIOR_PATTERN.findall(text))),
         "refs": find_refs(f"{title}\n{body}", iid),
         "why_summary": extract_section(text, WHY_KEYWORDS),
         "how_summary": extract_section(text, HOW_KEYWORDS),

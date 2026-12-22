@@ -166,7 +166,7 @@ Pick an issue on the left to read it. The details have three tabs:
 - **Linked commits** lists its commits. The code change of the latest commit that touched code opens by itself.
 - **Linked issues** lists related issues. Click one to open it.
 
-A commit belongs to an issue when its title contains the issue number, its message has an `Issue: ISS-<number>` line, or the issue document lists its hash under `commits:`.
+A commit belongs to an issue when its title contains the issue number, its message has an `Issue: ISS-<number>` line, or the issue lists its hash after `앞선 커밋` (earlier commits).
 
 ### Write down what you learned and sign off
 
@@ -181,7 +181,8 @@ Press **Understanding notes** on an issue.
 
 With an API key set under **AI keys** at the bottom of the sidebar, the briefing sends the commit's diff and your notes to the provider you chose: Gemini, OpenAI or Claude. The button shows which one is in use, for example **AI keys · Claude**. Without a key you get a simple draft made from the diff's line counts, as in the screenshot. The briefing is written in the language of the screen.
 
-Notes are saved in the app. For a connected local folder, they are also written to `docs/issues/` in that folder.
+Notes are saved in the app. They never change the GitHub issue: GitHub is the source for the title, status and content.
+For a connected local folder that already has an issue file for that issue in `docs/issues/`, the notes are also written to that file.
 
 **+ New issue** at the top of the page records a new issue with the same form.
 
@@ -222,7 +223,7 @@ Pull requests from GitHub with their description, reviews, commits and changed f
 |---|---|
 | New commits don't show up | Wait for the next sync (every 5 minutes), then press **Refresh**. That button only reloads what is already synced. To sync now, open **Branch & token settings** and press **Switch branch & sync**. |
 | A repository shows **Error** | Open it on the work details page to read the message, fix the branch or token, and press **Sync again**. |
-| An issue made on another branch doesn't show up | Check that the issue is on GitHub with the `이슈 기록` label and an `[ISS-<number>]` title, and that the token has read access to Issues. If GitHub can't be read, the sidebar says why and the app shows only the synced branch's issue files. |
+| An issue made on another branch doesn't show up | Check that the issue is on GitHub with the `이슈 기록` label and an `[ISS-<number>]` title, and that the token has read access to Issues. If GitHub can't be read, the sidebar says why and the app shows what it last read. |
 | Pull requests can't be read | Check under **Branch & token settings** that the token has read access to Pull requests. Only GitHub repositories are supported. |
-| An issue is missing from the feature map | The `features:` value in the issue document must match the feature docs exactly, as `Area / Feature`. |
+| An issue is missing from the feature map | The `기능:` line at the top of the issue must match the feature docs exactly, as `Area / Feature`. |
 | Another PC can't connect | Make sure the app was not started with `--local`. The address and password are printed in the terminal when it starts. |

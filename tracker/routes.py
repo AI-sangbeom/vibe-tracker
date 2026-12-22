@@ -631,7 +631,8 @@ def upsert_issue_note(repo_id: int, req: IssueUpsertRequest):
     wrote_md_path, skipped = "", []
     if req.write_to_repo_docs and repo["is_local_source"]:
         doc = find_issue_doc(Path(repo["local_path"]), issue_id, existing)
-        if doc:
+        # GitHub 저장소의 이슈는 GitHub 에서 관리하므로 파일을 새로 만들지 않고, 이미 있는 문서만 고칩니다.
+        if doc and (doc.is_file() or not find_github_name(repo)):
             try:
                 skipped = save_issue_document(doc, note)
                 wrote_md_path = str(doc)

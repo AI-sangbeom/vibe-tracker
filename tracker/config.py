@@ -23,7 +23,7 @@ def generated_docs_dir(repo_id: int) -> Path:
 
 SYNC_INTERVAL_SECONDS = 300
 # 분석 결과(snapshot)의 구조나 계산 방법을 바꾸면 올립니다. 값이 다르면 HEAD 가 그대로여도 다시 분석합니다.
-SNAPSHOT_VERSION = 11
+SNAPSHOT_VERSION = 12
 # 분석할 때 읽는 최근 커밋 수
 LOG_LIMIT = 400
 

@@ -553,22 +553,26 @@ class FeatureDocGeneratorTest(TrackerTestCase):
         git(self.repo, "commit", "-qm", "readme")
         self.generate(self.ANSWER)
         names = self.unzip(routes.download_feature_docs(self.repo_id), self.repo)
-        for name in ("docs/features/README.md", "docs/features/login-page.md", "docs/features/area-2.md", "docs/issues/README.md",
+        for name in ("docs/features/README.md", "docs/features/login-page.md", "docs/features/area-2.md", "docs/issues.md",
                      "tools/docs/issues.py", ".github/workflows/issues-github.yml", "CLAUDE.md"):
             self.assertIn(name, names)
         rules = (self.repo / "AGENTS.md").read_text()
-        self.assertTrue(rules.startswith("# 원래 규칙\n") and "docs/issues/" in rules)
+        self.assertTrue(rules.startswith("# 원래 규칙\n") and "docs/issues.md" in rules)
         self.assertNotIn("{{", rules + (self.repo / ".github/workflows/issues-github.yml").read_text().replace("${{", ""))
         doc = (self.repo / "docs/features/login-page.md").read_text()
-        for text in ("[← 기능 문서 목차](README.md)", "| [이메일 로그인](#이메일-로그인) | - | 화면 \\| 폼 | 사용 중 | -5 |",
-                     "- **이슈**: 없음\n\n### 개요\n\n- 한다\n\n### 설정", "### 관련 코드 · 문서\n\n- `app.py`\n- [README.md](../../README.md)"):
+        for text in ("[← 기능 문서 목차](README.md)", "| [이메일 로그인](#이메일-로그인) | 화면 \\| 폼 | 사용 중 | -5 |",
+                     "- **기본값**: -5\n\n### 개요\n\n- 한다\n\n### 설정", "### 관련 코드 · 문서\n\n- `app.py`\n- [README.md](../../README.md)"):
             self.assertIn(text, doc)
-        self.assertIn("| [설정](area-2.md) | 환경 | 1 | - |", (self.repo / "docs/features/README.md").read_text())
+        self.assertIn("| [설정](area-2.md) | 환경 | 1 |", (self.repo / "docs/features/README.md").read_text())
         check = self.run_tool("index", "--check")
         self.assertEqual((check.returncode, check.stderr), (0, ""))
-        made = self.run_tool("new", "안 됨", "--feature", "설정 / 환경", "--symptom", "x", "--no-github", "--no-fetch")
-        self.assertEqual(made.returncode, 0, made.stderr)
-        snap = repo_sync.refresh_snapshot_only(self.repo_id)
+        # 작업 규칙의 본문 형식대로 GitHub 에 적은 이슈
+        form = re.search(r"```markdown\n(.*?)```", rules, re.S).group(1).replace("   ", "")
+        form = form.replace("ISS-번호", "ISS-001").replace("<분야> / <기능>", "설정 / 환경")
+        iid, rec = github_issues.parse_issue({"number": 1, "title": "[ISS-001] 안 됨", "state": "open", "labels": [{"name": "상태: 발생"}], "body": form})
+        self.assertEqual((iid, rec["status"], rec["features"]), ("ISS-001", "발생", ["설정 / 환경"]))
+        self.assertFalse(rec["copied"])
+        snap = git_analyzer.analyze_repository(self.repo_id, self.repo, {"records": {iid: rec}})
         self.assertFalse(snap["feature_docs_generated"])
         self.assertEqual({f["name"]: f["issues"] for f in snap["feature_docs"]}, {"이메일 로그인": [], "환경": ["ISS-001"]})
 
@@ -577,7 +581,7 @@ class FeatureDocGeneratorTest(TrackerTestCase):
         (self.repo / "docs/issues").mkdir(parents=True)
         (self.repo / "docs/issues/README.md").write_text("내 목차\n")
         names = zipfile.ZipFile(io.BytesIO(routes.download_starter_docs(self.repo_id).body)).namelist()
-        self.assertEqual(names, [".github/workflows/issues-github.yml", "AGENTS.md", "docs/features/README.md", "tools/docs/issues.py"])
+        self.assertEqual(names, [".github/workflows/issues-github.yml", "AGENTS.md", "docs/features/README.md", "docs/issues.md", "tools/docs/issues.py"])
 
     def test_example_in_the_guide_is_valid(self):
         text = (config.STATIC_DIR / "feature_setup.js").read_text(encoding="utf-8")
@@ -585,9 +589,9 @@ class FeatureDocGeneratorTest(TrackerTestCase):
         self.unzip(routes.download_starter_docs(self.repo_id), self.repo)
         (self.repo / "docs/features/account.md").write_text(example)
         readme = self.repo / "docs/features/README.md"
-        readme.write_text(readme.read_text().replace("|---|---|---|---|\n", "|---|---|---|---|\n| [로그인 · 계정](account.md) | 로그인 | 0 | - |\n", 1))
+        readme.write_text(readme.read_text().replace("|---|---|---|\n", "|---|---|---|\n| [로그인 · 계정](account.md) | 로그인 | 0 |\n", 1))
         self.assertEqual(self.run_tool("index").returncode, 0)
-        self.assertIn("| [이메일 로그인](#이메일-로그인) | - | 화면 |", (self.repo / "docs/features/account.md").read_text())
+        self.assertIn("| [이메일 로그인](#이메일-로그인) | 화면 |", (self.repo / "docs/features/account.md").read_text())
         self.assertEqual(self.run_tool("index", "--check").returncode, 0)
         made = repo_sync.refresh_snapshot_only(self.repo_id)["feature_docs"]
         self.assertEqual([(f["key"], f["usage"]) for f in made], [("로그인 · 계정 / 이메일 로그인", "사용 중")])
@@ -748,14 +752,44 @@ class GithubIssueTest(TrackerTestCase):
             shown = routes.get_issue_body(self.repo_id, "ISS-005")["body"].replace("\r\n", "\n")
             self.assertTrue(shown.startswith("## 증상\n\n- 멈춤"), repr(shown[:60]))
 
-    def test_github_wins_over_the_file_but_not_over_the_closing_commit(self):
-        _, issues, _ = self.sync([self.raw(1), self.raw(2), self.raw(4, state="closed", reason="not_planned")])
+    def test_github_wins_over_the_file(self):
+        _, issues, _ = self.sync([self.raw(1), self.raw(4, state="closed", reason="not_planned")])
         one = issues["ISS-001"]
         self.assertEqual((one["title"], one["status"], one["why_summary"]), ("GitHub 제목 1", "원인 조사", "GitHub 원인"))
         self.assertEqual((one["doc_path"], one["verified"]), ("docs/issues/ISS-001.md", True))
-        self.assertEqual((issues["ISS-002"]["status"], issues["ISS-002"]["why_summary"]), ("완료", "문서 원인 2"))
-        self.assertEqual(issues["ISS-002"]["github_number"], 52)
         self.assertEqual(issues["ISS-004"]["status"], "취소")
+
+    def test_github_wins_over_the_closing_commit(self):
+        """ISS-002 는 이 브랜치에 닫는 커밋이 있습니다."""
+        seen = lambda raw: (lambda r: (r["title"], r["status"], r["why_summary"], r["github_number"]))(self.sync([raw])[1]["ISS-002"])
+        # 파일을 옮겨 적은 본문으로 닫힌 이슈 — 닫을 때 적은 내용은 git 기록에만 있음
+        self.assertEqual(seen(self.raw(2, state="closed", reason="completed")), ("GitHub 제목 2", "완료", "문서 원인 2", 52))
+        # GitHub 에 바로 적은 이슈는 내용도 GitHub
+        plain = {**self.raw(2, state="closed", reason="completed"), "body": "<!-- r-issue: ISS-002 -->\n기능: 가 / 나\n\n## 원인\n\n바로 적음"}
+        self.assertEqual(seen(plain), ("GitHub 제목 2", "완료", "바로 적음", 52))
+        # 다시 연 이슈
+        self.assertEqual(seen(self.raw(2)), ("GitHub 제목 2", "원인 조사", "GitHub 원인", 52))
+
+    def test_earlier_commits_in_the_trail_are_linked(self):
+        head = git(self.repo, "rev-parse", "HEAD~1").strip()[:7]
+        raw = {**self.raw(5), "body": f"기능: 가 / 나\n\n## 경과\n\n- 2026-01-02 옮김 — 발생일 2026-01-01 · 앞선 커밋 {head} · 브랜치 x"}
+        self.assertEqual([c["hash"][:7] for c in self.sync([raw])[1]["ISS-005"]["commits"]], [head])
+
+    def test_note_title_does_not_replace_the_github_title(self):
+        self.sync([self.raw(3)])
+        routes.upsert_issue_note(self.repo_id, routes.IssueUpsertRequest(issue_id="ISS-003", title="내 제목", why_summary="내 이해"))
+        rec = routes.get_repo_detail(self.repo_id)["data"]["issues"]["ISS-003"]
+        self.assertEqual((rec["title"], rec["why_summary"]), ("GitHub 제목 3", "내 이해"))
+
+    def test_new_note_makes_no_file_in_a_github_repository(self):
+        for url, made in (("https://github.com/o/local.git", False), (str(self.repo), True)):
+            with self.subTest(url=url):
+                git(self.repo, "remote", "add" if not made else "set-url", "origin", url)
+                repo_id = self.add_row(self.repo, True, url=str(self.repo) + ("/" if made else ""))
+                with mock.patch.object(github_issues, "github_get", return_value=[]):
+                    repo_sync.sync_single_repo(repo_id, True)
+                routes.upsert_issue_note(repo_id, routes.IssueUpsertRequest(issue_id="ISS-090", title="새 이슈"))
+                self.assertEqual((self.repo / "docs/issues/ISS-090.md").exists(), made)
 
     def test_change_on_github_is_picked_up_without_a_new_commit(self):
         first, _, _ = self.sync([self.raw(1)])
@@ -776,12 +810,11 @@ class GithubIssueTest(TrackerTestCase):
         self.assertTrue(detail["data"]["issues"]["ISS-003"]["verified"])
         self.assertNotIn("github_issues", detail["data"])
 
-    def test_unreadable_github_falls_back_to_files_with_a_reason(self):
+    def test_unreadable_github_keeps_what_was_last_read_with_a_reason(self):
         self.sync([self.raw(1), self.raw(3)])
         detail, issues, _ = self.sync(error=HTTPException(status_code=502, detail="권한 없음"))
         self.assertEqual(detail["issues_error"], "권한 없음")
-        self.assertEqual(issues["ISS-001"]["title"], "문서 1")         # 문서가 더 새것일 수 있음
-        self.assertEqual(issues["ISS-003"]["title"], "GitHub 제목 3")  # 문서가 없으면 전에 읽은 것
+        self.assertEqual([issues[i]["title"] for i in ("ISS-001", "ISS-003")], ["GitHub 제목 1", "GitHub 제목 3"])
         self.assertEqual(self.sync([self.raw(1)])[0]["issues_error"], "")
 
     def test_body_is_read_one_issue_at_a_time(self):

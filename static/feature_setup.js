@@ -7,8 +7,8 @@ const FEATURE_DOC_EXAMPLE = t`# 로그인 · 계정
 
 [← 기능 문서 목차](README.md)
 
-| 기능 | 이슈 | 분류 | 사용 여부 | 기본값 |
-|---|---|---|---|---|
+| 기능 | 분류 | 사용 여부 | 기본값 |
+|---|---|---|---|
 
 ## 이메일 로그인
 
@@ -17,7 +17,6 @@ const FEATURE_DOC_EXAMPLE = t`# 로그인 · 계정
 - **분류**: 화면
 - **사용 여부**: 사용 중
 - **기본값**: 7일 동안 유지 (session.days: 7)
-- **이슈**: 없음
 
 ### 개요
 
@@ -44,11 +43,11 @@ const FEATURE_DOC_REQUEST = `${t`이 저장소의 기능 문서를 docs/features
 
 1. 분야마다 파일 하나: docs/features/<영어 소문자 이름>.md, 분야는 2~8개. '#' 은 분야, '##' 는 쓰는 사람이 구분하는 기능 하나.
 2. 코드와 설정 파일을 직접 읽고 확인한 것만 적어. 모르는 값은 짐작하지 말고 '-' 로 둬.
-3. 기능마다 '> 한 줄 요약', 분류 · 사용 여부 · 기본값 · 이슈 네 줄, '### 개요', '### 관련 코드 · 문서' 는 꼭 넣고,
+3. 기능마다 '> 한 줄 요약', 분류 · 사용 여부 · 기본값 세 줄, '### 개요', '### 관련 코드 · 문서' 는 꼭 넣고,
    '### 동작' · '### 설정' · '### 확인' · '### 알아 둘 점' 은 적을 것이 있을 때만 넣어.
 4. '관련 코드 · 문서' 에는 실제로 있는 파일만, 저장소 맨 위 기준 경로를 백틱 안에 적어.
-5. docs/features/README.md 의 '| 분야 | 다루는 기능 | 기능 수 | 이슈 |' 표에 분야마다 한 줄: | [분야](파일.md) | 다루는 기능 | 0 | - |
-6. 요약표 줄 · 기능 수 · 이슈 칸은 손으로 채우지 말고, 다 쓴 뒤 \`python tools/docs/issues.py index\` 를 돌려 채워.
+5. docs/features/README.md 의 '| 분야 | 다루는 기능 | 기능 수 |' 표에 분야마다 한 줄: | [분야](파일.md) | 다루는 기능 | 0 |
+6. 요약표 줄 · 기능 수는 손으로 채우지 말고, 다 쓴 뒤 \`python tools/docs/issues.py index\` 를 돌려 채워.
    \`python tools/docs/issues.py index --check\` 가 오류 없이 끝나면 완료야.
 
 예시 (docs/features/account.md):
@@ -236,18 +235,19 @@ function createFeatureSetup({ card, onStart, open }) {
 
     function showGuide() {
       show(t`기능 문서 직접 만들기`, `
-        <p>${t`naviEYE와 같은 형식으로 기능 문서(<code>docs/features</code>)와 이슈 기록(<code>docs/issues</code>)을 갖춥니다.`}</p>
+        <p>${t`naviEYE와 같은 형식으로 기능 문서(<code>docs/features</code>)와 이슈 기록 규칙을 갖춥니다. 이슈는 GitHub Issues에 적습니다.`}</p>
         <ol>
-          <li>${t`<b>기본 파일을 받아</b> 저장소 맨 위에서 압축을 풉니다. 작업 규칙(<code>AGENTS.md</code>), 이슈 기록 틀, 표를 채우는 도구(<code>tools/docs/issues.py</code>), GitHub Issues 연동이 들어 있고, 저장소에 이미 있는 파일은 그대로 둡니다 (작업 규칙은 원래 글 뒤에 이어 붙임).`}
+          <li>${t`<b>기본 파일을 받아</b> 저장소 맨 위에서 압축을 풉니다. 작업 규칙(<code>AGENTS.md</code>), 이슈 안내(<code>docs/issues.md</code>), 표를 채우는 도구(<code>tools/docs/issues.py</code>), 닫는 커밋으로 GitHub 이슈를 닫는 Actions가 들어 있고, 저장소에 이미 있는 파일은 그대로 둡니다 (작업 규칙은 원래 글 뒤에 이어 붙임).`}
             <div><a class="btn" href="/api/repos/${target.id}/feature-docs/starter">${t`기본 파일 받기`}</a></div></li>
           <li>${t`<b>AI 코딩 도구에 맡깁니다.</b> Claude Code, Cursor 같은 도구를 이 저장소에서 열고 아래 요청문을 붙여 넣으세요.`}
             <pre>${esc(FEATURE_DOC_REQUEST)}</pre><button type="button" data-copy="request">${t`요청문 복사`}</button>
             <details><summary>${t`직접 쓰려면`}</summary>${t`<code>docs/features/account.md</code>처럼 분야마다 파일을 만들고 아래 형식으로 적은 뒤, <code>README.md</code> 표에 한 줄을 더하고 <code>python tools/docs/issues.py index</code>를 돌립니다.`}
             <pre>${esc(FEATURE_DOC_EXAMPLE)}</pre><button type="button" data-copy="example">${t`예시 복사`}</button></details></li>
           <li>${t`<b>커밋하고 push</b>합니다.`} ${target.is_local_source ? t`이 저장소는 로컬 폴더라 push 하지 않아도 됩니다.` : t`지금 보는 <code>${esc(target.branch || t`기본`)}</code> 브랜치에 올려야 합니다.`}</li>
+          <li>${t`<b>GitHub 라벨을 만듭니다.</b> 처음 한 번, <code>AGENTS.md</code> 1절의 '라벨 만들기' 명령을 돌립니다. 라벨이 없으면 이슈를 만들 수 없습니다.`}</li>
           <li>${t`<b>지도 확인</b> — 5분 안에 자동으로 반영됩니다. 바로 보려면 아래 '지금 불러오기'를 누르세요.`}</li>
         </ol>
-        <p class="muted">${t`버그는 <code>python tools/docs/issues.py new "제목" --feature "분야 / 기능"</code>으로 기록합니다. 그 이슈가 이슈 맵과 기능 맵에 나타납니다.`}</p>
+        <p class="muted">${t`버그는 GitHub Issues에 기록합니다 (형식과 명령은 <code>AGENTS.md</code> 1절). 그 이슈가 이슈 맵과 기능 맵에 나타납니다.`}</p>
         <div class="setup-foot"><button type="button" data-back>${t`뒤로`}</button><button type="button" class="primary" data-sync>${t`지금 불러오기`}</button></div>`, true);
       const texts = { request: FEATURE_DOC_REQUEST, example: FEATURE_DOC_EXAMPLE };
       body.querySelectorAll('[data-copy]').forEach(b => onClick(b, () => copyText(texts[b.dataset.copy])));

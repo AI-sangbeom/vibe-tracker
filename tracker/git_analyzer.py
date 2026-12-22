@@ -423,19 +423,16 @@ def recover_closed_issues(history: GitHistory, issues: Issues) -> None:
 def merge_github_issues(issues: Issues, github: Dict[str, Any], repo_dir: Path) -> None:
     """GitHub 에서 읽은 이슈 기록(github_issues.py)을 문서 · git 기록에서 읽은 이슈와 합칩니다.
 
-    같은 이슈가 양쪽에 있으면 GitHub 를 따릅니다. 다만 닫는 커밋이 이 브랜치에 있는 이슈는 git 기록이 더 자세하고
-    GitHub 이 아직 닫히기 전일 수 있어 git 기록을 그대로 둡니다. 이번에 GitHub 를 읽지 못해 전에 읽은 것(stale)이면
-    문서가 더 새것일 수 있으므로 문서에 없는 이슈만 더합니다.
+    GitHub 가 원본입니다. 같은 이슈가 양쪽에 있으면 제목 · 상태 · 내용 모두 GitHub 를 따르고, 이번에 읽지 못했으면
+    마지막으로 읽은 것을 씁니다. 다만 파일이나 닫는 커밋을 옮겨 적은 본문(copied)으로 닫힌 이슈는 닫을 때 적은
+    내용이 git 기록에만 있어, 내용은 git 기록에서 가져옵니다.
     """
-    stale = bool(github.get("stale"))
     for iid, gh in (github.get("records") or {}).items():
         cur = issues.get(iid)
         link = {"github_number": gh["number"], "github_url": gh["url"], "github_branch": gh["branch"]}
         from_git = bool(cur) and cur["doc_path"].startswith("(git 기록")
-        if cur and (stale or (from_git and (cur["status"] == "완료" or gh["closed"]))):
-            if not stale and cur["status"] != "완료":
-                cur["status"] = gh["status"]
-            cur.update(link)
+        if from_git and gh["closed"] and gh.get("copied", True):
+            cur.update(link, title=gh["title"], status=gh["status"])
             continue
         old = cur or new_issue(iid)
         features = gh["features"] or old["features"]
@@ -484,7 +481,9 @@ def merge_issue_notes(issues: Issues, notes: Iterable[Any]) -> None:
             if not rec["features"] and split_features(n["feature"]):
                 rec["feature"] = n["feature"]
                 rec["features"] = split_features(n["feature"])
-            for key in ("title", "why_summary", "how_summary", "tradeoff_summary"):
+            if n["title"] and not rec["github_number"]:   # GitHub 이슈의 제목은 GitHub 를 따름
+                rec["title"] = n["title"]
+            for key in ("why_summary", "how_summary", "tradeoff_summary"):
                 if n[key]:
                     rec[key] = n[key]
             if extra_files:

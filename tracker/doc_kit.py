@@ -1,6 +1,7 @@
-"""naviEYE 와 같은 문서 묶음: 기능 문서(docs/features), 이슈 기록(docs/issues), 작업 규칙(AGENTS.md), 이슈 도구.
+"""naviEYE 와 같은 문서 묶음: 기능 문서(docs/features), 이슈 안내(docs/issues.md), 작업 규칙(AGENTS.md), 이슈 도구.
+이슈 자체는 GitHub Issues 에 적습니다.
 
-kit/ 의 틀에 저장소 이름 · 브랜치를 넣어 만듭니다. 요약표와 이슈 목차는 묶음에 들어가는 tools/docs/issues.py 로 채우므로,
+kit/ 의 틀에 저장소 이름 · 브랜치를 넣어 만듭니다. 요약표는 묶음에 들어가는 tools/docs/issues.py 로 채우므로,
 저장소에서 `python tools/docs/issues.py index` 를 돌려도 그대로입니다.
 """
 
@@ -22,7 +23,7 @@ KIT_DIR = Path(__file__).resolve().parent / "kit"
 TOOL_PATH = "tools/docs/issues.py"
 FEATURES_PATH = "docs/features"
 # 저장소에 이미 있으면 건드리지 않고 뒤에 이어 붙일 파일 → 이미 들어 있다고 볼 글
-APPENDED = {"AGENTS.md": "docs/issues/", "CLAUDE.md": "@AGENTS.md"}
+APPENDED = {"AGENTS.md": "docs/issues", "CLAUDE.md": "@AGENTS.md"}
 
 _tool_lock = threading.Lock()
 
@@ -45,7 +46,6 @@ def render_feature(feat: Dict[str, Any]) -> str:
         f"- **분류**: {feat['kind'] or '-'}",
         f"- **사용 여부**: {feat['usage'] or '사용 중'}",
         f"- **기본값**: {feat['default'] or '-'}",
-        "- **이슈**: 없음",
     ]))
     for title, key in (("개요", "overview"), ("동작", "behavior"), ("설정", "settings"), ("확인", "checks"), ("알아 둘 점", "notes")):
         if feat[key]:
@@ -68,32 +68,32 @@ def render_category(cat: Dict[str, Any], branch: str) -> str:
 
 [← 기능 문서 목차](README.md)
 
-| 기능 | 이슈 | 분류 | 사용 여부 | 기본값 |
-|---|---|---|---|---|"""
+| 기능 | 분류 | 사용 여부 | 기본값 |
+|---|---|---|---|"""
     return "\n\n".join([head, *map(render_feature, cat["features"])]) + "\n"
 
 
 def render_features_readme(repo: str, branch: str, categories: List[Dict[str, Any]], has_readme: bool) -> str:
     usage = "\n사용법은 저장소 [README](../../README.md)를 보세요." if has_readme else ""
     rows = "".join(
-        f"\n| [{c['name']}]({c['slug']}.md) | {(c['topics'] or ', '.join(f['name'] for f in c['features'])).replace('|', '/')} | 0 | - |"
+        f"\n| [{c['name']}]({c['slug']}.md) | {(c['topics'] or ', '.join(f['name'] for f in c['features'])).replace('|', '/')} | 0 |"
         for c in categories
     )
     return f"""# 기능 문서
 
 {repo}({branch})의 기능을 분야별로 정리한 문서입니다. 기능마다 하는 일, 기본값, 설정 키, 확인 방법, 관련 코드를 적었습니다.{usage}
 
-| 분야 | 다루는 기능 | 기능 수 | 이슈 |
-|---|---|---|---|{rows}
+| 분야 | 다루는 기능 | 기능 수 |
+|---|---|---|{rows}
 
 ## 읽는 법
 
-- **이슈**: 그 기능에서 진행 중인 이슈와 상태 (🔴 발생 · 🟠 원인 조사 · 🔵 해결 중 · ⏸ 보류, 해결되면 사라짐) — [이슈 기록](../issues/README.md)에서 만들어지며 손으로 고치지 않음
+- **이슈**: 이 문서에는 적지 않습니다 — [이슈 기록](../issues.md)을 보세요
 - **사용 여부**: 기본 실행에서 쓰이는지, 켜려면 무엇이 필요한지
 - **기본값**: 저장소 설정 파일 · 코드의 기본값
 - 동작 · 기본값 · 설정 키가 바뀌면 해당 절을 같이 고칩니다. 새 기능은 분야 파일에 `## 기능 이름` 절을 추가합니다.
 - 각 기능의 **관련 코드 · 문서**에 적힌 경로는 저장소 루트 기준입니다.
-- 이 표의 '기능 수' · '이슈' 칸은 `python {TOOL_PATH} index`가 채웁니다. 새 분야 파일을 만들면 이 표에 한 줄 추가합니다.
+- 이 표의 '기능 수' 칸은 `python {TOOL_PATH} index`가 채웁니다. 새 분야 파일을 만들면 이 표에 한 줄 추가합니다.
 """
 
 
@@ -104,7 +104,7 @@ def fill_template(name: str, repo: str, branch: str) -> str:
 
 
 def run_index(root: Path) -> None:
-    """묶음의 이슈 도구로 요약표와 이슈 목차를 채웁니다. 도구가 git 으로 찾은 폴더가 아니라 root 만 고치게 경로를 바꿔 줍니다."""
+    """묶음의 도구로 요약표를 채웁니다. 도구가 git 으로 찾은 폴더가 아니라 root 만 고치게 경로를 바꿔 줍니다."""
     spec = importlib.util.spec_from_file_location("vibe_kit_issues", root / TOOL_PATH)
     tool = importlib.util.module_from_spec(spec)
     with _tool_lock:
@@ -114,8 +114,6 @@ def run_index(root: Path) -> None:
             tool.ROOT = root
             tool.ISSUES_DIR = root / "docs" / "issues"
             tool.FEATURES_DIR = root / FEATURES_PATH
-            tool.INDEX = tool.ISSUES_DIR / "README.md"
-            tool.TOOL_CMD = f"python {TOOL_PATH}"
             outputs, errors = tool.build()
         finally:
             sys.modules.pop(spec.name, None)
@@ -131,6 +129,7 @@ def build_kit(root: Path, name: str, branch: str, categories: List[Dict[str, Any
     branch = branch if re.fullmatch(r"[\w./-]+", branch or "") else "main"
     files = {
         f"{FEATURES_PATH}/README.md": render_features_readme(repo, branch, categories, has_readme),
+        "docs/issues.md": fill_template("issues.md", repo, branch),
         TOOL_PATH: fill_template("issues.py", repo, branch),
         ".github/workflows/issues-github.yml": fill_template("issues-github.yml", repo, branch),
         "AGENTS.md": fill_template("AGENTS.md", repo, branch),
@@ -140,7 +139,6 @@ def build_kit(root: Path, name: str, branch: str, categories: List[Dict[str, Any
     for path, text in files.items():
         (root / path).parent.mkdir(parents=True, exist_ok=True)
         (root / path).write_text(text, encoding="utf-8")
-    (root / "docs" / "issues").mkdir(parents=True)
     run_index(root)
 
 
