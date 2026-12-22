@@ -43,6 +43,16 @@ def read_latest_tag() -> str:
         return _latest_tag
 
 
+def announce() -> None:
+    """앱을 켰을 때 결과를 터미널(기록)에 한 줄로 적습니다. vibetracker.sh 가 'Update check:' 로 찾아 읽습니다."""
+    found = find_update()
+    if found["latest"]:
+        text = f"{found['latest']} is available (you have {found['current']})"
+    else:
+        text = f"up to date ({found['current']})" if _read_on else "could not reach GitHub"
+    print(f"Update check: {text}", flush=True)
+
+
 def read_notes(tag: str) -> str:
     """릴리즈 태그에 적은 바뀐 점 (한국어). 업데이트 창을 열 때만 읽습니다."""
     if tag not in _notes:

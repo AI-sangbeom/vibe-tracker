@@ -758,6 +758,15 @@ class UpdateCheckTest(unittest.TestCase):
         self.assertEqual(found["latest"], "")
         ask.assert_called_once()
 
+    def test_tells_the_terminal_when_the_app_starts(self):
+        for answer, text in (([{"tag_name": "v1.10.0"}], "v1.10.0 is available (you have v1.9.0)"), ([{"tag_name": "v1.9.0"}], "up to date (v1.9.0)"),
+                             (HTTPException(status_code=502, detail="x"), "could not reach GitHub")):
+            with self.subTest(text), mock.patch.multiple(update_check, _latest_tag="", _read_on=None, _ask_after=0.0), \
+                    mock.patch.object(config, "APP_VERSION", "v1.9.0"), mock.patch.object(update_check, "github_get", side_effect=answer), \
+                    mock.patch("sys.stdout", new_callable=io.StringIO) as out:
+                update_check.announce()
+                self.assertEqual(out.getvalue(), f"Update check: {text}\n")
+
     def test_version_is_not_older_than_the_newest_tag(self):
         """릴리즈하면서 APP_VERSION 을 올리지 않으면, 최신 버전을 쓰는 사람에게도 계속 업데이트 알림이 뜹니다."""
         found = subprocess.run(["git", "-C", str(config.APP_DIR), "tag", "--list", "v*"], capture_output=True, text=True)
@@ -968,6 +977,8 @@ shift
 for a in "$@"; do printf '[%s]' "$a"; done >> '{starts}'
 echo >> '{starts}'
 [ "$1" = --bad ] && exit 1
+echo 'This PC:    http://localhost:9000'
+[ "$1" = --local ] && echo 'Update check: v9.9.9 is available (you have v1.0.0)' || echo 'Update check: up to date (v1.0.0)'
 echo 'Uvicorn running'
 trap 'exit 0' TERM
 while :; do sleep 0.1; done
@@ -985,7 +996,9 @@ while :; do sleep 0.1; done
             return (data / "server.pid").read_text()
         command("--port", "9000", "--pw", "a b*'c")
         first = pid()
-        self.assertEqual(command("restart")[0], 0)
+        code, told = command("restart")
+        self.assertEqual(code, 0)
+        self.assertNotIn("pdate", told, "새 버전이 없으면 말하지 않음")
         second = pid()
         self.assertNotEqual(first, second)
         self.assertEqual((data / "server.options").stat().st_mode & 0o077, 0, "비밀번호가 있어 나만 읽음")
@@ -993,7 +1006,10 @@ while :; do sleep 0.1; done
         command("restart")                                     # 꺼져 있어도 켭니다.
         (data / "server.options").unlink()
         command("restart")                                     # 옵션을 적어 두지 않던 버전으로 켠 것
-        command("restart", "--local")
+        told = command("restart", "--local")[1]
+        self.assertIn("✔ Vibe Tracker has restarted\n⬆ Update available: v9.9.9 (you have v1.0.0)\n", told)
+        self.assertNotIn("Update check", told)
+        self.assertIn("Update available: v9.9.9", command()[1], "이미 켜져 있을 때도")
         self.assertIn("✔ Vibe Tracker is already running", command()[1])
         self.assertIn("■ Vibe Tracker has stopped", command("stop")[1])
         self.assertIn("■ Vibe Tracker is not running", command("stop")[1])

@@ -20,13 +20,14 @@ import argparse
 import asyncio
 import socket
 import sys
+import threading
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from tracker import app_update, config
+from tracker import app_update, config, update_check
 from tracker.database import init_db
 from tracker.repo_sync import auto_sync_loop, release_interrupted_syncs
 from tracker.routes import FreshStaticFiles, router
@@ -104,6 +105,7 @@ if __name__ == "__main__":
                   "To prevent this, add --pw PASSWORD or --local.", flush=True)
     # uvicorn.run 과 같습니다. 업데이트한 뒤 서버를 끝내고 다시 켤 수 있게 서버를 직접 만듭니다.
     app_update.server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1" if args.local else "0.0.0.0", port=args.port))
+    threading.Thread(target=update_check.announce, daemon=True).start()   # GitHub 의 답을 기다리느라 늦게 켜지지 않게
     try:
         app_update.server.run()
     except KeyboardInterrupt:

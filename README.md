@@ -142,7 +142,7 @@ When a newer release is out, a notice appears in the middle of the top bar. Clic
 This works from a browser on the PC that runs the app, when you got the app with `git clone` and started it with `vibetracker` or `python vibe_tracker_app.py`. Otherwise the notice opens the release notes.
 Nothing in the app folder changes if you edited its files, have commits of your own there, or the new version does not start on your PC; the page says why.
 
-To check, the app reads the latest release of this repository from GitHub, once when it starts and then once a day after midnight, without a token. Without internet access it shows nothing.
+To check, the app reads the latest release of this repository from GitHub, once when it starts and then once a day after midnight, without a token. Without internet access it shows nothing. `vibetracker` and `vibetracker restart` also tell you in the terminal, and a page that is already open shows the notice within a minute.
 
 Before tagging a release, set `APP_VERSION` in `tracker/config.py` to the new tag.
 

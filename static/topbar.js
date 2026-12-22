@@ -26,8 +26,11 @@ const STYLE_CHOICES = [
 
   // 새 릴리즈가 있으면 가운데에 알립니다. 누르면 업데이트 창이 열리고, 여기서 업데이트할 수 없으면 릴리즈 노트가 열립니다.
   const checkUpdate = () => fetch('/api/update').then(res => res.ok ? res.json() : {}).then(({ current, latest, url, can_install }) => {
-    if (!latest) return;
     const link = bar.querySelector('#updateLink');
+    if (!latest) {
+      if (current) link.hidden = true;   // 그사이 업데이트했습니다.
+      return;
+    }
     link.href = url;
     link.textContent = t`업데이트 ${latest}`;
     link.title = can_install ? t`새 버전이 나왔습니다 (지금 ${current}). 누르면 바뀐 점을 보고 업데이트할 수 있습니다.`
@@ -40,14 +43,10 @@ const STYLE_CHOICES = [
     link.hidden = false;
   }).catch(() => { /* 확인하지 못하면 알리지 않습니다. */ });
   checkUpdate();
-  // 띄워 둔 화면도 날짜가 바뀌면 한 번 더 봅니다. 컴퓨터가 잠들면 타이머가 늦으므로 날짜를 직접 비교합니다.
-  let checkedOn = new Date().toDateString();
-  setInterval(() => {
-    const today = new Date().toDateString();
-    if (today === checkedOn) return;
-    checkedOn = today;
-    checkUpdate();
-  }, 60000);
+  // 띄워 둔 화면도 서버를 다시 켰거나 날짜가 바뀌었으면 알 수 있게, 화면으로 돌아올 때와 1분마다 봅니다.
+  // GitHub 에 묻는 횟수는 서버가 정하므로(update_check.py) 자주 물어도 늘지 않습니다.
+  window.addEventListener('focus', checkUpdate);
+  setInterval(() => { if (!document.hidden) checkUpdate(); }, 60000);
 
   bar.querySelector('.lang-tabs').addEventListener('click', (e) => {
     const btn = e.target.closest('button');

@@ -21,11 +21,20 @@ fi
 
 say() { printf '\n%s\n' "$1$2$off"; }   # The state in one line. $1: color, $2: text
 
+show_update() {   # Tell about a newer version, if the app found one when it started. $1: how long to wait for that, in steps of 0.2 s
+  tries=0
+  while [ $tries -lt "$1" ] && ! grep -qa '^Update check:' "$log"; do sleep 0.2; tries=$((tries + 1)); done
+  update=$(grep -a '^Update check:' "$log" | tail -n 1 | sed -n 's/^Update check: \(.*\) is available/\1/p')
+  [ -n "$update" ] || return 0
+  printf '%s\n' "$yellow⬆ Update available: $update$off"
+  echo "  To install it, click the notice at the top of the page."
+}
+
 show_status() {   # The addresses the app printed when it last started, and the commands
   echo
   # An update from the page restarts the app in the same log, so keep only what follows the last start.
   awk '/^This PC:/ && done { text = ""; done = 0 } /Uvicorn running/ { done = 1 }
-       !done && !/^INFO/ { text = text "  " $0 "\n" } END { printf "%s", text }' "$log" |
+       !done && !/^INFO/ && !/^Update check:/ { text = text "  " $0 "\n" } END { printf "%s", text }' "$log" |
     sed "s|^\(  This PC: *\)\(http.*\)|\1$bold\2$off|"
   printf '\n%s' "$dim"
   echo "  vibetracker restart   restart it (you can give new options)"
@@ -87,6 +96,7 @@ esac
 
 if [ -n "$pid" ]; then
   say "$green" "✔ Vibe Tracker is already running"
+  show_update 0
   show_status
   open_page
   exit 0
@@ -112,5 +122,6 @@ rm -f "$options"
 if ! grep -qa 'Uvicorn running' "$log"; then say "$yellow" "… Vibe Tracker is still starting. Open the page in a moment."
 elif [ -n "$restarted" ]; then say "$green" "✔ Vibe Tracker has restarted"
 else say "$green" "✔ Vibe Tracker is running"; fi
+show_update 15
 show_status
 [ -n "$restarted" ] || open_page   # After a restart, the page that is already open still works.
