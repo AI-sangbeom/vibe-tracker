@@ -39,6 +39,7 @@ This installs the packages and adds the `vibetracker` command to your zsh and ba
 ```bash
 vibetracker                       # start in the background and open the browser
 vibetracker --port 9000 --local   # the same, with any of the options below
+vibetracker restart               # stop it and start it again with the same options
 vibetracker stop                  # stop it
 vibetracker log                   # follow the log (Ctrl+C to leave; the app keeps running)
 ```

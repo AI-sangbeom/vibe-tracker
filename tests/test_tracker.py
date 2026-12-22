@@ -953,6 +953,53 @@ class InstallTest(unittest.TestCase):
         done = subprocess.run(["sh", "-c", block + "eval 'vibetracker stop'"], capture_output=True, text=True)
         self.assertEqual(done.stdout, "/a b/python|stop\n", done.stderr)
 
+    @unittest.skipIf(os.name == "nt", "sh 가 없습니다")
+    def test_options_do_not_start_the_installation(self):
+        done = subprocess.run([sys.executable, "-B", install.__file__, "--help"], capture_output=True, text=True, env={**os.environ, "HOME": str(self.home)})
+        self.assertIn("python install.py", done.stderr)
+        self.assertEqual(list(self.home.iterdir()), [])
+
+    @unittest.skipIf(os.name == "nt", "sh 가 없습니다")
+    def test_restart_keeps_the_options(self):
+        python, data, starts = self.home / "python", self.home / "data", self.home / "starts"
+        # 앱 대신, 받은 옵션을 적고 켜져 있는 척하는 프로그램
+        python.write_text(f"""#!/bin/sh
+shift
+for a in "$@"; do printf '[%s]' "$a"; done >> '{starts}'
+echo >> '{starts}'
+[ "$1" = --bad ] && exit 1
+echo 'Uvicorn running'
+trap 'exit 0' TERM
+while :; do sleep 0.1; done
+""")
+        python.chmod(0o755)
+        env = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "WAYLAND_DISPLAY")}
+        env.update(VIBE_TRACKER_PYTHON=str(python), VIBE_TRACKER_DATA_DIR=str(data), SSH_CONNECTION="x")
+
+        def command(*args):
+            done = subprocess.run(["sh", str(Path(install.__file__).parent / "vibetracker.sh"), *args], capture_output=True, text=True, env=env, timeout=30)
+            return done.returncode, done.stdout + done.stderr
+        self.addCleanup(command, "stop")
+
+        def pid():
+            return (data / "server.pid").read_text()
+        command("--port", "9000", "--pw", "a b*'c")
+        first = pid()
+        self.assertEqual(command("restart")[0], 0)
+        second = pid()
+        self.assertNotEqual(first, second)
+        self.assertEqual((data / "server.options").stat().st_mode & 0o077, 0, "비밀번호가 있어 나만 읽음")
+        self.assertEqual(command("restart", "--bad")[0], 1, "켜지 못하면 알려 줌")
+        command("restart")                                     # 꺼져 있어도 켭니다.
+        (data / "server.options").unlink()
+        command("restart")                                     # 옵션을 적어 두지 않던 버전으로 켠 것
+        command("restart", "--local")
+        self.assertIn("vibetracker restart", command()[1])     # 이미 켜져 있을 때의 안내
+        command("stop")
+        command()
+        kept = "[--port][9000][--pw][a b*'c]"
+        self.assertEqual(starts.read_text().splitlines(), [kept, kept, "[--bad]", kept, "[--port][9000][--pw][a][b*'c]", "[--local]", ""])
+
     def test_does_not_register_when_the_packages_failed(self):
         with mock.patch.object(install.subprocess, "call", return_value=1), mock.patch.object(install, "register") as register:
             with self.assertRaises(SystemExit):

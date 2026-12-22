@@ -63,8 +63,10 @@ def main() -> None:
     print()
     for rc in files:
         print(f"{rc}: {'vibetracker 를 등록했습니다' if register(rc) else '이미 등록되어 있습니다'}")
-    print("\n새 터미널을 열고 vibetracker 를 입력하면 켜집니다. 끄기: vibetracker stop")
+    print("\n새 터미널을 열고 vibetracker 를 입력하면 켜집니다. 다시 켜기: vibetracker restart   끄기: vibetracker stop")
 
 
 if __name__ == "__main__":
+    if sys.argv[1:]:      # 옵션은 없습니다. --help 를 붙였는데 설치해 버리지 않게
+        sys.exit(__doc__.strip())
     main()
