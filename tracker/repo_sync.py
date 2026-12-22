@@ -15,7 +15,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi import HTTPException
 
-from . import config
+from . import code_flow, config
 from .database import find_repo, get_db, now_text, require_repo
 from .git_analyzer import analyze_repository, forget_history, git_output
 from .github_issues import fetch_issue_records, revision_of
@@ -187,6 +187,7 @@ def clean_up_deleted_repo(repo_id: int, local_path: str, is_local_source: bool) 
     """DB 에서 지운 저장소의 클론 폴더를 정리합니다. 돌고 있는 동기화가 있으면 끝난 뒤에 지웁니다."""
     with _sync_locks[repo_id]:
         forget_history(Path(local_path))
+        code_flow.forget_flow(repo_id)
         shutil.rmtree(config.generated_docs_dir(repo_id), ignore_errors=True)
         if remove_managed_clone(local_path, is_local_source):
             logger.info("저장소 %s 의 클론 폴더를 지웠습니다.", repo_id)

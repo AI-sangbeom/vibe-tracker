@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>워크플로 마인드 맵 — Vibe Coding Control</title>
+  <link rel="stylesheet" href="/static/common.css" />
+  <link rel="stylesheet" href="/static/map.css" />
+  <link rel="stylesheet" href="/static/sidebar.css" />
+  <style>
+    .n {
+      position: absolute;
+      justify-content: flex-start;
+      gap: 8px;
+      padding: 0 10px;
+      overflow: hidden;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      line-height: 1.3;
+      text-align: left;
+      transition: border-color 0.15s, opacity 0.15s;
+    }
+    .n:hover { border-color: var(--border-strong); }
+    .n:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .n.root { justify-content: center; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-size: 0.92rem; font-weight: 800; }
+    .n.entry { border-width: 2px; }
+    .n.small { border-style: dashed; }
+    .n.active { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+    .n.dim { opacity: 0.22; }
+
+    .txt { flex: 1; min-width: 0; }
+    .txt > * { display: flex; align-items: center; gap: 5px; }
+    .txt .t { font-size: 0.79rem; font-weight: 700; }
+    .n.entry .t { font-size: 0.84rem; font-weight: 800; }
+    .txt .s { margin-top: 1px; color: var(--muted); font-size: 0.67rem; font-weight: 500; }
+    .txt span.cut { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .no { flex-shrink: 0; min-width: 20px; height: 20px; padding: 0 4px; border-radius: 999px; background: rgba(148, 163, 184, 0.2); font-size: 0.68rem; font-weight: 800; line-height: 20px; text-align: center; }
+    .fold { flex-shrink: 0; color: var(--muted); font-size: 0.72rem; font-weight: 700; }
+
+    /* 언제 · 어떻게 실행되는지 */
+    .tag { flex-shrink: 0; padding: 0 5px; border-radius: 4px; font-size: 0.63rem; font-weight: 700; line-height: 1.5; white-space: nowrap; }
+    .tag.loop { background: var(--ok-soft); color: var(--ok-text); }
+    .tag.cond { background: var(--warn-soft); color: var(--warn-text); }
+    .tag.aside { background: var(--ai-soft); color: var(--ai-text); }
+    .tag.fail { background: var(--danger-soft); color: var(--danger-text); }
+
+    .edge { fill: none; stroke-width: 1.8; opacity: 0.55; }
+    .edge.cond { stroke-dasharray: 7 5; }
+    .edge.aside { stroke-dasharray: 2 5; }
+    .edge.dim { opacity: 0.12; }
+
+    .card { display: block; width: 100%; padding: 9px 11px; border: 1px solid var(--border); background: var(--panel); border-radius: var(--radius-sm); color: var(--text); font-size: 0.8rem; font-weight: 600; line-height: 1.45; text-align: left; text-decoration: none; overflow-wrap: anywhere; cursor: pointer; }
+    .card:hover { border-color: var(--border-strong); }
+    .card + .card { margin-top: 8px; }
+    .card b { color: var(--accent); }
+    .card .muted { margin-top: 2px; font-weight: 500; }
+    .doc { white-space: pre-line; }
+    .crumbs { display: flex; flex-wrap: wrap; gap: 2px 4px; color: var(--muted); font-size: 0.74rem; }
+    .crumbs button { padding: 0; border: none; background: none; color: var(--muted); font-size: inherit; font-weight: 600; text-align: left; overflow-wrap: anywhere; }
+    .crumbs button:hover { color: var(--accent); }
+    code { font-size: 0.76rem; color: var(--code); overflow-wrap: anywhere; }
+  </style>
+</head>
+<body>
+  <script src="/static/theme.js"></script>
+  <header>
+    <div class="hd-left">
+      <button id="sidebarToggleBtn" type="button" aria-controls="sidebar">☰</button>
+      <nav class="map-tabs" aria-label="마인드 맵 종류">
+        <a class="btn" data-repo-link="/" href="/">기능 맵</a>
+        <a class="btn active" href="#" aria-current="page">워크플로 맵</a>
+        <a class="btn" data-repo-link="/mindmap" href="/mindmap">이슈 맵</a>
+      </nav>
+      <select id="repoSelect" aria-label="저장소 선택"></select>
+      <input id="searchInput" type="search" placeholder="단계, 함수, 파일 검색..." aria-label="단계 검색" title="Enter 를 누르면 첫 결과로 이동합니다" />
+      <button id="smallBtn" type="button" aria-pressed="false" title="더 부르는 것이 없는 짧은 함수와 여러 곳에서 쓰는 공용 함수도 함께 봅니다">작은 함수도 보기</button>
+      <button id="deeperBtn" type="button" title="고른 상자 아래를 한 단계 더 펼칩니다. 가운데 저장소를 골랐으면 전체를 펼칩니다">한 단계 더 펼치기</button>
+      <button id="foldAllBtn" type="button">모두 접기</button>
+      <button id="zoomOutBtn" type="button" aria-label="축소" title="축소 (Ctrl + 휠)">−</button>
+      <button id="zoomInBtn" type="button" aria-label="확대" title="확대 (Ctrl + 휠)">+</button>
+      <button id="zoomFitBtn" type="button" title="전체를 화면에 맞춥니다. 마우스 오른쪽 버튼으로 끌면 화면이 움직입니다">전체 보기</button>
+    </div>
+    <div class="hd-right">
+      <a class="btn primary" data-repo-link="/workspace" href="/workspace">작업 상세</a>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <aside id="sidebar"></aside>
+    <div class="canvas-wrap">
+      <div class="map-sizer" id="mapSizer">
+        <div class="map-stage" id="mapStage">
+          <svg class="edges" id="edgeSvg"></svg>
+          <div id="nodesLayer"></div>
+        </div>
+      </div>
+    </div>
+    <aside class="inspector" id="inspector"></aside>
+  </div>
+
+  <script src="/static/common.js" onerror="document.write('<p style=&quot;padding:20px&quot;>화면 파일을 불러오지 못했습니다. 서버를 다시 실행해 주세요 (python vibe_tracker_app.py).</p>')"></script>
+  <script src="/static/map.js"></script>
+  <script src="/static/app_dialogs.js"></script>
+  <script src="/static/sidebar.js"></script>
+  <script>
+    const SIZE = { root: [190, 46], entry: [250, 46], step: [272, 42] };
+    const ROW = 49;
+    const ENTRY_GAP = 16;
+    const COL_ENTRY = 80;    // 가운데 → 진입점 간격
+    const COL_STEP = 54;     // 단계 사이 간격
+    const MAX_BOXES = 500;
+    const ENTRY_KINDS = { script: '실행 파일', http: 'HTTP 요청', command: '명령' };
+
+    let repoId = null;
+    let repo = null;
+    let flow = { entries: [], nodes: {} };
+    let callers = {};        // 함수 id → 부르는 함수 id 들
+    let expanded = new Set();   // 펼친 상자의 key
+    let showSmall = false;
+    let selected = '';       // 고른 상자의 key. 빈 글이면 가운데 저장소
+    let sideOf = {};         // 진입점 key → 'right' | 'left'. 펼칠 때 상자가 반대쪽으로 건너가지 않게 한 번 정하면 그대로 둡니다.
+    let items = [];          // 지금 지도에 있는 진입점과 단계
+    let stage = { w: 0, h: 0 };
+    const view = createStageView({ getSize: () => stage, maxFit: 1.2 });
+    const wrap = document.querySelector('.canvas-wrap');
+
+    /* 같은 함수가 여러 곳에 나올 수 있어, 상자는 진입점부터의 길을 key 로 씁니다: '진입점\n함수 id\n함수 id' */
+    const SEP = '\n';
+    const parentKey = (key) => key.slice(0, key.lastIndexOf(SEP));
+    const nodeName = (n) => n.name || n.path;
+    const stepsOf = (item) => item.node ? item.node.steps : item.entry.steps;
+    const isShown = (s) => showSmall || s.label || !flow.nodes[s.to].small;
+
+    function entryItem(entry, i) {
+      return { key: entry.key, entry, ids: [], depth: 0, color: MAP_COLORS[i % MAP_COLORS.length] };
+    }
+
+    // 상자 아래의 단계들. 하나만 실행되는 후보들(alt)은 같은 번호를 씁니다.
+    function childItems(item) {
+      if (item.again) return [];
+      const ordered = item.node || item.entry.kind === 'script' || !item.entry.steps.some(s => s.label);
+      let no = 0;
+      let last = null;
+      return stepsOf(item).filter(isShown).map(step => {
+        if (!(last && step.alt && last.alt && last.line === step.line)) no += 1;
+        last = step;
+        return {
+          key: item.key + SEP + step.to, entry: item.entry, step, node: flow.nodes[step.to], ids: [...item.ids, step.to],
+          depth: item.depth + 1, color: item.color, no: ordered ? no : '', again: item.ids.includes(step.to)
+        };
+      });
+    }
+
+    // key → 상자. 코드가 바뀌어 그 길이 없어졌으면 null
+    function resolve(key) {
+      const [first, ...ids] = key.split(SEP);
+      const i = flow.entries.findIndex(e => e.key === first);
+      let item = i < 0 ? null : entryItem(flow.entries[i], i);
+      for (const id of ids) item = item && childItems(item).find(c => c.node === flow.nodes[id]) || null;
+      return item;
+    }
+
+    // ── 배치: 가운데 저장소, 양쪽에 진입점, 그 바깥으로 부르는 순서대로 단계 ──
+    function layout() {
+      const grow = (item) => {
+        item.children = expanded.has(item.key) ? childItems(item).map(grow) : [];
+        item.span = Math.max(ROW, item.children.reduce((s, c) => s + c.span, 0));
+        item.deep = Math.max(item.depth, ...item.children.map(c => c.deep));
+        return item;
+      };
+      const sides = { right: [], left: [] };
+      const height = { right: 0, left: 0 };
+      flow.entries.map(entryItem).map(grow).forEach(item => {
+        // 가장 큰 흐름은 오른쪽에 두고, 나머지는 짧은 쪽부터 채웁니다.
+        const side = sideOf[item.key] ||= height.right <= height.left ? 'right' : 'left';
+        sides[side].push(item);
+        height[side] += item.span + ENTRY_GAP;
+      });
+
+      const reach = (list) => {
+        const deep = Math.max(-1, ...list.map(i => i.deep));
+        return SIZE.root[0] / 2 + (deep < 0 ? 0 : COL_ENTRY + SIZE.entry[0] + deep * (COL_STEP + SIZE.step[0]));
+      };
+      const full = Math.max(SIZE.root[1], height.right - ENTRY_GAP, height.left - ENTRY_GAP);
+      const cx = reach(sides.left) + 30;
+      stage = { w: cx + reach(sides.right) + 30, h: full + 60 };
+
+      items = [];
+      Object.entries(sides).forEach(([side, list]) => {
+        const place = (item, top) => {
+          const [w, h] = SIZE[item.depth ? 'step' : 'entry'];
+          const from = SIZE.root[0] / 2 + COL_ENTRY + (item.depth ? SIZE.entry[0] + COL_STEP + (item.depth - 1) * (SIZE.step[0] + COL_STEP) : 0);
+          item.box = { x: side === 'right' ? cx + from : cx - from - w, y: top + (item.span - h) / 2, w, h, side };
+          items.push(item);
+          let y = top + (item.span - item.children.reduce((s, c) => s + c.span, 0)) / 2;
+          item.children.forEach(c => { place(c, y); y += c.span; });
+        };
+        let y = 30 + (full - (height[side] - ENTRY_GAP)) / 2;
+        list.forEach(item => { place(item, y); y += item.span + ENTRY_GAP; });
+      });
+      return { x: cx - SIZE.root[0] / 2, y: 30 + full / 2 - SIZE.root[1] / 2, w: SIZE.root[0], h: SIZE.root[1] };
+    }
+
+    function branch(a, b) {
+      const right = b.side === 'right';
+      const x1 = right ? a.x + a.w : a.x;
+      const x2 = right ? b.x : b.x + b.w;
+      const y1 = a.y + a.h / 2;
+      const y2 = b.y + b.h / 2;
+      const mid = (x1 + x2) / 2;
+      return `M ${x1} ${y1} C ${mid} ${y1}, ${mid} ${y2}, ${x2} ${y2}`;
+    }
+
+    // 단계에 붙는 표시: [모양, 짧은 글, 설명(HTML)]
+    function marks(item) {
+      const s = item.step || {};
+      return [
+        s.loop && ['loop', '반복', '반복문 안에서 되풀이해 실행'],
+        s.when && ['cond', '조건', `조건이 맞을 때만: <code>${esc(s.when)}</code>`],
+        s.unless && ['cond', '조건', `다음이 <b>아닐</b> 때만: <code>${esc(s.unless)}</code>`],
+        s.alt && ['cond', '택1', `같은 자리의 후보 ${s.alt}개 가운데 설정이나 상태에 맞는 것이 실행됨`],
+        s.how === 'background' && ['aside', '별도', '별도 스레드 · 작업에서 동시에 실행'],
+        s.how === 'callback' && ['aside', '콜백', '함수를 넘겨 두고, 받은 쪽이 필요할 때 부름'],
+        s.phase === 'error' && ['fail', '오류', '오류가 났을 때 실행'],
+        s.phase === 'finally' && ['aside', '마침', '끝날 때 언제나 실행'],
+        item.again && ['aside', '재귀', '위쪽 단계로 다시 돌아가므로 더 펼치지 않음']
+      ].filter(Boolean);
+    }
+    const tags = (item) => marks(item).map(([cls, text]) => `<span class="tag ${cls}">${text}</span>`).join('');
+
+    // 상자에 적을 [첫 줄, 둘째 줄]. 설명이 없는 함수는 이름을 첫 줄에 적습니다.
+    function captions(item) {
+      if (!item.node) {
+        const kind = ENTRY_KINDS[item.entry.kind];
+        return item.entry.title ? [item.entry.title, item.entry.name] : [item.entry.name, kind];
+      }
+      const { node, step } = item;
+      if (step.label) return [step.label, node.title || node.name];
+      return node.title ? [node.title, node.name] : [node.name, node.path];
+    }
+
+    const query = () => $('searchInput').value.trim().toLowerCase();
+    const hit = (q, n) => `${n.title}\n${nodeName(n)}\n${n.path}`.toLowerCase().includes(q);
+
+    function render() {
+      const root = layout();
+      const q = query();
+      const paths = [];
+      const html = [`<button type="button" class="n root${selected ? '' : ' active'}" data-key="" title="${esc(repo.name)}"
+        style="left:${root.x}px; top:${root.y}px; width:${root.w}px; height:${root.h}px;"><span class="cut">${esc(repo.name.split('/').pop())}</span></button>`];
+      const draw = (item, from) => {
+        const { box, step = {} } = item;
+        const dim = q && !hit(q, item.node || item.entry) && !(step.label || '').toLowerCase().includes(q) ? ' dim' : '';
+        const kind = step.how ? ' aside' : step.when || step.unless || step.alt || step.phase ? ' cond' : '';
+        paths.push(`<path class="edge${kind}${dim}" d="${branch(from, box)}" style="stroke:${item.color}"></path>`);
+        const [first, second] = captions(item);
+        const count = item.again ? 0 : stepsOf(item).filter(isShown).length;
+        const open = expanded.has(item.key) && count;
+        html.push(`<button type="button" class="n ${item.node ? 'step' : 'entry'}${item.node && item.node.small ? ' small' : ''}${selected === item.key ? ' active' : ''}${dim}"
+          data-key="${esc(item.key)}" title="${esc(`${first}\n${second}`)}" ${count ? `aria-expanded="${Boolean(open)}"` : ''}
+          style="left:${box.x}px; top:${box.y}px; width:${box.w}px; height:${box.h}px;${item.node ? '' : ` border-color:${item.color};`}">
+          ${item.no ? `<span class="no">${item.no}</span>` : ''}
+          <span class="txt"><span class="t"><span class="cut">${esc(first)}</span></span><span class="s"><span class="cut mono">${esc(second)}</span>${tags(item)}</span></span>
+          ${count ? `<span class="fold">${open ? '−' : `+${count}`}</span>` : ''}</button>`);
+        item.children.forEach(c => draw(c, box));
+      };
+      items.filter(i => !i.depth).forEach(i => draw(i, root));
+      $('edgeSvg').innerHTML = paths.join('');
+      $('nodesLayer').innerHTML = html.join('');
+      view.apply();
+    }
+
+    const findBox = (key) => [...document.querySelectorAll('.n')].find(n => n.dataset.key === key);
+
+    // 펼치고 접어도 누른 상자가 화면의 같은 자리에 있게 합니다. 새로 나온 단계가 화면 밖이면 보이는 데까지 옮깁니다.
+    function renderAround(key) {
+      const before = findBox(key)?.getBoundingClientRect();
+      render();
+      const box = findBox(key);
+      if (!box) return;
+      if (before) {
+        const after = box.getBoundingClientRect();
+        wrap.scrollLeft += after.left - before.left;
+        wrap.scrollTop += after.top - before.top;
+      }
+      const children = items.find(i => i.key === key)?.children || [];
+      if (children.length) findBox(children[0].key).scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      box.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      if (key) box.focus({ preventScroll: true });
+    }
+
+    // ── 오른쪽 상세 ──
+    const card = (key, title, sub, extra = '') =>
+      `<button type="button" class="card" data-goto="${esc(key)}"><b>${esc(title)}</b> ${extra}<div class="muted">${esc(sub)}</div></button>`;
+    const none = (text) => `<div class="box muted">${text}</div>`;
+
+    function inspectRoot() {
+      const { entries, file_count: files, failed_files: failed } = flow;
+      return `
+        <h2 style="font-size:1rem; color:var(--accent);">${esc(repo.name)}</h2>
+        <div class="box">진입점 ${entries.length}개 · 이어지는 함수와 클래스 ${Object.keys(flow.nodes).length}개<br>읽은 파이썬 파일 ${files}개</div>
+        <div class="muted">진입점(실행을 시작하는 파일)에서 바깥으로 갈수록 안쪽 단계입니다. 번호는 코드에 적힌 순서입니다. 상자를 누르면 펼쳐지고, 고른 상자를 한 번 더 누르면 접힙니다.</div>
+        <div class="box" style="display:grid; grid-template-columns:auto 1fr; gap:5px 9px; align-items:center;">
+          <span class="tag loop">반복</span><span>반복문 안에서 되풀이</span>
+          <span class="tag cond">조건</span><span>조건이 맞을 때만 (점선)</span>
+          <span class="tag cond">택1</span><span>여러 후보 가운데 하나</span>
+          <span class="tag aside">별도</span><span>다른 스레드 · 작업에서 동시에</span>
+          <span class="tag aside">콜백</span><span>넘겨 둔 함수를 나중에 부름</span>
+          <span class="tag aside">마침</span><span>끝날 때 언제나</span>
+          <span class="tag fail">오류</span><span>오류가 났을 때</span>
+        </div>
+        <div class="muted">코드를 실행하지 않고 읽어서 찾은 흐름입니다. 외부 패키지 안의 동작과, 실행할 때 이름으로 찾아 부르는 함수는 나오지 않습니다.</div>
+        ${failed.length ? `<div class="box" style="color:var(--warn-text);">문법 오류로 읽지 못한 파일: ${failed.map(esc).join(', ')}</div>` : ''}
+        <div class="sec-title">진입점 (${entries.length}개)</div>
+        <div>${entries.map(e => card(e.key, e.title || e.name, `${ENTRY_KINDS[e.kind]} · ${e.name} · 이어지는 함수 ${e.reach}개`)).join('')}</div>`;
+    }
+
+    function crumbs(item) {
+      const keys = [];
+      for (let key = item.key; key.includes(SEP);) keys.unshift(key = parentKey(key));
+      return `<div class="crumbs">${keys.map(k => {
+        const at = resolve(k);
+        return `<button type="button" data-goto="${esc(k)}">${esc(captions(at)[0])}</button><span>›</span>`;
+      }).join('')}</div>`;
+    }
+
+    // 이 파일의 기능 · 이슈 · 커밋. 함수가 아니라 파일 단위로 기록된 것입니다.
+    function fileHistory(path) {
+      const data = repo.data || {};
+      const feats = (data.feature_docs || []).filter(f => f.files.includes(path));
+      const file = (data.files || []).find(f => f.path === path) || { issue_ids: [], recent_commits: [] };
+      const issues = [...file.issue_ids].sort((a, b) => isClosedIssue(data.issues[a]) - isClosedIssue(data.issues[b]) || a.localeCompare(b));
+      return `
+        <div class="sec-title">이 파일의 기능 (${feats.length}개)</div>
+        <div>${feats.map(f => `<a class="card" href="/?repo_id=${repoId}&feature=${encodeURIComponent(f.key)}"><b>${esc(f.name)}</b><div class="muted">${esc(f.category)}</div></a>`).join('') || none('기능 문서에 이 파일이 적혀 있지 않습니다.')}</div>
+        <div class="sec-title">이 파일의 이슈 (${issues.length}건)</div>
+        <div>${issues.map(id => {
+          const iss = (data.issues || {})[id] || { title: '', status: '' };
+          return `<a class="card" href="/workspace?repo_id=${repoId}&issue_id=${encodeURIComponent(id)}"><b>[${esc(id)}]</b> ${esc(iss.title)} <span class="pill ${isClosedIssue(iss) ? 'pill-ok' : 'pill-warn'}">${esc(statusLabel(iss))}</span></a>`;
+        }).join('') || none('이 파일에 연결된 이슈가 없습니다.')}</div>
+        <div class="sec-title">이 파일을 고친 최근 커밋</div>
+        <div>${file.recent_commits.map(c => `<div class="box" style="margin-bottom:8px;"><code>${esc(c.hash)}</code> <span class="muted">${esc(c.date)}</span><div>${esc(c.message)}</div></div>`).join('') || none('최근 커밋에서 고친 기록이 없습니다.')}</div>`;
+    }
+
+    function inspectItem(item) {
+      const { entry, node, step } = item;
+      const at = node || entry;
+      const [first] = captions(item);
+      const how = marks(item);
+      const all = item.again ? [] : stepsOf(item);
+      const list = childItems(item);
+      const hidden = all.length - list.length;
+      const others = node ? [...(callers[step.to] || [])].filter(id => id !== item.ids[item.ids.length - 2]) : [];
+      return `
+        ${node ? crumbs(item) : `<div class="muted">${ENTRY_KINDS[entry.kind]}</div>`}
+        <h2 style="font-size:1.05rem; color:${node ? 'var(--accent)' : item.color}; overflow-wrap:anywhere;">${esc(first)}</h2>
+        <div class="box"><code>${esc(nodeName(at))}</code><div class="muted" style="margin-top:4px;">${codeLinkHtml(repo, at.path, at.line)}${node ? ` · ${node.line}~${node.end}줄` : ''}</div></div>
+        ${how.length ? `<div class="box" style="display:grid; grid-template-columns:auto 1fr; gap:6px 9px; align-items:start;">${how.map(([cls, text, desc]) => `<span class="tag ${cls}">${text}</span><span>${desc}</span>`).join('')}</div>` : ''}
+        ${at.doc ? `<div class="box doc">${esc(at.doc)}</div>` : ''}
+        <div class="sec-title">이어지는 단계 (${list.length}개)</div>
+        <div>${list.map(c => { const [a, b] = captions(c); return card(c.key, `${c.no ? `${c.no}. ` : ''}${a}`, b, tags(c)); }).join('')
+          || none(item.again ? '위쪽에 이미 나온 단계입니다.' : '이 저장소의 다른 함수를 부르지 않습니다.')}</div>
+        ${hidden ? `<div class="muted">작은 함수 ${hidden}개는 숨겼습니다. 위의 '작은 함수도 보기'를 누르면 나옵니다.</div>` : ''}
+        ${others.length ? `<div class="sec-title">다른 곳에서도 부름 (${others.length}곳)</div>
+          <div>${others.slice(0, 12).map(id => `<button type="button" class="card" data-find="${esc(id)}"><b>${esc(flow.nodes[id].title || flow.nodes[id].name)}</b><div class="muted">${esc(flow.nodes[id].name)}</div></button>`).join('')}</div>
+          ${others.length > 12 ? `<div class="muted">외 ${others.length - 12}곳</div>` : ''}` : ''}
+        ${fileHistory(at.path)}`;
+    }
+
+    function inspectSearch(q) {
+      const found = Object.entries(flow.nodes).filter(([, n]) => hit(q, n));
+      // 이름에 든 것을 파일 경로에만 든 것보다 먼저 보여 줍니다.
+      const inName = ([, n]) => `${n.title}\n${n.name}`.toLowerCase().includes(q);
+      found.sort((a, b) => inName(b) - inName(a) || a[1].small - b[1].small);
+      return `
+        <div class="sec-title">검색 결과 (${found.length}개)</div>
+        <div>${found.slice(0, 40).map(([id, n]) => `<button type="button" class="card" data-find="${esc(id)}"><b>${esc(n.title || n.name)}</b><div class="muted">${esc(n.name)} · ${esc(n.path)}</div></button>`).join('')
+          || none('맞는 단계가 없습니다.')}</div>
+        ${found.length > 40 ? '<div class="muted">40개까지만 보여 줍니다. 검색어를 더 적어 주세요.</div>' : ''}`;
+    }
+
+    function inspect() {
+      const q = query();
+      const item = selected && resolve(selected);
+      $('inspector').innerHTML = q ? inspectSearch(q) : item ? inspectItem(item) : inspectRoot();
+      $('inspector').scrollTop = 0;
+    }
+
+    function select(key) {
+      selected = key;
+      renderAround(key);
+      inspect();
+    }
+
+    // 그 상자까지의 길을 펼치고 고릅니다.
+    function goTo(key) {
+      for (let up = key; up.includes(SEP);) expanded.add(up = parentKey(up));
+      $('searchInput').value = '';
+      select(key);
+    }
+
+    // 함수가 나오는 자리 가운데 진입점에서 가장 가까운 곳으로 갑니다.
+    function goToFunction(id) {
+      if (flow.nodes[id].small) setShowSmall(true);
+      const search = () => {
+        for (const [i, entry] of flow.entries.entries()) {
+          const seen = new Set();
+          let level = [entryItem(entry, i)];
+          while (level.length) {
+            const next = [];
+            for (const item of level) {
+              if (item.node === flow.nodes[id]) return item.key;
+              const at = item.ids[item.ids.length - 1];
+              if (at && seen.has(at)) continue;
+              seen.add(at);
+              next.push(...childItems(item));
+            }
+            level = next;
+          }
+        }
+        return '';
+      };
+      let key = search();
+      if (!key) {   // 가는 길에 숨긴 작은 함수가 있는 경우
+        setShowSmall(true);
+        key = search();
+      }
+      if (key) goTo(key);
+    }
+
+    function setShowSmall(v) {
+      showSmall = v;
+      $('smallBtn').classList.toggle('on', v);
+      $('smallBtn').setAttribute('aria-pressed', v);
+    }
+
+    // 처음에는 진입점들과, 가장 큰 흐름의 단계 · 그중 가장 많은 일을 하는 단계의 속까지 펼칩니다.
+    function openDefault() {
+      expanded = new Set();
+      sideOf = {};
+      if (!flow.entries.length) return;
+      const top = entryItem(flow.entries[0], 0);
+      expanded.add(top.key);
+      const size = (id) => {
+        const seen = new Set([id]);
+        for (const at of seen) flow.nodes[at].steps.forEach(s => seen.add(s.to));
+        return seen.size;
+      };
+      const children = childItems(top);
+      if (children.length && !children[0].step.label) {
+        expanded.add(children.reduce((best, c) => size(c.step.to) > size(best.step.to) ? c : best).key);
+      }
+    }
+
+    function clearMap() {
+      flow = { entries: [], nodes: {} };
+      items = [];
+      stage = { w: 0, h: 0 };
+      $('edgeSvg').innerHTML = '';
+      $('nodesLayer').innerHTML = '';
+      view.apply();
+    }
+
+    async function load(id) {
+      const again = repoId === id && flow.entries.length > 0;
+      if (!again) {
+        clearMap();
+        $('inspector').innerHTML = '<div class="box" role="status">코드를 읽어 흐름을 찾는 중입니다. 큰 저장소는 몇 초 걸립니다.</div>';
+      }
+      repoId = id;
+      const loaded = await api(`/api/repos/${id}`);
+      if (repoId !== id) return;
+      repo = loaded;
+      page.watchSync(repo);
+      if (!(repo.data || {}).version) {
+        clearMap();
+        page.showEmpty(repo, none('아직 분석한 내용이 없습니다. 동기화가 끝나면 나타납니다.'));
+        return;
+      }
+      const found = await api(`/api/repos/${id}/workflow`);
+      if (repoId !== id) return;
+      flow = found;
+      callers = {};
+      Object.entries(flow.nodes).forEach(([from, n]) => n.steps.forEach(s => (callers[s.to] ||= new Set()).add(from)));
+      if (!flow.entries.length) {
+        clearMap();
+        page.showEmpty(repo, `<div class="box">${found.file_count
+          ? `파이썬 파일 ${found.file_count}개를 읽었지만, 실행을 시작하는 곳(<code>if __name__ == '__main__'</code>, HTTP 경로, 명령)을 찾지 못했습니다.`
+          : '이 저장소에는 파이썬 코드가 없습니다. 워크플로 맵은 지금 파이썬 코드만 읽습니다.'}</div>`);
+        return;
+      }
+      if (again) {   // 동기화로 다시 읽은 경우. 보던 자리가 남아 있으면 그대로 둡니다.
+        select(selected && resolve(selected) ? selected : '');
+        return;
+      }
+      $('searchInput').value = '';
+      setShowSmall(false);
+      openDefault();
+      select('');
+      view.fit();
+    }
+
+    $('searchInput').addEventListener('input', () => {
+      if (!flow.entries.length) return;
+      render();
+      inspect();
+    });
+    $('searchInput').addEventListener('keydown', (e) => {
+      const first = e.key === 'Enter' && query() && $('inspector').querySelector('[data-find]');
+      if (first) goToFunction(first.dataset.find);
+    });
+    $('smallBtn').addEventListener('click', () => {
+      if (!flow.entries.length) return;
+      setShowSmall(!showSmall);
+      select(selected && resolve(selected) ? selected : '');
+    });
+    $('deeperBtn').addEventListener('click', () => {
+      if (!flow.entries.length) return;
+      const inside = (key) => !selected || key === selected || key.startsWith(selected + SEP);
+      const next = items.filter(i => inside(i.key) && !expanded.has(i.key) && childItems(i).length);
+      if (!next.length) return showToast('더 펼칠 단계가 없습니다.');
+      if (items.length + next.reduce((n, i) => n + childItems(i).length, 0) > MAX_BOXES) {
+        return showToast('한꺼번에 펼치기에는 단계가 너무 많습니다. 상자 하나를 고른 뒤 눌러 주세요.', 'warn');
+      }
+      next.forEach(i => expanded.add(i.key));
+      renderAround(selected);
+      if (!selected) view.fit();
+    });
+    $('foldAllBtn').addEventListener('click', () => {
+      if (!flow.entries.length) return;
+      expanded = new Set();
+      select(selected.split(SEP)[0]);
+      view.fit();
+    });
+    $('nodesLayer').addEventListener('click', (e) => {
+      const n = e.target.closest('.n');
+      if (!n) return;
+      const { key } = n.dataset;
+      if (key === selected && expanded.has(key)) expanded.delete(key);
+      else if (key) expanded.add(key);
+      $('searchInput').value = '';
+      select(key);
+    });
+    $('inspector').addEventListener('click', (e) => {
+      const button = e.target.closest('[data-goto], [data-find]');
+      if (!button) return;
+      if (button.dataset.find) goToFunction(button.dataset.find);
+      else {
+        expanded.add(button.dataset.goto);
+        goTo(button.dataset.goto);
+      }
+    });
+
+    const page = createMapPage({ view, load });
+    page.start();
+  </script>
+</body>
+</html>

@@ -1,5 +1,5 @@
-/* 왼쪽 사이드바: 지금 보는 저장소와 브랜치 · 저장소 연결 · 추적 중인 저장소와 삭제 · 열고 닫기. 모든 화면이 함께 씁니다.
-   페이지에 <aside id="sidebar"> 와 ☰ 버튼(#sidebarToggleBtn)이 있어야 합니다.
+/* 왼쪽 사이드바: 지금 보는 저장소와 브랜치 · 저장소 연결 · 추적 중인 저장소와 삭제 · AI 키와 가이드 · 열고 닫기. 모든 화면이 함께 씁니다.
+   static/app_dialogs.js 를 먼저 불러와야 합니다. 페이지에 <aside id="sidebar"> 와 ☰ 버튼(#sidebarToggleBtn)이 있어야 합니다.
 
    storeKey        열고 닫은 상태를 기억할 이름 (화면마다 따로 기억)
    getCurrentId()  지금 보고 있는 저장소
@@ -21,7 +21,11 @@ function createSidebar({ storeKey, getCurrentId, onPick, onList = () => {} }) {
       <div id="repoFormMsg" role="status"></div>
     </div>
     <div class="list-head"><span>추적 중인 저장소</span><span id="reloadReposLink">갱신</span></div>
-    <div id="repoList"></div></div>`;
+    <div id="repoList"></div>
+    <div class="sidebar-foot">
+      <button id="openAiSettingsBtn" type="button">AI 키 설정</button>
+      <button id="openGuideBtn" type="button">사용 가이드</button>
+    </div></div>`;
 
   let repos = [];
   let shownRepo = '';   // '지금 보는 저장소' 칸에 그려 둔 내용. 그대로면 다시 그리지 않아, 고르던 브랜치가 남습니다.
@@ -166,6 +170,8 @@ function createSidebar({ storeKey, getCurrentId, onPick, onList = () => {} }) {
     await load();
   }
 
+  setupAiSettings($('openAiSettingsBtn'));
+  $('openGuideBtn').addEventListener('click', openGuide);
   onClick($('addRepoBtn'), addRepo);
   $('reloadReposLink').addEventListener('click', load);
   $('repoList').addEventListener('click', (e) => {

@@ -7,6 +7,7 @@ Register a Git repository and the app pulls and analyzes it on a schedule. It sh
 - the repository's feature docs (`docs/features/`) as a feature map
 - issue records, read from GitHub Issues and `docs/issues/ISS-<number>.md`, and the commits that closed them (an `Issue: ISS-<number>` line) as an issue map
 - the GitHub pull requests linked to each issue
+- the order in which the code runs, read from the Python source, as a workflow map
 
 Pick an issue to see its commit diffs and pull requests, or ask for an AI briefing.
 
@@ -20,6 +21,7 @@ The user interface is in Korean. The **[guide](docs/guide.md)** explains each sc
 | -------------- | ---------------------------------------------------- |
 | `/`            | Feature mind map (main page)                         |
 | `/mindmap`     | Issue mind map                                       |
+| `/workflow`    | Workflow mind map: what the code runs, in order (Python) |
 | `/workspace`   | Work details: issue, commit diffs, PRs, AI briefing  |
 
 ## Install and run
@@ -80,6 +82,7 @@ tracker/              server code (module list in tracker/__init__.py)
   routes.py           HTTP routes (pages and /api)
   repo_sync.py        syncing and the sync schedule
   git_analyzer.py     repository analysis, issue linking
+  code_flow.py        reads Python code into the workflow map
   github_client.py    reads GitHub pull requests (read-only)
   ai_client.py        Gemini, OpenAI and Claude calls
   doc_kit.py, kit/    templates for the doc bundle added to repositories

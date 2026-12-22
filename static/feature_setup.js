@@ -226,6 +226,7 @@ function createFeatureSetup({ card, onStart, open }) {
         }
         const provider = body.querySelector('select').value;
         await api('/api/settings/ai', { method: 'PUT', body: { ai_provider: provider, [`${provider}_api_key`]: key } });
+        document.dispatchEvent(new Event('ai-settings-changed'));
         await start();
       });
       body.querySelector('form').addEventListener('submit', (e) => { e.preventDefault(); save.click(); });

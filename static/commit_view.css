@@ -1,5 +1,5 @@
 /* 커밋 한 건 보기(메시지 → 바뀐 파일 → 파일을 펼치면 Diff)와 이슈 본문 */
-.commit-view { margin-top: 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: rgba(5, 8, 15, 0.45); transition: opacity 0.15s; }
+.commit-view { margin-top: 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--well-soft); transition: opacity 0.15s; }
 .commit-view[hidden] { display: none; }
 .commit-view.loading { opacity: 0.45; }
 .commit-view > section { padding: 14px 16px; }
@@ -30,19 +30,19 @@
 /* 이슈 본문: 절마다 색 띠가 있는 상자 */
 .issue-body { --tone: var(--muted); margin-top: 12px; }
 .issue-body > section { margin-top: 12px; padding: 14px 18px 16px; border: 1px solid var(--border); border-left: 3px solid var(--tone); border-radius: var(--radius-sm); background: rgba(148, 163, 184, 0.035); }
-.issue-body .tone-hot { --tone: #fb7185; }
-.issue-body .tone-warn { --tone: #fbbf24; }
+.issue-body .tone-hot { --tone: var(--hue-5); }
+.issue-body .tone-warn { --tone: var(--hue-4); }
 .issue-body .tone-info { --tone: var(--accent); }
-.issue-body .tone-ok { --tone: #34d399; }
+.issue-body .tone-ok { --tone: var(--hue-3); }
 .issue-body h3 { display: block; margin: 0 0 10px; color: var(--tone); font-size: 1rem; }
-.issue-body .cm-body { max-width: 920px; margin-top: 0; color: #d5dce6; font-size: 0.9rem; line-height: 1.8; }
+.issue-body .cm-body { max-width: 920px; margin-top: 0; color: var(--reading); font-size: 0.9rem; line-height: 1.8; }
 .issue-body .cm-body > * + * { margin-top: 12px; }
 .issue-body .cm-body h4 { color: var(--text); font-size: 0.9rem; }
 .issue-body .cm-body li + li { margin-top: 9px; }
 .issue-body .cm-body li.sub { margin-top: 6px; font-size: 0.87rem; }
 .issue-body .cm-body li::marker { color: var(--muted); }
 .issue-body .cm-body b { color: var(--text); }
-.issue-body .cm-body code { padding: 1px 4px; background: rgba(148, 163, 184, 0.1); color: #b9c6d8; word-break: normal; overflow-wrap: anywhere; }
+.issue-body .cm-body code { padding: 1px 4px; background: rgba(148, 163, 184, 0.1); color: var(--reading-code); word-break: normal; overflow-wrap: anywhere; }
 .ib-blank { margin-top: 12px; color: var(--muted); font-size: 0.8rem; }
 /* 안전 지시서: 과거 이슈마다 제목 → 원인 · 해결 · 주의 상자 */
 .guide-issue { margin-top: 28px; }
@@ -66,14 +66,14 @@
 .cf-note { color: var(--muted); font-size: 0.75rem; }
 
 /* Diff: 줄 번호 · 부호 · 내용 */
-.diff-lines { overflow-x: auto; border-top: 1px solid var(--border); background: #05080f; font: 0.76rem/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.diff-lines { overflow-x: auto; border-top: 1px solid var(--border); background: var(--code-bg); font: 0.76rem/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .dl { display: grid; grid-template-columns: 3.6em 3.6em 1.8em minmax(0, 1fr); }
-.dl > i { padding-right: 0.7em; color: rgba(148, 163, 184, 0.55); font-style: normal; text-align: right; user-select: none; }
+.dl > i { padding-right: 0.7em; color: var(--line-no); font-style: normal; text-align: right; user-select: none; }
 .dl > b { color: var(--muted); font-weight: 400; text-align: center; user-select: none; }
 .dl > span { padding-right: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .dl.add { background: rgba(16, 185, 129, 0.13); }
-.dl.add > b { color: #6ee7b7; }
+.dl.add > b { color: var(--ok-text); }
 .dl.del { background: rgba(244, 63, 94, 0.13); }
-.dl.del > b { color: #fda4af; }
+.dl.del > b { color: var(--danger-text); }
 .dl.hunk { padding: 3px 0; background: rgba(148, 163, 184, 0.09); color: var(--muted); }
 .dl.hunk > span { grid-column: 1 / -1; padding-left: 12px; }

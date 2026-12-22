@@ -1,8 +1,6 @@
 /* 모든 화면이 함께 쓰는 함수. 각 HTML 의 스크립트보다 먼저 읽습니다. */
 
 const DONE_STATUSES = ['closed', 'done', '완료', 'resolved', '취소'];  // tracker/config.py 의 DONE_STATUSES 와 같게
-const STYLES = ['linear', 'github', 'sentry'];
-const STYLE_STORAGE_KEY = 'vibe_tracker_style';
 const LAST_REPO_KEY = 'vibe_tracker_last_repo';   // 마지막으로 본 저장소. 주소에 저장소가 없으면 이것을 엽니다.
 
 const $ = (id) => document.getElementById(id);
@@ -27,13 +25,14 @@ function writeStore(key, value) {
   } catch (_) { /* 저장하지 못해도 이번 화면에서는 그대로 동작합니다. */ }
 }
 
-/* GitHub 에서 파일을 여는 링크. 지금 보는 브랜치의 파일이 새 탭으로 열립니다. GitHub 저장소가 아니면 글자만 돌려줍니다. */
-function codeLinkHtml(repo, path) {
+/* GitHub 에서 파일을 여는 링크. 지금 보는 브랜치의 파일이 새 탭으로 열립니다. GitHub 저장소가 아니면 글자만 돌려줍니다.
+   line 을 주면 그 줄에서 열립니다. */
+function codeLinkHtml(repo, path, line = 0) {
   // 서버를 다시 켜기 전이면 github_name 이 없어 등록한 주소에서 찾습니다.
   const name = repo.github_name ?? (String(repo.git_url).match(/^https:\/\/github\.com\/([^/]+\/[^/]+?)(?:\.git)?\/?$/) || [])[1];
   if (!name) return esc(path);
   const encode = (text) => text.split('/').map(encodeURIComponent).join('/');
-  const url = `https://github.com/${encode(name)}/blob/${encode(repo.branch || 'HEAD')}/${encode(path)}`;
+  const url = `https://github.com/${encode(name)}/blob/${encode(repo.branch || 'HEAD')}/${encode(path)}${line ? `#L${line}` : ''}`;
   // 화살표만 다음 줄로 떨어지지 않게 파일 이름과 묶습니다.
   const cut = path.lastIndexOf('/') + 1;
   return `<a class="code-link" href="${esc(url)}" target="_blank" rel="noopener" title="GitHub에서 열기">${esc(path.slice(0, cut))}<span class="file">${esc(path.slice(cut))}<span aria-hidden="true"> ↗</span></span></a>`;
@@ -48,13 +47,6 @@ function githubIssueHtml(repo, iss) {
 
 // 저장소의 내용이 바뀌었는지 보는 값. GitHub 이슈는 새 커밋이 없어도 바뀝니다.
 const contentKey = (repo) => `${repo.last_commit_hash}:${repo.issues_revision || ''}`;
-
-function currentStyle() {
-  let saved = '';
-  try { saved = localStorage.getItem(STYLE_STORAGE_KEY); } catch (_) { /* 저장이 막힌 브라우저 */ }
-  return STYLES.includes(saved) ? saved : 'linear';
-}
-document.body.dataset.style = currentStyle();
 
 /* 서버에 묻고 JSON 을 돌려줍니다. 실패하면 화면에 그대로 보여 줄 수 있는 문장으로 예외를 냅니다.
    api('/api/repos')  ·  api('/api/repos/1/branch', { method: 'PUT', body: { branch: 'main' } }) */

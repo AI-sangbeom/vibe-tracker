@@ -29,32 +29,46 @@
       border-bottom: 1px solid var(--border);
     }
 
-    .topbar-right {
-      display: flex;
-      gap: 8px;
-      align-items: center;
-      flex-wrap: wrap;
-    }
+    /* 맵 화면 위쪽의 탭과 같은 모양 */
+    .map-links { display: flex; flex-wrap: wrap; gap: 4px; }
+    .map-links a { padding: 6px 12px; border-radius: var(--radius-sm); color: var(--muted); font-size: 0.9rem; font-weight: 600; text-decoration: none; }
+    .map-links a:hover, .map-links a:focus-visible { background: var(--accent-soft); color: var(--text); outline: none; }
 
-    .style-switcher {
-      display: inline-flex;
-      background: var(--panel);
+    /* 누르면 아래로 펼쳐지는 메뉴 (테마 변경) */
+    .theme-menu { position: relative; margin-left: auto; }
+    #themeBtn { padding: 7px 11px; }
+    #themeList {
+      position: absolute;
+      top: calc(100% + 6px);
+      right: 0;
+      z-index: 30;
+      display: grid;
+      gap: 2px;
+      min-width: 150px;
+      padding: 5px;
       border: 1px solid var(--border);
       border-radius: 10px;
-      padding: 3px;
-      gap: 3px;
+      background: var(--panel);
+      box-shadow: 0 12px 30px var(--shadow-strong);
     }
-
+    #themeList[hidden] { display: none; }
     .style-btn {
-      padding: 5px 11px;
+      justify-content: flex-start;
+      gap: 9px;
+      padding: 7px 10px;
       border-radius: 7px;
       border: none;
       background: transparent;
       color: var(--muted);
-      font-size: 0.76rem;
+      font-size: 0.78rem;
       font-weight: 700;
-      cursor: pointer;
+      white-space: nowrap;
     }
+    .style-btn:hover, .style-btn:focus-visible { background: var(--accent-soft); color: var(--text); outline: none; }
+    .style-btn.active { color: var(--text); }
+    .style-btn.active::after { content: '✓'; margin-left: auto; color: var(--accent); }
+    /* 그 테마의 바탕색과 강조색 견본 */
+    .style-btn i { width: 16px; height: 16px; border: 4px solid currentColor; border-radius: 50%; box-shadow: 0 0 0 1px var(--border); }
 
     .main-tabs {
       display: grid;
@@ -125,8 +139,8 @@
     .issue-commits { margin: 6px 0 12px; }
     .pull-body { overflow-wrap: anywhere; }
     .issue-commits .row { font-size: 0.81rem; }
-    .num-add { color: #6ee7b7; }
-    .num-del { color: #fda4af; }
+    .num-add { color: var(--ok-text); }
+    .num-del { color: var(--danger-text); }
 
     [data-detail-pane][hidden] { display: none; }
     .issue-section { font-size: 0.82rem; font-weight: 700; margin-top: 14px; }
@@ -167,7 +181,7 @@
       border-radius: var(--radius-sm);
       border: 1px solid transparent;
       background: var(--accent);
-      color: #07101d;
+      color: var(--on-accent);
       font-weight: 700;
       font-size: 0.81rem;
       cursor: pointer;
@@ -180,15 +194,15 @@
 
     button:hover, a.btn-link:hover { filter: brightness(1.08); }
     button.sec, a.btn-link.sec { background: rgba(148, 163, 184, 0.14); color: var(--text); border-color: var(--border); font-weight: 600; }
-    button.ok { background: var(--ok-soft); color: #6ee7b7; border-color: rgba(16, 185, 129, 0.35); }
-    button.ai { background: var(--ai-soft); color: #ddd6fe; border-color: rgba(167, 139, 250, 0.4); }
+    button.ok { background: var(--ok-soft); color: var(--ok-text); border-color: rgba(16, 185, 129, 0.35); }
+    button.ai { background: var(--ai-soft); color: var(--ai-text); border-color: rgba(167, 139, 250, 0.4); }
     button.sm, a.btn-link.sm { padding: 5px 9px; font-size: 0.75rem; }
     .full-btn { width: 100%; margin-top: 9px; }
 
     .period-pills {
       display: inline-flex;
       gap: 5px;
-      background: rgba(5, 8, 15, 0.65);
+      background: var(--well);
       padding: 4px;
       border-radius: 9px;
       border: 1px solid var(--border);
@@ -224,7 +238,7 @@
     .bar-track {
       width: 100%;
       height: 12px;
-      background: rgba(5, 8, 15, 0.85);
+      background: var(--track);
       border-radius: 999px;
       overflow: hidden;
       border: 1px solid var(--border);
@@ -232,14 +246,14 @@
 
     .bar-fill {
       height: 100%;
-      background: linear-gradient(90deg, var(--accent), #a78bfa);
+      background: linear-gradient(90deg, var(--accent), var(--ai));
       border-radius: 999px;
     }
 
     .hist-item {
       padding: 9px 10px;
       border: 1px solid var(--border);
-      background: rgba(5, 8, 15, 0.65);
+      background: var(--well);
       border-radius: var(--radius-sm);
       margin-top: 8px;
       display: flex;
@@ -259,7 +273,7 @@
       padding: 5px 9px;
       border-radius: 8px;
       border: 1px solid var(--border);
-      background: rgba(5, 8, 15, 0.7);
+      background: var(--well);
       font-size: 0.76rem;
       cursor: pointer;
       color: var(--text);
@@ -304,7 +318,7 @@
       padding-right: 4px;
     }
 
-    .to-top { position: fixed; right: 26px; bottom: 24px; z-index: 20; width: 44px; height: 44px; padding: 0; border-radius: 50%; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45); }
+    .to-top { position: fixed; right: 26px; bottom: 24px; z-index: 20; width: 44px; height: 44px; padding: 0; border-radius: 50%; box-shadow: 0 6px 18px var(--shadow-strong); }
     .to-top[hidden] { display: none; }
 
     /* 왼쪽 목록은 화면을 내려도 따라옵니다. 높이는 fitNavCard 가 화면에 맞춥니다. */
@@ -344,7 +358,7 @@
     .box.warn { border-left-color: var(--warn); }
 
     pre {
-      background: #05080f;
+      background: var(--code-bg);
       border: 1px solid var(--border);
       padding: 14px;
       border-radius: var(--radius-sm);
@@ -379,10 +393,10 @@
 
     .brief { border: 1px solid rgba(167, 139, 250, 0.4); border-radius: var(--radius-sm); margin-top: 10px; overflow: hidden; }
     .brief-hd { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 9px 12px; background: var(--ai-soft); font-size: 0.8rem; font-weight: 700; }
-    .brief-note { padding: 8px 12px 0; font-size: 0.76rem; color: #fcd34d; }
+    .brief-note { padding: 8px 12px 0; font-size: 0.76rem; color: var(--warn-text); }
     .brief-part { padding: 10px 12px; }
     .brief-part + .brief-part { border-top: 1px solid var(--border); }
-    .brief-part-hd { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 0.78rem; font-weight: 700; color: #ddd6fe; }
+    .brief-part-hd { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 0.78rem; font-weight: 700; color: var(--ai-text); }
     .brief-text { margin-top: 4px; font-size: 0.83rem; white-space: pre-wrap; overflow-wrap: anywhere; }
     .brief-text code { padding: 1px 4px; border-radius: 4px; background: var(--field); font-size: 0.78rem; }
     .brief details { padding: 8px 12px; border-top: 1px solid var(--border); font-size: 0.76rem; color: var(--muted); }
@@ -428,14 +442,6 @@
       gap: 10px;
     }
 
-    .guide-item {
-      background: rgba(5, 8, 15, 0.65);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-sm);
-      padding: 11px 13px;
-      font-size: 0.82rem;
-    }
-
     @media (max-width: 1060px) {
       .main-tabs { grid-template-columns: repeat(2, 1fr); }
       .analytics-grid { grid-template-columns: 1fr; }
@@ -450,24 +456,27 @@
   </style>
 </head>
 <body>
+  <script src="/static/theme.js"></script>
   <aside id="sidebar"></aside>
 
   <main id="mainScroll">
     <div class="topbar">
       <div class="topbar-left">
         <button id="sidebarToggleBtn" class="sec" type="button" aria-controls="sidebar">☰</button>
-        <div class="style-switcher" role="group" aria-label="테마 스타일 선택">
-          <button class="style-btn active" data-style-choice="linear" type="button">Linear 톤</button>
-          <button class="style-btn" data-style-choice="github" type="button">GitHub 톤</button>
-          <button class="style-btn" data-style-choice="sentry" type="button">Sentry 톤</button>
-        </div>
+        <nav class="map-links" aria-label="마인드 맵 종류">
+          <a id="featuremapNavLink" href="/">기능 맵</a>
+          <a id="workflowNavLink" href="/workflow">워크플로 맵</a>
+          <a id="mindmapNavLink" href="/mindmap">이슈 맵</a>
+        </nav>
       </div>
-      <div class="topbar-right">
-        <a id="featuremapNavLink" class="btn-link sec sm" href="/">← 기능 맵 (메인)</a>
-        <a id="mindmapNavLink" class="btn-link sec sm" href="/mindmap">이슈 마인드 맵</a>
-        <span id="aiKeyBadge" class="pill pill-info">AI: 로컬 초안 모드</span>
-        <button id="openAiSettingsBtn" class="ai sm" type="button">AI 키 설정</button>
-        <button id="openGuideBtn" class="sec sm" type="button">사용 가이드</button>
+      <div class="theme-menu">
+        <button id="themeBtn" class="sec sm" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="themeList">테마 변경 <span aria-hidden="true">▾</span></button>
+        <div id="themeList" role="menu" aria-label="테마" hidden>
+          <button class="style-btn" data-style-choice="linear" role="menuitemradio" type="button"><i style="background:#141722; color:#818cf8;"></i>Linear 톤</button>
+          <button class="style-btn" data-style-choice="github" role="menuitemradio" type="button"><i style="background:#161b22; color:#58a6ff;"></i>GitHub 톤</button>
+          <button class="style-btn" data-style-choice="sentry" role="menuitemradio" type="button"><i style="background:#19152b; color:#ec4899;"></i>Sentry 톤</button>
+          <button class="style-btn" data-style-choice="light" role="menuitemradio" type="button"><i style="background:#ffffff; color:#2563eb;"></i>밝은 톤</button>
+        </div>
       </div>
     </div>
     <div id="mainView"></div>
@@ -487,38 +496,6 @@
     </div>
   </div>
 
-  <!-- AI API 키 설정 모달 -->
-  <div id="aiModal" class="modal-backdrop">
-    <div class="modal" style="width:min(540px, 95vw);">
-      <div class="modal-hd">
-        <span>AI 브리핑 API 키 설정</span>
-        <button id="closeAiBtn" class="sec sm" type="button">닫기</button>
-      </div>
-      <div class="modal-bd">
-        <div class="repo-meta" style="font-size:0.8rem;">
-          키를 입력하지 않아도 Diff 기반 로컬 초안이 생성되며, 키를 저장하면 실제 LLM이 원인·트레이드오프·확인 질문을 분석합니다.
-        </div>
-        <label>우선 사용할 AI 제공자</label>
-        <select id="aiProviderSelect">
-          <option value="auto">자동 (Gemini → OpenAI → Claude 순서로, 키가 있는 것)</option>
-          <option value="gemini">Google Gemini</option>
-          <option value="openai">OpenAI</option>
-          <option value="claude">Anthropic Claude</option>
-        </select>
-        <label>Gemini API Key <span id="geminiStatusTag" class="card-sub"></span></label>
-        <input id="geminiKeyInput" type="password" placeholder="AIza... (비워두면 기존 값 유지)" />
-        <label>OpenAI API Key <span id="openaiStatusTag" class="card-sub"></span></label>
-        <input id="openaiKeyInput" type="password" placeholder="sk-... (비워두면 기존 값 유지)" />
-        <label>Claude API Key <span id="claudeStatusTag" class="card-sub"></span></label>
-        <input id="claudeKeyInput" type="password" placeholder="sk-ant-... (비워두면 기존 값 유지)" />
-        <div style="display:flex; gap:8px; margin-top:12px;">
-          <button id="clearAiKeysBtn" class="sec" type="button" style="flex:1;">저장된 키 비우기</button>
-          <button id="saveAiBtn" type="button" style="flex:2;">AI 설정 저장</button>
-        </div>
-      </div>
-    </div>
-  </div>
-
   <!-- 이해 정리 모달 (이슈별 원인 · 해결 · 주의사항, 새 이슈 기록) -->
   <div id="understandingModal" class="modal-backdrop">
     <div class="modal">
@@ -530,24 +507,8 @@
     </div>
   </div>
 
-  <!-- 사용 가이드 모달 -->
-  <div id="guideModal" class="modal-backdrop">
-    <div class="modal">
-      <div class="modal-hd">
-        <span>사용 가이드</span>
-        <button id="closeGuideBtn" class="sec sm" type="button">닫기</button>
-      </div>
-      <div class="modal-bd">
-        <div class="guide-item"><b>1. 이슈 &amp; 연결된 커밋:</b> 이슈를 고르면 그 이슈와 연결된 커밋이 나오고, 커밋을 누르면 아래에 Diff가 표시됩니다. 연결된 이슈 칩을 누르면 연관 이슈로 바로 이동합니다. 원인·해결·주의사항 메모와 이해완료 서명은 '이해 정리' 버튼을 누르면 뜨는 팝업에서 적습니다.</div>
-        <div class="guide-item"><b>2. 파일별 이슈:</b> 파일을 고르면 그 파일에서 있었던 이슈의 원인·해결과 최근 커밋을 모아 봅니다. AI에게 그 파일을 맡기기 전에 붙여 넣을 안전 지시서도 복사할 수 있습니다.</div>
-        <div class="guide-item"><b>3. 커밋 Diff &amp; AI 브리핑:</b> 최근 커밋의 실제 코드 변경 내역(Diff)과 AI 브리핑·확인 질문을 넓은 화면에서 확인합니다.</div>
-        <div class="guide-item"><b>4. 기간별 수정 통계 &amp; 마인드 맵:</b> 기간별 수정 횟수 막대 그래프와 변경 이력을 확인하고, 상단 <b>[이슈 마인드 맵]</b>에서 이슈 간 연결 지점을, <b>[기능 맵 (메인)]</b>에서 분야별 기능과 걸려 있는 이슈를 살펴보세요.</div>
-        <div class="guide-item"><b>5. Pull Request:</b> GitHub에 올라온 PR을 열림·머지됨·닫힘으로 나눠 봅니다. PR을 고르면 설명, 관련 이슈, 커밋, 바뀐 파일의 Diff가 나옵니다. 보기 전용이며 승인·머지는 GitHub에서 합니다.</div>
-      </div>
-    </div>
-  </div>
-
   <script src="/static/common.js" onerror="document.write('<p style=&quot;padding:20px&quot;>화면 파일을 불러오지 못했습니다. 서버를 다시 실행해 주세요 (python vibe_tracker_app.py).</p>')"></script>
+  <script src="/static/app_dialogs.js"></script>
   <script src="/static/sidebar.js"></script>
   <script src="/static/commit_view.js"></script>
   <script>
@@ -570,8 +531,6 @@
     let currentRepoData = null;
     let issueDetailTab = 'body';   // 이슈 상세에서 보고 있는 탭: body · commits · links
     let selectedIssueId = '';   // 이슈 탭에서 보고 있는 이슈 — 동기화가 끝나 다시 그릴 때 그대로 엽니다.
-    let aiSettingsState = { ai_provider: 'auto', has_gemini_key: false, has_openai_key: false, has_claude_key: false };
-    const AI_PROVIDERS = ['gemini', 'openai', 'claude'];
 
     function parseIssueNum(issueId) {
       const m = String(issueId || '').match(/(\d+)/);
@@ -608,10 +567,16 @@
     function applyStyle(styleName) {
       const style = STYLES.includes(styleName) ? styleName : 'linear';
       document.body.dataset.style = style;
-      localStorage.setItem(STYLE_STORAGE_KEY, style);
+      try { localStorage.setItem(STYLE_STORAGE_KEY, style); } catch (_) { /* 저장이 막힌 브라우저에서는 이번 화면에만 적용 */ }
       document.querySelectorAll('.style-btn').forEach(btn => {
         btn.classList.toggle('active', btn.dataset.styleChoice === style);
+        btn.setAttribute('aria-checked', btn.dataset.styleChoice === style);
       });
+    }
+
+    function showThemeList(open) {
+      document.getElementById('themeList').hidden = !open;
+      document.getElementById('themeBtn').setAttribute('aria-expanded', open);
     }
 
     const sidebar = createSidebar({
@@ -620,14 +585,13 @@
       onPick: (id) => selectRepo(id)
     });
 
-    function openGuide() { document.getElementById('guideModal').classList.add('open'); }
-    function closeGuide() { document.getElementById('guideModal').classList.remove('open'); }
     function closeRepoSettingsModal() { document.getElementById('repoSettingsModal').classList.remove('open'); }
 
     function updateMindmapLink() {
       const query = currentRepoId ? `?repo_id=${currentRepoId}` : '';
       document.getElementById('mindmapNavLink').href = `/mindmap${query}`;
       document.getElementById('featuremapNavLink').href = `/${query}`;
+      document.getElementById('workflowNavLink').href = `/workflow${query}`;
     }
 
     function openRepoSettingsModal() {
@@ -664,51 +628,6 @@
       ));
 
       document.getElementById('repoSettingsModal').classList.add('open');
-    }
-
-    function renderAiBadge() {
-      const badge = document.getElementById('aiKeyBadge');
-      const hasAny = AI_PROVIDERS.some(p => aiSettingsState[`has_${p}_key`]);
-      if (hasAny) {
-        badge.className = 'pill pill-ai';
-        badge.textContent = `AI: ${aiSettingsState.ai_provider.toUpperCase()} 키 활성`;
-      } else {
-        badge.className = 'pill pill-info';
-        badge.textContent = 'AI: 로컬 초안 모드';
-      }
-      for (const p of AI_PROVIDERS) {
-        document.getElementById(`${p}StatusTag`).textContent = aiSettingsState[`has_${p}_key`] ? '(등록됨)' : '(미등록)';
-      }
-    }
-
-    async function loadAiSettings() {
-      try {
-        aiSettingsState = await api('/api/settings/ai');
-        renderAiBadge();
-      } catch (_) { /* 저장소 목록을 읽을 때 같은 오류를 알려 줍니다. */ }
-    }
-
-    function openAiModal() {
-      document.getElementById('aiProviderSelect').value = aiSettingsState.ai_provider || 'auto';
-      for (const p of AI_PROVIDERS) document.getElementById(`${p}KeyInput`).value = '';
-      renderAiBadge();
-      document.getElementById('aiModal').classList.add('open');
-    }
-
-    function closeAiModal() {
-      document.getElementById('aiModal').classList.remove('open');
-    }
-
-    async function saveAiModalSettings(clearKeys = false) {
-      const payload = { ai_provider: document.getElementById('aiProviderSelect').value };
-      for (const p of AI_PROVIDERS) {   // 비워 둔 칸은 보내지 않아 저장된 키가 그대로 남습니다.
-        const key = clearKeys ? '' : document.getElementById(`${p}KeyInput`).value.trim();
-        if (key || clearKeys) payload[`${p}_api_key`] = key;
-      }
-      aiSettingsState = await api('/api/settings/ai', { method: 'PUT', body: payload });
-      renderAiBadge();
-      closeAiModal();
-      showToast(clearKeys ? '저장된 API 키를 비웠습니다.' : 'AI 설정을 저장했습니다.', 'ok');
     }
 
     function renderOnboarding() {
@@ -826,7 +745,7 @@
       document.getElementById('mainView').innerHTML = `
         <div class="card">
           <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-            <h3 style="color:#fda4af; margin:0;">동기화 오류: ${esc(repo.name)}</h3>
+            <h3 style="color:var(--danger-text); margin:0;">동기화 오류: ${esc(repo.name)}</h3>
             <div style="display:flex; gap:8px;">
               <button id="errSettingsBtn" class="sec sm" type="button">브랜치·Token 설정</button>
               <button id="errRetryBtn" class="sm" type="button">다시 동기화</button>
@@ -869,9 +788,9 @@
 
         <div class="kpi-grid">
           <div class="kpi"><div class="k-label">전체 이슈</div><div class="k-val">${s.total_issues ?? 0}</div></div>
-          <div class="kpi"><div class="k-label">이해 완료율</div><div class="k-val" style="color:#6ee7b7;">${verifyRate}%</div></div>
-          <div class="kpi"><div class="k-label">미검증 이슈</div><div class="k-val" style="color:#fcd34d;">${s.unverified_issues ?? 0}</div></div>
-          <div class="kpi"><div class="k-label">핫스팟 파일</div><div class="k-val" style="color:#fda4af;">${s.hotspot_files ?? 0}</div></div>
+          <div class="kpi"><div class="k-label">이해 완료율</div><div class="k-val" style="color:var(--ok-text);">${verifyRate}%</div></div>
+          <div class="kpi"><div class="k-label">미검증 이슈</div><div class="k-val" style="color:var(--warn-text);">${s.unverified_issues ?? 0}</div></div>
+          <div class="kpi"><div class="k-label">핫스팟 파일</div><div class="k-val" style="color:var(--danger-text);">${s.hotspot_files ?? 0}</div></div>
         </div>
 
         <div class="main-tabs">
@@ -1234,7 +1153,7 @@
           div.innerHTML = `
             <div style="font-size:0.79rem;">
               <div><span class="pill pill-info">${esc(h.hash)}</span> <strong>${esc(h.message)}</strong>${issTags}</div>
-              <div class="repo-meta">${esc(h.date)} · ${esc(h.author)} · <span style="color:#6ee7b7;">+${h.added}</span> / <span style="color:#fda4af;">-${h.deleted}</span></div>
+              <div class="repo-meta">${esc(h.date)} · ${esc(h.author)} · <span style="color:var(--ok-text);">+${h.added}</span> / <span style="color:var(--danger-text);">-${h.deleted}</span></div>
             </div>
           `;
           const diffBtn = document.createElement('button');
@@ -1867,31 +1786,39 @@
     mainScroll.addEventListener('click', (e) => { if (e.target.closest('.tab-split .nav-scroll .row')) showDetailTop(); });
 
     document.querySelectorAll('.style-btn').forEach(btn => {
-      btn.addEventListener('click', () => applyStyle(btn.dataset.styleChoice));
+      btn.addEventListener('click', () => {
+        applyStyle(btn.dataset.styleChoice);
+        showThemeList(false);
+        document.getElementById('themeBtn').focus();
+      });
     });
-    document.getElementById('openAiSettingsBtn').addEventListener('click', openAiModal);
-    document.getElementById('closeAiBtn').addEventListener('click', closeAiModal);
-    onClick(document.getElementById('saveAiBtn'), () => saveAiModalSettings(false));
-    onClick(document.getElementById('clearAiKeysBtn'), () => saveAiModalSettings(true));
-    document.getElementById('openGuideBtn').addEventListener('click', openGuide);
+    document.getElementById('themeBtn').addEventListener('click', () => {
+      const open = document.getElementById('themeList').hidden;
+      showThemeList(open);
+      if (open) document.querySelector('.style-btn.active').focus();
+    });
+    document.addEventListener('pointerdown', (e) => { if (!e.target.closest('.theme-menu')) showThemeList(false); });
+    document.querySelector('.theme-menu').addEventListener('keydown', (e) => {
+      const list = [...document.querySelectorAll('.style-btn')];
+      const at = list.indexOf(document.activeElement);
+      const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+      if (e.key === 'Escape') {
+        showThemeList(false);
+        document.getElementById('themeBtn').focus();
+      } else if (step && at >= 0) {
+        e.preventDefault();
+        list[(at + step + list.length) % list.length].focus();
+      }
+    });
     // 적던 내용이 날아가지 않게, 이해 정리 팝업은 바깥을 눌러도 닫히지 않습니다.
     document.getElementById('closeUnderstandingBtn').addEventListener('click', closeUnderstandingModal);
-    document.getElementById('closeGuideBtn').addEventListener('click', closeGuide);
     document.getElementById('closeRepoSettingsBtn').addEventListener('click', closeRepoSettingsModal);
-    document.getElementById('guideModal').addEventListener('click', (e) => {
-      if (e.target.id === 'guideModal') closeGuide();
-    });
-    document.getElementById('aiModal').addEventListener('click', (e) => {
-      if (e.target.id === 'aiModal') closeAiModal();
-    });
     document.getElementById('repoSettingsModal').addEventListener('click', (e) => {
       if (e.target.id === 'repoSettingsModal') closeRepoSettingsModal();
     });
 
     updateMindmapLink();
     applyStyle(currentStyle());
-    slideChoice(document.querySelector('.style-switcher'), 'style');
-    loadAiSettings();
     loadRepos();
   </script>
 </body>

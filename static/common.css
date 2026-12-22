@@ -18,11 +18,44 @@
   --danger-soft: rgba(244, 63, 94, 0.16);
   --ai: #a78bfa;
   --ai-soft: rgba(167, 139, 250, 0.16);
+  /* 옅은 바탕(--ok-soft 등) 위의 글자 */
+  --ok-text: #6ee7b7;
+  --warn-text: #fcd34d;
+  --danger-text: #fda4af;
+  --ai-text: #ddd6fe;
+  --cyan-text: #67e8f9;
+  --on-accent: #06101d;      /* 강조색으로 채운 버튼의 글자 */
+  /* 코드와 긴 글 */
+  --code: #cbd5e1;
+  --code-bg: #05080f;
+  --line-no: rgba(148, 163, 184, 0.55);
+  --reading: #d5dce6;
+  --reading-code: #b9c6d8;
+  /* 한 단 들어간 바탕 */
+  --well: rgba(5, 8, 15, 0.65);
+  --well-soft: rgba(5, 8, 15, 0.45);
+  --track: rgba(5, 8, 15, 0.85);
+  --shadow: rgba(0, 0, 0, 0.35);
+  --shadow-strong: rgba(0, 0, 0, 0.5);
+  /* 지도 */
+  --dots: rgba(148, 163, 184, 0.14);
+  --edge: rgba(148, 163, 184, 0.5);
+  --done-bg: #0c1322;
+  --hue-1: #38bdf8;
+  --hue-2: #a78bfa;
+  --hue-3: #34d399;
+  --hue-4: #fbbf24;
+  --hue-5: #fb7185;
+  --hue-6: #22d3ee;
+  --hue-7: #f472b6;
+  --hue-8: #a3e635;
+  --hue-9: #fb923c;
+  --hue-10: #818cf8;
   --radius: 12px;
   --radius-sm: 8px;
 }
 
-/* 메인 화면 위쪽에서 고른 톤. 마인드 맵에도 똑같이 적용됩니다. */
+/* 작업 상세의 '테마 변경'에서 고른 톤. 마인드 맵에도 똑같이 적용됩니다 (theme.js). */
 body[data-style="linear"] {
   --bg: #090a0f;
   --sidebar: #0e1017;
@@ -46,6 +79,55 @@ body[data-style="sentry"] {
   --accent: #ec4899;
   --accent-soft: rgba(236, 72, 153, 0.15);
   --border-strong: rgba(236, 72, 153, 0.45);
+}
+body[data-style="light"] {
+  --bg: #f1f4f9;
+  --sidebar: #fafbfd;
+  --panel: #ffffff;
+  --field: #f3f6fa;
+  --border: rgba(71, 85, 105, 0.22);
+  --border-strong: rgba(37, 99, 235, 0.5);
+  --text: #172033;
+  --muted: #536076;
+  --accent: #2563eb;
+  --accent-soft: rgba(37, 99, 235, 0.1);
+  --ok: #059669;
+  --ok-soft: rgba(5, 150, 105, 0.13);
+  --warn: #e08a00;
+  --warn-soft: rgba(217, 119, 6, 0.15);
+  --danger: #e11d48;
+  --danger-soft: rgba(225, 29, 72, 0.1);
+  --ai: #7c3aed;
+  --ai-soft: rgba(124, 58, 237, 0.1);
+  --ok-text: #046c4e;
+  --warn-text: #8a3d0a;
+  --danger-text: #b51238;
+  --ai-text: #5b21b6;
+  --cyan-text: #0e6378;
+  --on-accent: #ffffff;
+  --code: #334155;
+  --code-bg: #f8fafc;
+  --line-no: #6b7789;
+  --reading: #253047;
+  --reading-code: #334155;
+  --well: #f3f6fa;
+  --well-soft: #f8fafc;
+  --track: #e2e8f0;
+  --shadow: rgba(30, 41, 59, 0.12);
+  --shadow-strong: rgba(30, 41, 59, 0.22);
+  --dots: rgba(71, 85, 105, 0.2);
+  --edge: rgba(71, 85, 105, 0.5);
+  --done-bg: #eef1f6;
+  --hue-1: #0275b1;
+  --hue-2: #7c3aed;
+  --hue-3: #047857;
+  --hue-4: #a65207;
+  --hue-5: #be123c;
+  --hue-6: #0e7490;
+  --hue-7: #be185d;
+  --hue-8: #4a7510;
+  --hue-9: #c2410c;
+  --hue-10: #4f46e5;
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -71,11 +153,11 @@ button:disabled { opacity: 0.5; cursor: default; filter: none; }
   font-weight: 700;
   white-space: nowrap;
 }
-.pill-ok { background: var(--ok-soft); color: #6ee7b7; }
-.pill-warn { background: var(--warn-soft); color: #fcd34d; }
-.pill-hot { background: var(--danger-soft); color: #fda4af; }
+.pill-ok { background: var(--ok-soft); color: var(--ok-text); }
+.pill-warn { background: var(--warn-soft); color: var(--warn-text); }
+.pill-hot { background: var(--danger-soft); color: var(--danger-text); }
 .pill-info { background: var(--accent-soft); color: var(--text); }
-.pill-ai { background: var(--ai-soft); color: #ddd6fe; }
+.pill-ai { background: var(--ai-soft); color: var(--ai-text); }
 
 /* 나란히 놓인 버튼 중 하나를 고르는 칸 (slideChoice). 강조 상자가 고른 버튼 자리로 미끄러져 갑니다. */
 .slide-group { position: relative; }
@@ -101,7 +183,7 @@ button:disabled { opacity: 0.5; cursor: default; filter: none; }
   border-radius: var(--radius);
   background: var(--panel);
   color: var(--text);
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+  box-shadow: 0 24px 60px var(--shadow-strong);
 }
 .confirm-dialog::backdrop { background: rgba(3, 5, 10, 0.65); }
 .confirm-dialog h2 { font-size: 1rem; overflow-wrap: anywhere; }
@@ -111,6 +193,20 @@ button:disabled { opacity: 0.5; cursor: default; filter: none; }
 .confirm-buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 .confirm-buttons button { padding: 8px 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: transparent; color: var(--text); font: inherit; font-size: 0.82rem; font-weight: 700; cursor: pointer; }
 .confirm-buttons button.danger { border-color: transparent; background: #e11d48; color: #fff; }
+
+.confirm-buttons button.main { border-color: transparent; background: var(--accent); color: var(--on-accent); }
+
+/* AI 키 설정 · 사용 가이드 팝업 (app_dialogs.js) */
+.app-dialog { width: min(540px, calc(100vw - 40px)); max-height: 86vh; padding: 0; overflow-y: auto; }
+.app-dialog.wide { width: min(740px, calc(100vw - 40px)); }
+.app-dialog-in { display: grid; gap: 12px; padding: 18px 20px; font-size: 0.83rem; line-height: 1.6; }
+.app-dialog-hd { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.app-dialog-hd .confirm-buttons { margin: 0; }
+.app-dialog-hd button { padding: 5px 11px; }
+.app-dialog p { color: var(--muted); }
+.app-dialog label { display: block; margin: 0; color: var(--muted); font-size: 0.78rem; font-weight: 600; }
+.app-dialog input, .app-dialog select { width: 100%; margin-top: 5px; padding: 8px 11px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--field); color: var(--text); font: inherit; font-size: 0.84rem; }
+.app-dialog .guide-item { padding: 11px 13px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--well); }
 
 /* GitHub 파일 링크 (codeLinkHtml) */
 .code-link { color: inherit; text-decoration: none; }
@@ -143,7 +239,7 @@ button:disabled { opacity: 0.5; cursor: default; filter: none; }
   border: 1px solid var(--border);
   border-left: 4px solid var(--accent);
   border-radius: var(--radius-sm);
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 12px 30px var(--shadow-strong);
   color: var(--text);
   font-size: 0.82rem;
   overflow-wrap: anywhere;

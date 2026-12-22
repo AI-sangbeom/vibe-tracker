@@ -15,7 +15,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import config, doc_kit, feature_doc_generator
+from . import code_flow, config, doc_kit, feature_doc_generator
 from .ai_client import PROVIDER_NAMES, usable_providers
 from .briefing_service import create_briefing
 from .database import get_ai_config, get_db, now_text, require_repo
@@ -67,6 +67,11 @@ def serve_mindmap_ui():
 def serve_featuremap_ui():
     """메인 화면과 같습니다. 예전 주소로도 열리게 남겨 둡니다."""
     return serve_page("featuremap.html")
+
+
+@router.get("/workflow", response_class=HTMLResponse)
+def serve_workflow_ui():
+    return serve_page("workflow.html")
 
 
 # ── 요청 본문 ────────────────────────────────────────────────────────────────
@@ -426,6 +431,20 @@ def download_starter_docs(repo_id: int):
     """기능 문서를 직접 쓸 때 쓰는 기본 파일 (기능 문서 목차 · 이슈 기록 틀)."""
     repo = require_repo(repo_id)
     return zip_response(doc_kit.zip_starter(repo["name"], repo["branch"], Path(repo["local_path"])), "docs-starter.zip")
+
+
+# ── 워크플로 ─────────────────────────────────────────────────────────────────
+
+@router.get("/api/repos/{repo_id}/workflow")
+def get_workflow(repo_id: int):
+    """코드를 읽어 만든 실행 흐름. 코드가 바뀐 뒤 처음 부를 때는 큰 저장소에서 몇 초 걸립니다."""
+    repo_dir = Path(require_repo(repo_id, "local_path")["local_path"])
+    if not (repo_dir / ".git").exists():
+        raise HTTPException(status_code=409, detail="저장소를 다 받은 뒤에 볼 수 있습니다. 동기화가 끝나면 다시 열어 주세요.")
+    try:
+        return code_flow.get_flow(repo_id, repo_dir)
+    except OSError:   # 읽는 사이 동기화가 파일을 바꿨음
+        raise HTTPException(status_code=409, detail="동기화로 파일이 바뀌는 중입니다. 잠시 뒤 다시 열어 주세요.") from None
 
 
 # ── 이해 정리 ────────────────────────────────────────────────────────────────

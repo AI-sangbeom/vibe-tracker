@@ -4,6 +4,7 @@ config            경로 · 상수 · 환경 변수
 database          SQLite 연결, 표 만들기(마이그레이션), 저장소 · AI 설정 읽기
 security          비밀번호 확인, 토큰 가리기, git 인증, 클론 폴더 지우기
 issue_docs        이슈 문서(frontmatter · 절) 읽고 쓰기
+code_flow         파이썬 코드를 읽어 실행 흐름 만들기 (워크플로 맵)
 git_analyzer      저장소 하나를 읽어 분석 결과(snapshot) 만들기, 이슈 연결
 repo_sync         동기화, 다시 분석, 주기 실행
 github_client     GitHub API 와 Pull Request 읽기

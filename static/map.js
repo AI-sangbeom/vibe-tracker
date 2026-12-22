@@ -1,39 +1,94 @@
-/* 이슈 맵 · 기능 맵이 함께 쓰는 함수: 확대 · 축소, 저장소 고르기 */
+/* 이슈 맵 · 기능 맵 · 워크플로 맵이 함께 쓰는 함수: 확대 · 축소, 화면 옮기기, 저장소 고르기 */
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
+const MAP_COLORS = Array.from({ length: 10 }, (_, i) => `var(--hue-${i + 1})`);   // 가지마다 다른 색 (common.css, 테마마다 다름)
 
-/* 확대 · 축소와 '전체 보기'. getSize() 는 확대 전 내용 크기 { w, h } 를 돌려줍니다.
-   fill 이면 내용이 작아도 화면을 다 채웁니다 (노드를 빈 곳으로 끌 수 있게). */
+/* 확대 · 축소, 화면 옮기기와 '전체 보기'. getSize() 는 확대 전 내용 크기 { w, h } 를 돌려줍니다.
+   fill 이면 내용이 작아도 화면을 다 채웁니다 (노드를 빈 곳으로 끌 수 있게).
+   Ctrl + 휠은 마우스 자리를 중심으로 확대 · 축소하고, 오른쪽 버튼으로 끌면 화면이 움직입니다. */
 function createStageView({ getSize, fill = false, maxFit = 1 }) {
   const wrap = document.querySelector('.canvas-wrap');
-  let fitted = 1;   // '전체 보기'로 정한 배율
+  const EDGE = 80;             // 끝까지 옮겨도 화면에 남는 지도의 폭
+  let fitted = 1;              // '전체 보기'로 정한 배율
+  let moved = false;           // '전체 보기' 뒤에 사람이 화면을 옮겼는지
+  let slack = { x: 0, y: 0 };  // 지도 둘레의 여백. 지도가 화면보다 작아도 옮길 수 있게 둡니다.
   const view = {
     zoom: 1,
     apply() {
       const size = getSize();
       const w = fill ? Math.max(wrap.clientWidth / view.zoom, size.w) : size.w;
       const h = fill ? Math.max(wrap.clientHeight / view.zoom, size.h) : size.h;
+      const before = slack;
+      slack = size.w ? { x: Math.max(0, wrap.clientWidth - EDGE), y: Math.max(0, wrap.clientHeight - EDGE) } : { x: 0, y: 0 };
       $('mapStage').style.width = `${w}px`;
       $('mapStage').style.height = `${h}px`;
       $('mapStage').style.transform = `scale(${view.zoom})`;
-      $('mapSizer').style.width = `${Math.floor(w * view.zoom)}px`;
-      $('mapSizer').style.height = `${Math.floor(h * view.zoom)}px`;
+      $('mapSizer').style.padding = `${slack.y}px ${slack.x}px`;
+      $('mapSizer').style.width = `${Math.floor(w * view.zoom) + slack.x * 2}px`;
+      $('mapSizer').style.height = `${Math.floor(h * view.zoom) + slack.y * 2}px`;
+      if (slack.x !== before.x) wrap.scrollLeft += slack.x - before.x;
+      if (slack.y !== before.y) wrap.scrollTop += slack.y - before.y;
     },
-    set(value) {
-      view.zoom = Math.max(0.4, Math.min(1.6, value));
+    // 배율을 바꿉니다. at(화면 좌표)에 있던 곳이 그 자리에 남습니다. 주지 않으면 화면 가운데입니다.
+    set(value, at) {
+      const area = wrap.getBoundingClientRect();
+      const { x, y } = at || { x: area.left + wrap.clientWidth / 2, y: area.top + wrap.clientHeight / 2 };
+      const old = $('mapStage').getBoundingClientRect();
+      const ratio = view.zoom;
+      view.zoom = Math.max(0.2, Math.min(2, value));
       view.apply();
+      const now = $('mapStage').getBoundingClientRect();
+      wrap.scrollLeft += now.left + (x - old.left) * view.zoom / ratio - x;
+      wrap.scrollTop += now.top + (y - old.top) * view.zoom / ratio - y;
     },
     fit() {
       const size = getSize();
-      if (size.w) view.set(Math.min(maxFit, wrap.offsetWidth / size.w, wrap.offsetHeight / size.h));
+      if (size.w) {
+        view.zoom = Math.max(0.4, Math.min(maxFit, wrap.clientWidth / size.w, wrap.clientHeight / size.h));
+        view.apply();
+        const middle = (length, area) => fill ? 0 : (length * view.zoom - area) / 2;
+        wrap.scrollLeft = slack.x + middle(size.w, wrap.clientWidth);
+        wrap.scrollTop = slack.y + middle(size.h, wrap.clientHeight);
+      }
       fitted = view.zoom;
+      moved = false;
     },
-    // 지도 자리의 폭이 바뀐 뒤 다시 맞춥니다. 사람이 직접 확대 · 축소한 배율은 그대로 둡니다.
+    // 지도 자리의 폭이 바뀐 뒤 다시 맞춥니다. 사람이 직접 확대 · 축소하거나 옮긴 화면은 그대로 둡니다.
     refit() {
-      if (view.zoom === fitted) view.fit();
+      if (view.zoom === fitted && !moved) view.fit();
       else view.apply();
     }
   };
+
+  wrap.addEventListener('wheel', (e) => {
+    moved = true;
+    if (!e.ctrlKey && !e.metaKey) return;   // 그냥 휠은 위아래로 움직입니다.
+    e.preventDefault();   // 브라우저의 페이지 확대를 막습니다.
+    const step = Math.max(-50, Math.min(50, e.deltaY * (e.deltaMode ? 33 : 1)));
+    view.set(view.zoom * Math.exp(-step * 0.0025), { x: e.clientX, y: e.clientY });
+  }, { passive: false });
+
+  let pan = null;
+  wrap.addEventListener('pointerdown', (e) => {
+    if (e.button !== 2) return;
+    pan = { x: e.clientX, y: e.clientY, left: wrap.scrollLeft, top: wrap.scrollTop };
+    wrap.setPointerCapture(e.pointerId);
+    wrap.classList.add('panning');
+  });
+  wrap.addEventListener('pointermove', (e) => {
+    if (!pan) return;
+    moved = true;
+    wrap.scrollLeft = pan.left - (e.clientX - pan.x);
+    wrap.scrollTop = pan.top - (e.clientY - pan.y);
+  });
+  const stopPan = () => {
+    pan = null;
+    wrap.classList.remove('panning');
+  };
+  wrap.addEventListener('pointerup', stopPan);
+  wrap.addEventListener('lostpointercapture', stopPan);
+  wrap.addEventListener('contextmenu', (e) => e.preventDefault());
+
   $('zoomOutBtn').addEventListener('click', () => view.set(view.zoom - 0.1));
   $('zoomInBtn').addEventListener('click', () => view.set(view.zoom + 0.1));
   $('zoomFitBtn').addEventListener('click', view.fit);
@@ -125,7 +180,7 @@ function createMapPage({ view, load }) {
       ? `<div class="box" role="status">동기화 중 · <span id="syncStage">기다리는 중</span></div>
          <div class="muted">처음 받는 저장소는 1~2분 걸릴 수 있습니다. 끝나면 자동으로 나타납니다.</div>`
       : repo.status === 'error'
-        ? `<div class="box" style="color:#fda4af;">동기화 오류: ${esc(repo.error_message)}</div>
+        ? `<div class="box" style="color:var(--danger-text);">동기화 오류: ${esc(repo.error_message)}</div>
            <div class="muted">브랜치는 왼쪽에서, Token 은 '작업 상세' 화면에서 고칠 수 있습니다.</div>`
         : noneHtml;
     $('inspector').innerHTML = `<h2 style="font-size:1rem; color:var(--accent);">${esc(repo.name)}</h2>${reason}`;

@@ -14,7 +14,7 @@
 .setup-card[hidden] { display: none; }
 .setup-card h2 { font-size: 1.1rem; }
 .setup-card p { max-width: 440px; color: var(--muted); font-size: 0.85rem; line-height: 1.65; }
-.setup-card .setup-error { color: #fda4af; overflow-wrap: anywhere; }
+.setup-card .setup-error { color: var(--danger-text); overflow-wrap: anywhere; }
 .setup-card button.primary { padding: 10px 22px; font-size: 0.9rem; }
 
 /* 만드는 중: 지도가 가지를 뻗는 모양 */
@@ -57,7 +57,7 @@
 .setup-choices button:hover, .setup-choices button:focus-visible { border-color: var(--accent); background: var(--accent-soft); outline: none; }
 .setup-choices b { font-size: 0.95rem; }
 .setup-choices .tag { color: var(--accent); font-size: 0.74rem; font-weight: 700; }
-.setup-choices .tag.off { color: var(--warn); }
+.setup-choices .tag.off { color: var(--warn-text); }
 .setup-key { display: grid; grid-template-columns: 130px 1fr; gap: 8px; }
 .setup-key input { min-width: 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--field); color: var(--text); font: inherit; }
 .setup-foot { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }

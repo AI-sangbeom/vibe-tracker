@@ -18,17 +18,17 @@
       cursor: grab;
       user-select: none;
       touch-action: none;
-      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
+      box-shadow: 0 10px 24px var(--shadow);
       transition: border-color 0.15s, box-shadow 0.15s, opacity 0.15s;
     }
 
     .node:active { cursor: grabbing; }
     .node.active {
       border-color: var(--border-strong);
-      box-shadow: 0 0 0 3px var(--accent-soft), 0 14px 30px rgba(0, 0, 0, 0.45);
+      box-shadow: 0 0 0 3px var(--accent-soft), 0 14px 30px var(--shadow-strong);
     }
 
-    .node.done { background: #0c1322; }
+    .node.done { background: var(--done-bg); }
     .node.done .node-title { color: var(--muted); }
     .node.drop { border-color: var(--ok); box-shadow: 0 0 0 4px var(--ok-soft); }
     .linking .node { cursor: crosshair; }
@@ -39,11 +39,11 @@
     .node.pull { border-left: 4px solid var(--pull); background: color-mix(in srgb, var(--pull) 9%, var(--panel)); }
     .node.pull .node-id { color: var(--pull); }
     .node.pull.new { box-shadow: 0 0 0 3px var(--warn-soft), 0 0 18px rgba(245, 158, 11, 0.35); }
-    .pull.open { --pull: #22d3ee; }   /* 초록은 '직접 연결' 선이 씀 */
-    .pill-open { background: rgba(34, 211, 238, 0.16); color: #67e8f9; }
-    .pull.draft { --pull: #94a3b8; }
-    .pull.merged { --pull: #a78bfa; }
-    .pull.closed { --pull: #fb7185; }
+    .pull.open { --pull: var(--hue-6); }   /* 초록은 '직접 연결' 선이 씀 */
+    .pill-open { background: rgba(34, 211, 238, 0.16); color: var(--cyan-text); }
+    .pull.draft { --pull: var(--muted); }
+    .pull.merged { --pull: var(--ai); }
+    .pull.closed { --pull: var(--hue-5); }
     .edge-line.pull { stroke: var(--pull); stroke-dasharray: none; stroke-width: 1.8; opacity: 0.75; }
     .edge-line.pull.files { stroke-dasharray: 2 6; stroke-linecap: round; }
     .edge-line.pull.hot { stroke-width: 3; opacity: 1; }
@@ -59,7 +59,7 @@
       margin-top: -11px;
       border-radius: 50%;
       background: var(--accent);
-      color: #06101d;
+      color: var(--on-accent);
       font-size: 15px;
       font-weight: 800;
       line-height: 22px;
@@ -71,7 +71,7 @@
     }
     .node:hover .port, .node.active .port { opacity: 1; }
 
-    .edge-line { fill: none; stroke: rgba(148, 163, 184, 0.5); stroke-width: 1.8; stroke-dasharray: 6 5; }
+    .edge-line { fill: none; stroke: var(--edge); stroke-width: 1.8; stroke-dasharray: 6 5; }
     .edge-line.manual { stroke: var(--ok); stroke-dasharray: none; stroke-width: 2.2; }
     .edge-line.hot { stroke: var(--accent); stroke-width: 3; }
     .edge-line.dim { opacity: 0.2; }
@@ -79,9 +79,9 @@
     .edge-hit:hover + .edge-line { stroke: var(--accent); stroke-width: 3; }
     .edge-draft { stroke: var(--ok); stroke-width: 2.4; stroke-dasharray: 4 4; }
 
-    .legend i { display: inline-block; width: 24px; border-top: 2px dashed rgba(148, 163, 184, 0.8); vertical-align: middle; margin-right: 5px; }
+    .legend i { display: inline-block; width: 24px; border-top: 2px dashed var(--muted); vertical-align: middle; margin-right: 5px; }
     .legend i.manual { border-top: 2px solid var(--ok); }
-    .legend i.pull { border-top: 2px solid #a78bfa; }
+    .legend i.pull { border-top: 2px solid var(--ai); }
 
     textarea {
       width: 100%;
@@ -119,12 +119,14 @@
   </style>
 </head>
 <body>
+  <script src="/static/theme.js"></script>
   <header>
     <div class="hd-left">
       <button id="sidebarToggleBtn" type="button" aria-controls="sidebar">☰</button>
       <nav class="map-tabs" aria-label="마인드 맵 종류">
-        <a class="btn active" href="#" aria-current="page">이슈 맵</a>
         <a class="btn" data-repo-link="/" href="/">기능 맵</a>
+        <a class="btn" data-repo-link="/workflow" href="/workflow">워크플로 맵</a>
+        <a class="btn active" href="#" aria-current="page">이슈 맵</a>
       </nav>
       <select id="repoSelect" aria-label="저장소 선택"></select>
       <input id="searchInput" type="search" placeholder="번호, 제목, 기능 검색..." aria-label="이슈와 PR 검색" title="Enter 를 누르면 다음 결과로 이동합니다" />
@@ -133,9 +135,9 @@
       <select id="pullModeSelect" aria-label="표시할 PR"></select>
       <span id="matchCount" aria-live="polite"></span>
       <button id="autoLayoutBtn" type="button" title="옮겨 둔 자리를 지우고 다시 배치합니다">자동 정렬</button>
-      <button id="zoomOutBtn" type="button" aria-label="축소">−</button>
-      <button id="zoomInBtn" type="button" aria-label="확대">+</button>
-      <button id="zoomFitBtn" type="button">전체 보기</button>
+      <button id="zoomOutBtn" type="button" aria-label="축소" title="축소 (Ctrl + 휠)">−</button>
+      <button id="zoomInBtn" type="button" aria-label="확대" title="확대 (Ctrl + 휠)">+</button>
+      <button id="zoomFitBtn" type="button" title="전체를 화면에 맞춥니다. 마우스 오른쪽 버튼으로 끌면 화면이 움직입니다">전체 보기</button>
     </div>
     <div class="hd-right">
       <div class="legend"><span><i class="manual"></i>직접 연결</span><span><i></i>자동 연결</span><span><i class="pull"></i>PR</span></div>
@@ -162,6 +164,7 @@
 
   <script src="/static/common.js" onerror="document.write('<p style=&quot;padding:20px&quot;>화면 파일을 불러오지 못했습니다. 서버를 다시 실행해 주세요 (python vibe_tracker_app.py).</p>')"></script>
   <script src="/static/map.js"></script>
+  <script src="/static/app_dialogs.js"></script>
   <script src="/static/sidebar.js"></script>
   <script>
     const NODE_W = 215;
@@ -674,7 +677,7 @@
         `<b>작성:</b> ${esc(pr.author)} · ${day(pr.created_at)}`,
         pr.merged_at ? `<b>머지:</b> ${day(pr.merged_at)}` : pr.closed_at ? `<b>닫음:</b> ${day(pr.closed_at)}` : '',
         isOpenPull(pr) ? `<b>커밋</b> ${pr.commit_count}건 · <b>파일</b> ${pr.file_count}개` : '',
-        isOpenPull(pr) && pr.mergeable === false ? '<b style="color:#fda4af;">충돌 있음 — 머지 전에 해결 필요</b>' : ''
+        isOpenPull(pr) && pr.mergeable === false ? '<b style="color:var(--danger-text);">충돌 있음 — 머지 전에 해결 필요</b>' : ''
       ].filter(Boolean);
       $('inspector').innerHTML = `
         <h2 style="font-size:1rem;"><span class="pill ${pill}">${label}</span> <span style="color:var(--accent);">PR #${pr.number}</span> ${esc(pr.title)}</h2>

@@ -48,13 +48,13 @@ body.sidebar-animate #sidebar { transition: visibility 0.28s; }
   justify-content: center;
   border: 1px solid transparent;
   background: var(--accent);
-  color: #07101d;
+  color: var(--on-accent);
   font-size: 0.81rem;
   font-weight: 700;
 }
 #addRepoBtn:hover { filter: brightness(1.08); }
-#repoFormMsg { font-size: 0.74rem; margin-top: 6px; color: #6ee7b7; overflow-wrap: anywhere; }
-#repoFormMsg.error { color: #fda4af; }
+#repoFormMsg { font-size: 0.74rem; margin-top: 6px; color: var(--ok-text); overflow-wrap: anywhere; }
+#repoFormMsg.error { color: var(--danger-text); }
 
 #sidebar .repo-form[hidden] { display: none; }
 #sidebar .branch-row { display: flex; gap: 6px; margin-top: 8px; }
@@ -62,7 +62,7 @@ body.sidebar-animate #sidebar { transition: visibility 0.28s; }
 #sidebar #branchChoice { margin-top: 0; height: 34px; padding: 0 9px; font-size: 0.8rem; }
 #switchBranchBtn { height: 34px; padding: 0 12px; border: 1px solid var(--border-strong); background: var(--accent-soft); color: var(--text); font-size: 0.79rem; font-weight: 700; white-space: nowrap; }
 #currentRepo .repo-item-hd { align-items: flex-start; gap: 8px; }
-#currentRepo .repo-error { margin-top: 6px; font-size: 0.74rem; color: #fda4af; overflow-wrap: anywhere; }
+#currentRepo .repo-error { margin-top: 6px; font-size: 0.74rem; color: var(--danger-text); overflow-wrap: anywhere; }
 .sync-dot { display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: var(--warn); animation: sync-dot 1s ease-in-out infinite alternate; }
 @keyframes sync-dot { to { opacity: 0.25; } }
 
@@ -79,10 +79,34 @@ body.sidebar-animate #sidebar { transition: visibility 0.28s; }
 }
 .repo-item-ft { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 .repo-item .repo-delete { flex-shrink: 0; padding: 0 2px; border: none; background: none; color: var(--muted); font-size: 0.73rem; font-weight: 600; cursor: pointer; }
-.repo-item .repo-delete:hover, .repo-item .repo-delete:focus-visible { color: #fda4af; text-decoration: underline; }
+.repo-item .repo-delete:hover, .repo-item .repo-delete:focus-visible { color: var(--danger-text); text-decoration: underline; }
 .repo-item.active, .repo-item:hover { border-color: var(--border-strong); background: var(--accent-soft); }
 .repo-item-hd { display: flex; justify-content: space-between; align-items: center; font-size: 0.85rem; font-weight: 700; overflow-wrap: anywhere; }
 .repo-meta { font-size: 0.73rem; color: var(--muted); margin-top: 3px; }
+
+/* AI 키 설정 · 사용 가이드: 저장소가 많아 스크롤해도 늘 맨 아래에 보입니다. */
+.sidebar-foot {
+  position: sticky;
+  bottom: -18px;
+  display: flex;
+  gap: 8px;
+  margin: auto -16px -18px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
+  background: var(--sidebar);
+}
+.sidebar-foot button {
+  flex: 1 1 auto;
+  justify-content: center;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  font-size: 0.78rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.sidebar-foot button:hover, .sidebar-foot button:focus-visible { border-color: var(--border-strong); background: var(--accent-soft); outline: none; }
 
 /* 좁은 화면에서는 사이드바가 위로 올라갑니다. */
 @media (max-width: 980px) {

@@ -22,7 +22,7 @@
     .n .label { overflow: hidden; text-overflow: ellipsis; flex: 1; text-align: left; }
     .n:hover { border-color: var(--border-strong); }
     .n:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-    .n.root { justify-content: center; border-radius: 999px; background: var(--accent); color: #06101d; font-size: 0.92rem; font-weight: 800; }
+    .n.root { justify-content: center; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-size: 0.92rem; font-weight: 800; }
     .n.root .label { text-align: center; }
     .n.cat { border-width: 2px; font-size: 0.86rem; font-weight: 800; }
     .n.feat { font-size: 0.79rem; }
@@ -60,24 +60,26 @@
     .card:hover { border-color: var(--border-strong); }
     .card + .card { margin-top: 8px; }
     .card b { color: var(--accent); }
-    code { font-size: 0.76rem; color: #cbd5e1; }
+    code { font-size: 0.76rem; color: var(--code); }
   </style>
 </head>
 <body>
+  <script src="/static/theme.js"></script>
   <header>
     <div class="hd-left">
       <button id="sidebarToggleBtn" type="button" aria-controls="sidebar">☰</button>
       <nav class="map-tabs" aria-label="마인드 맵 종류">
-        <a class="btn" data-repo-link="/mindmap" href="/mindmap">이슈 맵</a>
         <a class="btn active" href="#" aria-current="page">기능 맵</a>
+        <a class="btn" data-repo-link="/workflow" href="/workflow">워크플로 맵</a>
+        <a class="btn" data-repo-link="/mindmap" href="/mindmap">이슈 맵</a>
       </nav>
       <select id="repoSelect" aria-label="저장소 선택"></select>
       <input id="searchInput" type="search" placeholder="기능 이름 검색..." aria-label="기능 검색" />
       <button id="issueOnlyBtn" type="button" aria-pressed="false">이슈 있는 기능만</button>
       <button id="foldAllBtn" type="button">모두 접기</button>
-      <button id="zoomOutBtn" type="button" aria-label="축소">−</button>
-      <button id="zoomInBtn" type="button" aria-label="확대">+</button>
-      <button id="zoomFitBtn" type="button">전체 보기</button>
+      <button id="zoomOutBtn" type="button" aria-label="축소" title="축소 (Ctrl + 휠)">−</button>
+      <button id="zoomInBtn" type="button" aria-label="확대" title="확대 (Ctrl + 휠)">+</button>
+      <button id="zoomFitBtn" type="button" title="전체를 화면에 맞춥니다. 마우스 오른쪽 버튼으로 끌면 화면이 움직입니다">전체 보기</button>
     </div>
     <div class="hd-right">
       <div class="legend"><span><span class="cnt open">1</span> 미해결 이슈</span><span><span class="cnt done">1</span> 닫힌 이슈</span></div>
@@ -101,6 +103,7 @@
 
   <script src="/static/common.js" onerror="document.write('<p style=&quot;padding:20px&quot;>화면 파일을 불러오지 못했습니다. 서버를 다시 실행해 주세요 (python vibe_tracker_app.py).</p>')"></script>
   <script src="/static/map.js"></script>
+  <script src="/static/app_dialogs.js"></script>
   <script src="/static/sidebar.js"></script>
   <script src="/static/feature_setup.js"></script>
   <script>
@@ -109,7 +112,6 @@
     const CAT_GAP = 22;      // 분야 사이 간격
     const COL_CAT = 90;      // 가운데 → 분야 간격
     const COL_FEAT = 60;     // 분야 → 기능 간격
-    const COLORS = ['#38bdf8', '#a78bfa', '#34d399', '#fbbf24', '#fb7185', '#22d3ee', '#f472b6', '#a3e635', '#fb923c', '#818cf8'];
 
     let repoId = null;
     let repoName = '';
@@ -123,6 +125,7 @@
     let selected = null;     // { type: 'root' | 'cat' | 'feat', key }
     let boxes = {};          // 'feat:키' → { x, y, w, h, side }
     let stage = { w: 0, h: 0 };
+    let wantedFeature = new URLSearchParams(location.search).get('feature') || '';   // 다른 화면에서 기능을 골라 온 경우
     const view = createStageView({ getSize: () => stage, maxFit: 1.2 });
 
     const featByKey = (key) => feats.find(f => f.key === key);
@@ -361,7 +364,8 @@
     }
 
     async function load(id) {
-      const keepFeature = repoId === id && selected && selected.type === 'feat' ? selected.key : '';
+      const keepFeature = repoId === id && selected && selected.type === 'feat' ? selected.key : wantedFeature;
+      wantedFeature = '';
       repoId = id;
       const loaded = await api(`/api/repos/${id}`);
       const hasDocs = (loaded.data || {}).feature_docs?.length && !loaded.data.feature_docs_generated;
@@ -377,7 +381,7 @@
       feats = data.feature_docs || [];
       isDraft = Boolean(data.feature_docs_generated);
       cats = [...new Set(feats.map(f => f.category))].map((name, i) => ({
-        name, color: COLORS[i % COLORS.length], feats: feats.filter(f => f.category === name)
+        name, color: MAP_COLORS[i % MAP_COLORS.length], feats: feats.filter(f => f.category === name)
       }));
       folded = new Set();
       $('foldAllBtn').textContent = '모두 접기';

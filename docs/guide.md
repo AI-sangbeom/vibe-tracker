@@ -40,11 +40,25 @@ The main page (`/`) shows the repository in the middle, its areas around it, and
 - **이슈 있는 기능만** shows only the features that have issues.
 - The panel on the right lists the features with open issues.
 
+On all three maps, hold **Ctrl** and turn the mouse wheel to zoom, and drag with the right mouse button to move around. **전체 보기** fits the whole map in the window again.
+
 Click a feature to see its details:
 
 <img src="images/feature-detail.webp" width="380" alt="Details of the Coupon codes feature: summary, settings, issues, related features and code">
 
 From top to bottom: what the feature does, whether it is in use and its default value, its issues (**이슈**), related features (**관련 기능**) and its code files (**관련 코드**). Features are related when they share an issue or code.
+
+### Follow what the code runs
+
+Open **워크플로 맵** (workflow map) at the top left. The boxes around the repository are its entry points: scripts, commands and files with HTTP routes. Outward from there are the functions they call, numbered in the order they appear in the code. The largest flow is open at first.
+
+- Click a box to unfold its steps. Click the selected box again to fold it.
+- Labels show when a step runs: **반복** in a loop, **조건** only under a condition, **택1** one of several candidates, **별도** in another thread or task, **콜백** passed on to be called later, **마침** always at the end, **오류** after an error.
+- The panel on the right shows the step's description, condition, code location and next steps, and the features, issues and recent commits of its file.
+- Search finds steps that are still folded. Press Enter to go to the first result.
+- **작은 함수도 보기** adds short helper functions, which are hidden at first.
+
+The names come from docstrings, or from the comment above a function. The app reads the code without running it and uses no AI. It reads Python only, and leaves out calls inside external packages and functions looked up by name at run time.
 
 ## 3. Add feature docs if the map is empty
 
@@ -94,6 +108,8 @@ Press **작업 상세** (work details) at the top right, or click an issue on th
 
 The numbers at the top are all issues, the share signed off, the issues not signed off yet, and hotspot files (files touched by two or more issues, Markdown files not counted).
 
+**테마 변경** (change theme) at the top right switches between three dark themes and a light one (**밝은 톤**). The choice applies to every page and is kept in this browser.
+
 Pick an issue on the left to read it. The details have three tabs:
 
 - **내용** (content) opens first: symptoms, cause, fix, checks and the other sections of the issue.
@@ -113,7 +129,7 @@ Press **이해 정리** (understanding notes) on an issue.
 3. Save with **저장 및 반영** at the bottom.
 4. When you understand the cause and the fix, press **이해완료 서명** (sign off).
 
-With an API key set under **AI 키 설정**, the briefing sends the commit's diff and your notes to the provider you chose: Gemini, OpenAI or Claude. Without a key you get a simple draft made from the diff's line counts, as in the screenshot.
+With an API key set under **AI 키 설정** (AI key) at the bottom of the sidebar, the briefing sends the commit's diff and your notes to the provider you chose: Gemini, OpenAI or Claude. The button shows which one is in use, for example **AI 키 설정 · Claude**. Without a key you get a simple draft made from the diff's line counts, as in the screenshot.
 
 Notes are saved in the app. For a connected local folder, they are also written to `docs/issues/` in that folder.
 
