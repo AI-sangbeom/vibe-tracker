@@ -8,7 +8,7 @@ code_flow         코드를 읽어 실행 흐름 만들기 (워크플로 맵). �
 flow_graph        실행 흐름을 만드는 데 언어와 상관없이 쓰는 부분. 새 언어를 더하는 방법도 여기 있습니다
 flow_python       파이썬 읽개
 flow_js           자바스크립트 · 타입스크립트 읽개 (구문 나무는 js_tree)
-run_trace         오류 로그 · 실행 기록을 워크플로 맵과 맞추기 (기록 도구는 tools/vibe_record.py)
+run_trace         오류 로그 · 실행 기록을 워크플로 맵과 맞추기 (기록 도구는 tools/vibe_record.py · 브라우저 화면은 tools/vibe_record_web.py)
 work_folder       맵의 단계를 내 작업 폴더에서 찾아 VS Code 로 여는 주소 만들기
 git_analyzer      저장소 하나를 읽어 분석 결과(snapshot) 만들기, 이슈 연결
 repo_sync         동기화, 다시 분석, 주기 실행

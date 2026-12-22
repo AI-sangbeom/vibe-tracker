@@ -116,7 +116,7 @@ tracker/              server code (module list in tracker/__init__.py)
   flow_graph.py       what the readers share, and how to add a language
   run_trace.py        places error logs and run recordings on the map
   work_folder.py      finds a step in your own folder for VS Code
-  tools/              vibe_record.py, the recorder people download
+  tools/              the recorders people download: vibe_record.py (Python), vibe_record_web.py (browser pages)
   github_client.py    reads GitHub pull requests (read-only)
   update_check.py     checks for a new release of this app
   app_update.py       installs a new release and restarts the server

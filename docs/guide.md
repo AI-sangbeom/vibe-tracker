@@ -97,12 +97,14 @@ Press **Debug** on the workflow map.
 | Tab | What to do | What you see |
 |---|---|---|
 | **Error log** | Paste a log with a Python `Traceback` or a JavaScript error and its `at …` lines, from Node or the browser console, or choose the log file | The steps the error went through and where it broke. Repeats of the same error are counted together. |
-| **Run recording** | Record a run as below, then choose the file | The steps that ran, how often and for how long. Steps that did not run are faded. |
+| **Run recording** | Record a run as below, then choose the file | The steps that ran and how often, and for Python how long they took. Steps that did not run are faded. |
 | **VS Code folder** | Enter the folder you work in, once per repository | **Open in VS Code** on a step opens that function in your folder. |
 
 **Clear marks** removes the marks. Logs and recordings stay in this browser tab; the app does not save them. Opening VS Code works only in a browser on the PC that runs the app.
 
-**Run recording** works for Python programs only. To record a run, download `vibe_record.py` from the **Run recording** tab, put it in the repository folder, and run your program through it:
+A recording covers either a Python program or a browser page. Steps of the other kind are not marked.
+
+**Python program**: download `vibe_record.py` from the **Run recording** tab, put it in the repository folder, and run your program through it:
 
 ```bash
 python vibe_record.py scripts/run.py --your --options
@@ -111,6 +113,19 @@ python vibe_record.py scripts/run.py --your --options
 It needs Python 3.8 or newer and no packages. When the program ends, a `vibe_run_….json` file is in the folder you ran it from. The file holds function names, call counts, times and error messages, not the values passed to functions.
 
 > The program runs slower while it is recorded: code that makes very many small calls took up to about 30 times longer on Python 3.10. On 3.12 a heavy case took about 3 times longer. **Do not record while a robot or other machine is moving.** Child processes are not recorded.
+
+**Browser page**: download `vibe_record_web.py` from the same tab. Start your development server, then run the tool with the address of the page:
+
+```bash
+python vibe_record_web.py http://localhost:5173
+```
+
+A separate browser window opens. Do what you want to record there, then close the window or press Ctrl+C to get the `vibe_run_….json` file. The tool needs Python 3.8 or newer and Chrome, Edge, Chromium or Brave, and no packages.
+
+- The window starts with an empty profile, so sign in again. To keep the sign-in for next time, add `--profile some-folder`.
+- The count on a box is how often that function ran in total, not how often it was reached along that path. React runs components twice in development when StrictMode is on.
+- TypeScript and JSX lines are found through source maps. Development servers provide them. A production build needs them turned on, for example `build.sourcemap` in Vite.
+- The file holds function names, call counts, the lines that did not run and error messages. It does not hold variable values, typed text, cookies or the part of an address after `?`.
 
 ## 3. Add feature docs if the map is empty
 

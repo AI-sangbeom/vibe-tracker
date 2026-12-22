@@ -504,16 +504,25 @@ def read_error_log(repo_id: int, req: ErrorLogRequest):
 
 @router.post("/api/repos/{repo_id}/workflow/recording")
 def read_recording(repo_id: int, recording: Dict[str, Any]):
-    """vibe_record.py 의 기록을 워크플로 맵의 단계와 맞춥니다. 기록은 저장하지 않습니다."""
+    """기록 도구(tracker/tools)의 기록을 워크플로 맵의 단계와 맞춥니다. 기록은 저장하지 않습니다."""
     try:
         return run_trace.read_recording(recording, load_flow(repo_id))
     except run_trace.BadRecording as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from None
 
 
+def send_tool(name: str) -> FileResponse:
+    return FileResponse(Path(__file__).parent / "tools" / name, media_type="text/x-python", filename=name)
+
+
 @router.get("/api/tools/vibe_record.py")
 def download_recorder():
-    return FileResponse(Path(__file__).parent / "tools" / "vibe_record.py", media_type="text/x-python", filename="vibe_record.py")
+    return send_tool("vibe_record.py")
+
+
+@router.get("/api/tools/vibe_record_web.py")
+def download_web_recorder():
+    return send_tool("vibe_record_web.py")
 
 
 # 작업 폴더는 이 PC 에 있고 VS Code 도 이 PC 의 것이 열려야 하므로, 다른 PC 의 브라우저에는 주지 않습니다.

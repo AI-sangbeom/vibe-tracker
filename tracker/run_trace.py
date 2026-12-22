@@ -1,6 +1,6 @@
 """오류 로그(파이썬의 Traceback · 자바스크립트의 스택)와 실행 기록을 읽어 워크플로 맵의 단계와 맞춥니다.
 
-실행 기록은 tools/vibe_record.py 가 만든 파일입니다. 로그 · 기록은 읽어서 돌려주기만 하고 저장하지 않습니다.
+실행 기록은 tools/vibe_record.py(파이썬) · tools/vibe_record_web.py(브라우저)가 만든 파일입니다. 로그 · 기록은 읽어서 돌려주기만 하고 저장하지 않습니다.
 장비의 코드가 이 앱이 받아 둔 코드와 조금 달라도 맞도록, 줄 번호보다 함수 이름을 먼저 봅니다.
 """
 
@@ -224,9 +224,9 @@ def read_log(text: str, flow: Flow) -> List[Dict[str, Any]]:
 
 def read_recording(data: Dict[str, Any], flow: Flow) -> Dict[str, Any]:
     if not isinstance(data, dict) or data.get("format") != "vibe-tracker-run":
-        raise BadRecording("vibe_record.py 가 만든 기록 파일이 아닙니다.")
+        raise BadRecording("기록 도구가 만든 파일이 아닙니다.")
     try:
-        return map_recording(data, flow)
+        return map_web_recording(data, flow) if data.get("language") == "javascript" else map_recording(data, flow)
     except (KeyError, TypeError, ValueError, IndexError, AttributeError) as exc:
         raise BadRecording("기록 파일이 손상되어 읽지 못했습니다.") from exc
 
@@ -289,9 +289,138 @@ def map_recording(data: Dict[str, Any], flow: Flow) -> Dict[str, Any]:
 
     extra.sort(key=lambda e: -e["seconds"])
     return {
-        "command": str(data["command"]), "commit": str(data.get("commit") or ""), "python": str(data["python"]),
+        "language": "python", "command": str(data["command"]), "commit": str(data.get("commit") or ""), "python": str(data["python"]),
         "started_at": str(data["started_at"]), "seconds": float(data["seconds"]), "ended": bool(data["ended"]),
         "runs": runs, "edges": edges, "extra": extra[:200], "extra_count": len(extra),
         "active": [{"thread": str(a["thread"]), "frames": [place(int(n)) for n in a["stack"]]} for a in data["active"]],
+        "errors": read_log("\n".join(str(u) for u in data["uncaught"]), flow),
+    }
+
+
+# ── 브라우저의 실행 기록 ─────────────────────────────────────────────────────
+
+def match_web_paths(data: Dict[str, Any], functions: Dict[str, List[Tuple[int, int, str]]]) -> Dict[str, str]:
+    """{기록의 주소: 저장소의 파일}. 저장소에 없는 것은 뺍니다."""
+    found: Dict[str, str] = {}
+    unknown: Dict[str, Set[Tuple[int, int]]] = defaultdict(set)
+    for f in data["functions"]:
+        raw = str(f["path"])
+        if raw not in found:
+            path = match_js_path(raw, functions)
+            if path:
+                found[raw] = path
+            elif f["name"] != "<module>" and not JS_OUTSIDE.search(raw):
+                unknown[raw].add((int(f["line"]), int(f["end"])))
+    # '/' 처럼 주소만으로는 어느 HTML 인지 모르는 화면은, 함수들이 같은 줄에 있는 HTML 로 봅니다.
+    pages = {path: {(first, end) for first, end, _ in rows} for path, rows in functions.items() if path.endswith(".html")}
+    for raw, places in unknown.items():
+        same = {path: len(places & rows) for path, rows in pages.items()}
+        best = max(same.values(), default=0)
+        likely = [path for path, n in same.items() if n == best]
+        if best * 2 > len(places) and len(likely) == 1:
+            found[raw] = likely[0]
+    return found
+
+
+def match_web_functions(ran: List[Dict[str, Any]], path: str, functions: Dict[str, List[Tuple[int, int, str]]]) -> Tuple[List[str], bool]:
+    """한 파일에서 실행된 함수들 → (함수 id 들, 줄이 맵의 코드와 맞는지). 원본의 줄을 알고 있어 줄과 이름이 모두 맞는 것을 먼저 봅니다."""
+    rows = functions.get(path, [])
+    ids = ["" for _ in ran]
+    exact = [[r for r in rows if r[1] == f["end"] and r[0] <= f["line"] <= r[0] + 3] for f in ran]
+
+    def same_name(row: Tuple[int, int, str], name: str) -> bool:
+        own = row[2].split("::", 1)[1].split("#")[0].split(".")
+        return name in (own[-1], own[-2] if own[-1] == "constructor" and len(own) > 1 else own[-1])
+
+    for i, f in enumerate(ran):
+        named = [r for r in exact[i] if same_name(r, f["name"].rsplit(".", 1)[-1])]
+        if named:
+            ids[i] = max(named, key=lambda r: r[0])[2]
+    # save = useCallback(() => …) 의 함수는 브라우저에서 이름이 없습니다. 같은 줄의 함수들 중에는 바깥 것이 먼저 나옵니다.
+    taken = set(ids)
+    for i, f in enumerate(ran):
+        free = [r for r in exact[i] if r[2] not in taken]
+        if not ids[i] and free:
+            ids[i] = max(free, key=lambda r: r[0])[2]
+            taken.add(ids[i])
+    # 압축한 배포판은 함수가 시작하고 끝나는 줄을 정확히 몰라, 그 줄들을 감싼 가장 안쪽 함수로 봅니다. 바깥 함수가 먼저 나와 제자리를 가져갑니다.
+    for i, f in enumerate(ran):
+        around = [r for r in rows if r[0] <= f["line"] and f["end"] <= r[1]] if f["rough"] and not ids[i] else []
+        inner = max(around, key=lambda r: r[0])[2] if around else ""
+        if inner and inner not in taken:
+            ids[i] = inner
+            taken.add(inner)
+    placed = sum(1 for fid in ids if fid)
+    for i, f in enumerate(ran):       # 그 뒤로 코드가 바뀌어 줄이 다르면 이름만으로
+        if not ids[i] and f["name"]:
+            fid = match_function(path, f["name"], f["line"], functions)
+            ids[i] = "" if fid in taken else fid
+    known = sum(1 for fid in ids if fid)
+    return ids, placed >= known * 0.9
+
+
+def map_web_recording(data: Dict[str, Any], flow: Flow) -> Dict[str, Any]:
+    """map_recording 과 같은 모양. 브라우저는 누가 불렀는지와 시간을 알려 주지 않아, 부른 쪽이 실행됐고 부르는 줄도
+    실행됐으면(실행되지 않은 줄 목록에 없으면) 그 길로 지나간 것으로 봅니다. 횟수는 길마다가 아니라 함수의 전체 횟수입니다."""
+    functions, classes, nodes = flow["functions"], classes_by_init(flow), flow["nodes"]
+    paths = match_web_paths(data, functions)
+    calls: Dict[int, int] = {int(s["f"]): int(s["calls"]) for s in data["stats"]}
+    files: Dict[str, List[Tuple[Dict[str, Any], int]]] = defaultdict(list)
+    runs: Dict[str, Dict[str, Any]] = {}
+
+    def count(fid: str, n: int) -> None:
+        run = runs.setdefault(fid, {"calls": 0, "seconds": 0.0, "longest": 0.0, "errors": 0, "error": None})
+        run["calls"] += n
+
+    for n, f in enumerate(data["functions"]):
+        path = paths.get(str(f["path"]), "")
+        if not path:
+            continue
+        if f["name"] == "<module>":
+            count(f"{path}::", calls[n])
+        else:
+            files[path].append(({"name": str(f["name"]), "line": int(f["line"]), "column": int(f["column"]), "end": int(f["end"]), "rough": bool(f.get("rough"))}, calls[n]))
+
+    outside: Dict[str, int] = {}     # 맵에 없는 함수 id → 줄
+    in_place: Set[str] = set()       # 줄까지 맞는 파일
+    for path, items in files.items():
+        items.sort(key=lambda item: (item[0]["line"], item[0]["column"], -item[0]["end"]))
+        ids, same = match_web_functions([f for f, _ in items], path, functions)
+        if same:
+            in_place.add(path)
+        for (f, n), fid in zip(items, ids):
+            if fid:
+                count(fid, n)
+            if fid and not map_ids(fid, flow, classes) and fid not in outside:       # 코드를 읽을 때 찾지 않은 것(onClick={() => …} 등)은 감싼 함수의 일부입니다.
+                outside[fid] = f["line"]
+    extra = [{"name": fid.split("::", 1)[1].split("#")[0], "path": fid.split("::", 1)[0], "line": line, **runs[fid]} for fid, line in outside.items()]
+    for fid in list(runs):
+        for target in map_ids(fid, flow, classes):
+            runs[target] = runs[fid]
+
+    skipped: Dict[str, Set[int]] = {}
+    for raw, parts in data["skipped"].items():
+        path = paths.get(str(raw), "")
+        if path in in_place:
+            lines = {line for a, b in parts for line in range(int(a), min(int(b), int(a) + 100_000) + 1)}
+            skipped[path] = skipped[path] & lines if path in skipped else lines       # 주소가 달라도 같은 파일이면 한 번이라도 실행된 줄은 뺍니다.
+
+    edges: Dict[str, Dict[str, int]] = {}
+
+    def link(parent: str, path: str, steps: List[Dict[str, Any]]) -> None:
+        if parent in runs:
+            edges[parent] = {s["to"]: runs[s["to"]]["calls"] for s in steps if s["to"] in runs
+                             and (s.get("times", 1) > 1 or s["line"] not in skipped.get(path, ()))}
+    for fid, node in nodes.items():
+        link(fid, node["path"], node["steps"])
+    for entry in flow["entries"]:
+        if entry["source"]:
+            link(entry["source"], entry["path"], entry["steps"])
+
+    extra.sort(key=lambda e: -e["calls"])
+    return {
+        "language": "javascript", "command": str(data["command"]), "commit": str(data.get("commit") or ""), "browser": str(data["browser"]),
+        "started_at": str(data["started_at"]), "seconds": float(data["seconds"]), "ended": bool(data["ended"]),
+        "runs": runs, "edges": edges, "extra": extra[:200], "extra_count": len(extra), "active": [],
         "errors": read_log("\n".join(str(u) for u in data["uncaught"]), flow),
     }
