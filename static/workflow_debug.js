@@ -85,6 +85,9 @@ function createWorkflowDebug(map) {
     return { passed, calls, total, unknown, elsewhere: !passed && Boolean(total) };
   }
 
+  // 기록 도구는 파이썬만 기록합니다. 다른 언어의 단계는 지나갔는지 알 수 없습니다.
+  const recorded = (path) => path.endsWith('.py');
+
   function boxMark(item) {
     const at = routeKeys.indexOf(item.key);
     let cls = at < 0 ? '' : at === routeKeys.length - 1 ? ' broke' : ' hit';
@@ -92,7 +95,7 @@ function createWorkflowDebug(map) {
     let bar = '';
     if (run) {
       const { passed, calls, total, unknown } = passedAt(item);
-      if (!passed && !unknown) cls += ' idle';
+      if (!passed && !unknown && recorded((item.node || item.entry).path)) cls += ' idle';
       if (item.node && passed) {
         tag += `<span class="tag ran">${times(calls)}</span>${total?.errors ? `<span class="tag fail">${t`오류`} ${total.errors}</span>` : ''}`;
         const share = total ? Math.min(100, total.seconds / Math.max(run.seconds, 0.001) * 100) : 0;
@@ -133,7 +136,7 @@ function createWorkflowDebug(map) {
   function errorsHtml() {
     if (!errors) return '';
     if (!errors.length) {
-      return `<div class="box">${t`붙여 넣은 글에서 파이썬 오류(<code>Traceback</code>)를 찾지 못했습니다. <code>Traceback (most recent call last):</code> 줄부터 오류 이름이 적힌 마지막 줄까지 함께 넣어 주세요.`}</div>`;
+      return `<div class="box">${t`붙여 넣은 글에서 오류를 찾지 못했습니다. 파이썬은 <code>Traceback (most recent call last):</code> 줄부터 오류 이름이 적힌 마지막 줄까지, 자바스크립트는 <code>TypeError: …</code> 같은 오류 이름부터 <code>at …</code> 줄들까지 함께 넣어 주세요.`}</div>`;
     }
     const at = errors[picked];
     const own = at.frames.filter(f => f.path);
@@ -150,13 +153,14 @@ function createWorkflowDebug(map) {
 
   function runHtml() {
     const { nodes } = map.flow();
-    const ran = Object.entries(nodes).filter(([id]) => run.runs[id]);
+    const known = Object.entries(nodes).filter(([, n]) => recorded(n.path));
+    const ran = known.filter(([id]) => run.runs[id]);
     const slow = [...ran].sort((a, b) => run.runs[b[0]].seconds - run.runs[a[0]].seconds).slice(0, 8);
     const head = map.repo().last_commit_hash || '';
     const other = run.commit && head && !run.commit.startsWith(head);
     return `
       <div class="box"><b>${t`실행 기록`}</b> · <code>${esc(run.command)}</code>
-        <div class="muted" style="margin-top:4px;">${t`${esc(run.started_at)} · ${time(run.seconds)} 동안 · 파이썬 ${esc(run.python)}<br>맵의 함수 ${Object.keys(nodes).length}개 가운데 ${ran.length}개를 지나갔습니다. 흐린 상자는 지나가지 않은 단계이고, 상자 아래 막대는 전체 시간에서 차지한 몫입니다.`}</div></div>
+        <div class="muted" style="margin-top:4px;">${t`${esc(run.started_at)} · ${time(run.seconds)} 동안 · 파이썬 ${esc(run.python)}<br>맵의 파이썬 함수 ${known.length}개 가운데 ${ran.length}개를 지나갔습니다. 흐린 상자는 지나가지 않은 단계이고, 상자 아래 막대는 전체 시간에서 차지한 몫입니다.`}</div></div>
       ${other ? `<div class="box" style="color:var(--warn-text);">${t`기록한 코드(${esc(run.commit.slice(0, 7))})와 맵의 코드(${esc(head)})가 다른 커밋입니다. 이름이 바뀐 함수는 맞지 않을 수 있습니다.`}</div>` : ''}
       ${run.ended ? '' : `<div class="box" style="color:var(--warn-text);">${t`프로그램이 끝나기 전에 저장된 기록입니다. 마지막 몇 초가 빠졌을 수 있습니다.`}</div>`}
       ${errorsHtml()}
@@ -180,6 +184,7 @@ function createWorkflowDebug(map) {
     const back = run || errors ? `<button type="button" data-goto="">${t`← 디버깅 결과로`}</button>` : '';
     if (!run || !item.node) return back;
     const { passed, calls, total, unknown, elsewhere } = passedAt(item);
+    if (!recorded(item.node.path)) return `${back}<div class="box muted">${t`실행 기록은 파이썬 코드만 됩니다. 이 단계는 기록되지 않습니다.`}</div>`;
     const text = unknown ? t`이 클래스는 만들 때 도는 코드가 저장소에 없어 기록되지 않습니다.`
       : passed ? t`이 길로 <b>${times(calls)}</b> 지나갔습니다.`
         : elsewhere ? t`이 길로는 지나가지 않았고, 다른 곳에서만 불렀습니다.` : t`이번 실행에서 지나가지 않았습니다.`;
@@ -213,7 +218,7 @@ function createWorkflowDebug(map) {
   // ── 팝업 ──
   function commandText() {
     const { entries } = map.flow();
-    const entry = entries.find(x => x.kind === 'script') || { path: t`실행할파일.py` };
+    const entry = entries.find(x => x.kind === 'script' && recorded(x.path)) || { path: t`실행할파일.py` };
     return `python vibe_record.py ${entry.path}`;
   }
 
@@ -226,11 +231,11 @@ function createWorkflowDebug(map) {
       </div>
       <div data-pane="log">
         <p>${t`오류가 난 로그를 붙여 넣으면 지나온 단계와 터진 곳을 맵에 표시합니다. 장비에서 가져온 로그도 됩니다. 로그는 저장하지 않습니다.`}</p>
-        <textarea rows="11" aria-label="${t`오류 로그`}" spellcheck="false" placeholder="Traceback (most recent call last):&#10;  File &quot;...&quot;, line 12, in ...&#10;..."></textarea>
+        <textarea rows="11" aria-label="${t`오류 로그`}" spellcheck="false" placeholder="Traceback (most recent call last):&#10;  File &quot;...&quot;, line 12, in ...&#10;...&#10;&#10;TypeError: ...&#10;    at ... (app.js:12:5)&#10;..."></textarea>
         <div class="confirm-buttons"><button type="button" data-file="log">${t`로그 파일 고르기`}</button><button type="button" class="main" data-show>${t`맵에 표시`}</button></div>
       </div>
       <div data-pane="run">
-        <p>${t`프로그램을 기록 도구와 함께 실행하면, 실제로 지나간 단계와 횟수 · 걸린 시간 · 오류가 맵에 표시됩니다.`}</p>
+        <p>${t`파이썬 프로그램을 기록 도구와 함께 실행하면, 실제로 지나간 단계와 횟수 · 걸린 시간 · 오류가 맵에 표시됩니다.`}</p>
         <ol>
           <li>${t`기록 도구를 받아 저장소 폴더에 둡니다. 파일 하나뿐이고 설치할 것은 없습니다.`} <a href="/api/tools/vibe_record.py" download>${t`vibe_record.py 받기`}</a></li>
           <li>${t`평소 실행하던 명령에서 <code>python</code> 뒤에 <code>vibe_record.py</code>만 끼워 실행합니다.`}

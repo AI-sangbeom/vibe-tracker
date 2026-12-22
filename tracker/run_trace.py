@@ -1,4 +1,4 @@
-"""오류 로그(Traceback)와 실행 기록을 읽어 워크플로 맵의 단계와 맞춥니다.
+"""오류 로그(파이썬의 Traceback · 자바스크립트의 스택)와 실행 기록을 읽어 워크플로 맵의 단계와 맞춥니다.
 
 실행 기록은 tools/vibe_record.py 가 만든 파일입니다. 로그 · 기록은 읽어서 돌려주기만 하고 저장하지 않습니다.
 장비의 코드가 이 앱이 받아 둔 코드와 조금 달라도 맞도록, 줄 번호보다 함수 이름을 먼저 봅니다.
@@ -9,8 +9,9 @@ from __future__ import annotations
 import re
 from collections import defaultdict
 from typing import Any, Dict, List, Set, Tuple
+from urllib.parse import unquote
 
-from .code_flow import MAIN_NAME
+from .flow_graph import MAIN_NAME
 
 Flow = Dict[str, Any]
 
@@ -20,6 +21,16 @@ COLOR = re.compile(r"\x1b\[[0-9;]*m")
 FRAME = re.compile(r'File "([^"]+)", line (\d+)(?:, in (.+?))?\s*$')
 STANDARD_LIB = re.compile(r"/(lib|lib64|Lib)/python\d[\d.]*/(?!(site|dist)-packages/)|^<")
 PACKAGES = re.compile(r"/(?:site|dist)-packages/")
+
+# 자바스크립트 — Node · Chrome: '    at async Camera.read (/app/src/camera.js:12:5)', Firefox · Safari: 'read@http://localhost/app.js:12:5'
+JS_FRAME = re.compile(r"(?:^|\s)at (?:(?P<name>\S.*?) \()?(?P<file>[^()\s][^\s]*?|(?<=\().+?):(?P<line>\d+):\d+\)?(?: \{)?\s*$"
+                      r"|(?:^|\s)(?P<name2>[^\s@]*)@(?P<file2>\S+?):(?P<line2>\d+):\d+\s*$")
+JS_NATIVE = re.compile(r"(?:^|\s)at .+ \((?:<anonymous>|native|index \d+)\)\s*$|\.\.\. \d+ lines matching")
+JS_ERROR = re.compile(r"(?:Uncaught |Unhandled \w+ )?(?:\(in promise\) ?)?\b(?P<type>[A-Z][\w$]*(?:Error|Exception|Rejection)|Error)\b(?: \[\w+\])?(?::\s*(?P<text>.*))?$")
+# 개발 서버(Vite 등)가 바꿔서 보낸 파일
+CONVERTED = re.compile(r"^(?:https?|webpack[\w-]*):.*\.(?:tsx?|jsx|mts)(?:\?|$)")
+JS_PLACE = re.compile(r"[\\/]|^node:|\.(?:[cm]?[jt]sx?|html?)(?:\?.*)?$")
+JS_OUTSIDE = re.compile(r"^node:|/node_modules/|/\.vite/|^<|^internal/|^(?:chrome|moz)-extension:")
 
 
 class BadRecording(ValueError):
@@ -82,8 +93,70 @@ def classes_by_init(flow: Flow) -> Dict[str, List[str]]:
 
 # ── 오류 로그 ────────────────────────────────────────────────────────────────
 
+def match_js_path(raw: str, functions: Dict[str, Any]) -> str:
+    """브라우저 · 묶는 도구의 주소도 저장소의 파일로 바꿉니다: http://localhost:5173/src/App.tsx?t=1 · webpack-internal:///./src/App.tsx"""
+    if JS_OUTSIDE.search(raw):
+        return ""
+    path = unquote(re.sub(r"[?#].*$", "", raw))
+    web = re.match(r"https?://[^/]+/(?:@fs(?=/))?", path)
+    if path.startswith("webpack"):          # webpack://앱이름/./src/App.tsx
+        path = re.sub(r"^webpack[\w-]*:/+", "", path).rpartition("./")[2]
+    else:
+        path = path[web.end():] if web else re.sub(r"^file://", "", path)
+    if not path:
+        return ""
+    for name in (path, *([f"{path.rstrip('/')}.html", f"{path.rstrip('/')}/index.html"] if web and "." not in path.rsplit("/", 1)[-1] else [])):
+        found = match_path(name, functions)
+        if found:
+            return found
+    return ""
+
+
+def match_js_function(path: str, name: str, line: int, functions: Dict[str, List[Tuple[int, int, str]]]) -> str:
+    """'async Camera.read' · 'new Camera' · 'Object.save [as onSave]' → 함수 id. 이름이 없거나 맞지 않으면 그 줄을 감싼 함수."""
+    name = re.sub(r" \[as .*\]$", "", re.sub(r"^(?:async\*?|global code|eval) ?", "", name))
+    name = f"{name[4:]}.constructor" if name.startswith("new ") else name
+    if name and "<" not in name:
+        found = match_function(path, re.sub(r"^(?:Object|Function|Module|exports|module\.exports)\.", "", name), line, functions)
+        if found:
+            return found
+    return match_function(path, "<anonymous>", line, functions)
+
+
+def split_js_errors(text: str) -> List[Dict[str, Any]]:
+    """[{type, message, frames, at}]. 자바스크립트는 터진 곳을 맨 위에 적으므로, 파이썬처럼 터진 곳이 마지막에 오게 뒤집습니다."""
+    lines = [COLOR.sub("", line) for line in text.splitlines()]
+    found: List[Dict[str, Any]] = []
+    i = after = 0        # after: 앞의 오류가 끝난 줄
+    while i < len(lines):
+        if not JS_FRAME.search(lines[i]) or FRAME.search(lines[i]):
+            i += 1
+            continue
+        start, frames = i, []
+        while i < len(lines) and (JS_FRAME.search(lines[i]) or JS_NATIVE.search(lines[i])):
+            m = JS_FRAME.search(lines[i])
+            if m and JS_PLACE.search(m["file"] or m["file2"]):       # 'started at 2026-01-01T12:30:45' 같은 글은 뺍니다.
+                frames.append({"file": m["file"] or m["file2"], "line": int(m["line"] or m["line2"]), "func": m["name"] or m["name2"] or "", "code": ""})
+            i += 1
+        if not frames:
+            continue
+        kind = message = ""
+        for n in range(start - 1, max(after, start - 20) - 1, -1):       # 오류 글이 여러 줄이면 이름이 적힌 줄까지 올라갑니다.
+            named = JS_ERROR.search(lines[n])
+            if named:
+                kind, message = named["type"], named["text"] or ""
+                break
+        if not kind and start > after:        # 이름을 바꾼 오류 (NotFound: …) 나 이름 없는 글
+            own = re.search(r"(?:^|\s)([A-Z][\w$]*): (.*)$", lines[start - 1])
+            kind, message = (own[1], own[2]) if own else ("Error" if len(frames) > 1 else "", lines[start - 1].strip())
+        if len(frames) > 1 or kind:
+            found.append({"type": kind or "Error", "message": message, "frames": frames[::-1], "at": start})
+        after = i
+    return found
+
+
 def split_tracebacks(text: str) -> List[Dict[str, Any]]:
-    """[{message, frames: [{file, line, func, code}]}]. 줄마다 시각 · 서비스 이름이 붙은 로그(journalctl 등)도 읽습니다."""
+    """[{type, message, frames: [{file, line, func, code}], at: 로그의 줄}]. 줄마다 시각 · 서비스 이름이 붙은 로그(journalctl 등)도 읽습니다."""
     lines = [COLOR.sub("", line) for line in text.splitlines()]
     found: List[Dict[str, Any]] = []
     i = 0
@@ -92,7 +165,7 @@ def split_tracebacks(text: str) -> List[Dict[str, Any]]:
         if at < 0:
             i += 1
             continue
-        cut = at      # 로그 앞머리의 길이
+        cut, begin = at, i      # 로그 앞머리의 길이, 시작한 줄
         frames: List[Dict[str, Any]] = []
         message = ""
         i += 1
@@ -113,7 +186,8 @@ def split_tracebacks(text: str) -> List[Dict[str, Any]]:
                 break
             i += 1
         if frames or message:
-            found.append({"message": message, "frames": frames})
+            kind, _, detail = message.partition(":")
+            found.append({"type": kind.strip(), "message": detail.strip(), "frames": frames, "at": begin})
     return found
 
 
@@ -121,19 +195,28 @@ def read_log(text: str, flow: Flow) -> List[Dict[str, Any]]:
     """로그의 오류들. 최근 것부터이며, 같은 오류는 하나로 묶어 횟수를 셉니다."""
     functions, classes = flow["functions"], classes_by_init(flow)
     grouped: Dict[Any, Dict[str, Any]] = {}
-    for item in reversed(split_tracebacks(text)):
-        kind, _, detail = item["message"].partition(":")
-        key = (kind, tuple((f["file"], f["line"], f["func"]) for f in item["frames"]))
+    python = split_tracebacks(text)
+    script = split_js_errors(text)
+    for item in script:
+        item["script"] = True
+    for item in sorted(python + script, key=lambda e: -e["at"]):
+        key = (item["type"], tuple((f["file"], f["line"], f["func"]) for f in item["frames"]))
         if key in grouped:
             grouped[key]["count"] += 1
             continue
         if len(grouped) >= MAX_ERRORS:
             continue
         for frame in item["frames"]:
-            frame["path"] = match_path(frame["file"], functions)
-            frame["id"] = match_function(frame["path"], frame["func"], frame["line"], functions) if frame["path"] else ""
+            to_path, to_function = (match_js_path, match_js_function) if item.get("script") else (match_path, match_function)
+            frame["path"] = to_path(frame["file"], functions)
+            frame["id"] = to_function(frame["path"], frame["func"], frame["line"], functions) if frame["path"] else ""
+            if item.get("script") and frame["id"] and CONVERTED.search(frame["file"]) and last_name(frame["id"]) not in frame["func"]:
+                frame["id"] = ""      # 줄 번호로 짐작한 것인데, 브라우저가 받은 코드는 원본과 줄이 다릅니다.
+            if item.get("script"):
+                # 파일 맨 위의 코드와 이름 없는 함수는 파이썬과 같은 이름으로 적어, 화면이 똑같이 다루게 합니다.
+                frame["func"] = "<module>" if frame["id"].endswith("::") else frame["func"] or "<anonymous>"
             frame["nodes"] = map_ids(frame["id"], flow, classes)
-        grouped[key] = {"type": kind.strip() or "오류", "message": detail.strip()[:1000], "count": 1, "frames": item["frames"]}
+        grouped[key] = {"type": item["type"] or "오류", "message": item["message"][:1000], "count": 1, "frames": item["frames"]}
     return list(grouped.values())
 
 

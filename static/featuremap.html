@@ -368,7 +368,7 @@
         <div class="muted">${esc(f.category)} › ${esc(f.name)}</div>
         <h2 style="font-size:1.05rem; color:var(--accent); overflow-wrap:anywhere;">${esc(path.split('/').pop())}</h2>
         <div class="box">${files.fileHtml({ path })}
-          ${path.endsWith('.py') ? `<div style="margin-top:8px;"><a class="btn" href="/workflow?repo_id=${repoId}&file=${encodeURIComponent(path)}">${t`워크플로 맵에서 보기`}</a></div>` : ''}</div>
+          ${/\.(py|[cm]?[jt]sx?|html)$/.test(path) ? `<div style="margin-top:8px;"><a class="btn" href="/workflow?repo_id=${repoId}&file=${encodeURIComponent(path)}">${t`워크플로 맵에서 보기`}</a></div>` : ''}</div>
         <div class="sec-title">${t`이 코드를 쓰는 기능 (${users.length}개)`}</div>
         <div>${users.map(x => featCard(x, x.category)).join('')}</div>
         ${fileHistoryHtml(repo, path)}`;

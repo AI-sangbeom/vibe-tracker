@@ -7,7 +7,7 @@ Register a Git repository and the app pulls and analyzes it on a schedule. It sh
 - the repository's feature docs (`docs/features/`) as a feature map
 - issue records, read from GitHub Issues (or `docs/issues/ISS-<number>.md` for issues that are only in files), and the commits that closed them (an `Issue: ISS-<number>` line) as an issue map
 - the GitHub pull requests linked to each issue
-- the order in which the code runs, read from the Python source, as a workflow map
+- the order in which the code runs, read from the Python, JavaScript and TypeScript source, as a workflow map
 
 Pick an issue to see its commit diffs and pull requests, or ask for an AI briefing.
 
@@ -21,12 +21,12 @@ The user interface is in Korean and English; switch at the top right. The **[gui
 | -------------- | ---------------------------------------------------- |
 | `/`            | Feature mind map (main page)                         |
 | `/mindmap`     | Issue mind map                                       |
-| `/workflow`    | Workflow mind map: what the code runs, in order (Python) |
+| `/workflow`    | Workflow mind map: what the code runs, in order (Python, JavaScript, TypeScript) |
 | `/workspace`   | Work details: issue, commit diffs, PRs, AI briefing  |
 
 ## Install and run
 
-Requires Python 3.8 or later and `git`. Claude needs Python 3.10 or later, because the Anthropic SDK does.
+Requires Python 3.8 or later and `git`. Claude needs Python 3.10 or later, because the Anthropic SDK does. So does the workflow map for JavaScript and TypeScript, because the parser it uses (tree-sitter) does.
 
 ```bash
 git clone https://github.com/AI-sangbeom/vibe-tracker.git
@@ -109,7 +109,10 @@ tracker/              server code (module list in tracker/__init__.py)
   routes.py           HTTP routes (pages and /api)
   repo_sync.py        syncing and the sync schedule
   git_analyzer.py     repository analysis, issue linking
-  code_flow.py        reads Python code into the workflow map
+  code_flow.py        reads code into the workflow map, one reader per language
+  flow_python.py      the Python reader
+  flow_js.py          the JavaScript and TypeScript reader (js_tree.py parses the files)
+  flow_graph.py       what the readers share, and how to add a language
   run_trace.py        places error logs and run recordings on the map
   work_folder.py      finds a step in your own folder for VS Code
   tools/              vibe_record.py, the recorder people download

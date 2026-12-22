@@ -52,7 +52,7 @@ Click a feature to see its details:
 
 From top to bottom: what the feature does, whether it is in use and its default value, its issues, related features and code files. Features are related when they share an issue or code.
 
-Clicking a feature also unfolds its code files on the map; click it again to fold them. **Show all code** unfolds the files of every feature. Click a file to see the features that use it, its issues and recent commits. **View on the workflow map** opens a Python file on the workflow map.
+Clicking a feature also unfolds its code files on the map; click it again to fold them. **Show all code** unfolds the files of every feature. Click a file to see the features that use it, its issues and recent commits. **View on the workflow map** opens a Python, JavaScript or TypeScript file on the workflow map.
 
 ### Jump from a box
 
@@ -84,7 +84,9 @@ Open **Workflow map** at the top left. The boxes around the repository are its e
 - **Unfold automatically**, next to the area list title, turns this unfolding on or off. When off, nothing unfolds: the area's boxes and the boxes that lead to them stand out, and a colored dot on a folded box means the area is inside it. The choice is kept in this browser.
 - Press Esc to cancel everything you picked. Boxes go back to how they were unfolded before you picked an area.
 
-The names come from docstrings, or from the comment above a function. The app reads the code without running it and uses no AI. It reads Python only, and leaves out calls inside external packages and functions looked up by name at run time.
+The names come from docstrings, or from the comment above a function. The app reads the code without running it and uses no AI. It leaves out calls inside external packages and functions looked up by name at run time.
+
+It reads Python, and JavaScript and TypeScript, including JSX and the scripts inside HTML pages. A repository that mixes them gets one map. When a page calls an address such as `/api/items/3` and the same repository has the server function for it, the step is marked **Request** and the map continues into the server code, also from JavaScript to Python.
 
 ### Debug on the workflow map
 
@@ -94,13 +96,13 @@ Press **Debug** on the workflow map.
 
 | Tab | What to do | What you see |
 |---|---|---|
-| **Error log** | Paste a log with a Python `Traceback`, or choose the log file | The steps the error went through and where it broke. Repeats of the same error are counted together. |
+| **Error log** | Paste a log with a Python `Traceback` or a JavaScript error and its `at …` lines, from Node or the browser console, or choose the log file | The steps the error went through and where it broke. Repeats of the same error are counted together. |
 | **Run recording** | Record a run as below, then choose the file | The steps that ran, how often and for how long. Steps that did not run are faded. |
 | **VS Code folder** | Enter the folder you work in, once per repository | **Open in VS Code** on a step opens that function in your folder. |
 
 **Clear marks** removes the marks. Logs and recordings stay in this browser tab; the app does not save them. Opening VS Code works only in a browser on the PC that runs the app.
 
-To record a run, download `vibe_record.py` from the **Run recording** tab, put it in the repository folder, and run your program through it:
+**Run recording** works for Python programs only. To record a run, download `vibe_record.py` from the **Run recording** tab, put it in the repository folder, and run your program through it:
 
 ```bash
 python vibe_record.py scripts/run.py --your --options

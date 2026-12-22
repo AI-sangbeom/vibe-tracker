@@ -278,6 +278,7 @@
         s.alt && ['cond', t`택1`, t`같은 자리의 후보 ${s.alt}개 가운데 설정이나 상태에 맞는 것이 실행됨`],
         s.how === 'background' && ['aside', t`별도`, t`별도 스레드 · 작업에서 동시에 실행`],
         s.how === 'callback' && ['aside', t`콜백`, t`함수를 넘겨 두고, 받은 쪽이 필요할 때 부름`],
+        s.how === 'request' && ['aside', t`요청`, t`HTTP 요청을 보내 서버의 이 함수를 부름`],
         s.phase === 'error' && ['fail', t`오류`, t`오류가 났을 때 실행`],
         s.phase === 'finally' && ['aside', t`마침`, t`끝날 때 언제나 실행`],
         item.again && ['aside', t`재귀`, t`위쪽 단계로 다시 돌아가므로 더 펼치지 않음`]
@@ -456,12 +457,18 @@
         <div class="muted">${areas.length ? `${t`기능 맵과 같은 색입니다. 기능 문서에 적히지 않은 파일은 회색입니다.`} ` + (autoOpen ? t`누르면 그 분야의 단계만 펼쳐집니다.` : t`누르면 그 분야와, 그 분야가 안에 있는 상위 단계만 또렷하게 보입니다. 접힌 상자의 색 점은 안에 그 분야가 있다는 뜻입니다.`) + ` ${t`Ctrl + 클릭으로 여러 개를 고르고, ESC로 취소합니다.`}` : t`기능 문서가 없는 저장소라 모두 회색입니다. 기능 맵에서 문서를 만들면 색이 나뉩니다.`}</div>`;
     }
 
+    // 'Python 24개, JavaScript · TypeScript 16개'
+    const languagesText = (found) => Object.entries(found.languages).map(([name, count]) => `${name} ${t`${count}개`}`).join(', ');
+    const missingHtml = (found) => Object.entries(found.missing).map(([name, packages]) =>
+      `<div class="box" style="color:var(--warn-text);">${t`${name} 파일도 있지만 읽는 데 필요한 패키지가 없습니다. Python 3.10 이상에서 <code>python -m pip install ${packages}</code>를 실행한 뒤 서버를 다시 켜 주세요.`}</div>`).join('');
+
     function inspectRoot() {
-      const { entries, file_count: files, failed_files: failed } = flow;
+      const { entries, failed_files: failed } = flow;
       return `
         ${debug.panelHtml()}
         <h2 style="font-size:1rem; color:var(--accent);">${esc(repo.name)}</h2>
-        <div class="box">${t`진입점 ${entries.length}개 · 이어지는 함수와 클래스 ${Object.keys(flow.nodes).length}개<br>읽은 파이썬 파일 ${files}개`}</div>
+        <div class="box">${t`진입점 ${entries.length}개 · 이어지는 함수와 클래스 ${Object.keys(flow.nodes).length}개`}<br>${t`읽은 파일:`} ${languagesText(flow)}</div>
+        ${missingHtml(flow)}
         <div class="muted">${t`진입점(실행을 시작하는 파일)에서 바깥으로 갈수록 안쪽 단계입니다. 번호는 코드에 적힌 순서입니다. 상자를 누르면 펼쳐지고, 고른 상자를 한 번 더 누르면 접힙니다. 마우스 오른쪽 버튼으로 누르면 갈 수 있는 곳이 목록으로 나옵니다.`}</div>
         ${areasHtml()}
         <div class="box" style="display:grid; grid-template-columns:auto 1fr; gap:5px 9px; align-items:center;">
@@ -470,6 +477,7 @@
           <span class="tag cond">${t`택1`}</span><span>${t`여러 후보 가운데 하나`}</span>
           <span class="tag aside">${t`별도`}</span><span>${t`다른 스레드 · 작업에서 동시에`}</span>
           <span class="tag aside">${t`콜백`}</span><span>${t`넘겨 둔 함수를 나중에 부름`}</span>
+          <span class="tag aside">${t`요청`}</span><span>${t`HTTP 요청으로 서버를 부름`}</span>
           <span class="tag aside">${t`마침`}</span><span>${t`끝날 때 언제나`}</span>
           <span class="tag fail">${t`오류`}</span><span>${t`오류가 났을 때`}</span>
         </div>
@@ -747,9 +755,9 @@
       Object.entries(flow.nodes).forEach(([from, n]) => n.steps.forEach(s => (callers[s.to] ||= new Set()).add(from)));
       if (!flow.entries.length) {
         clearMap();
-        page.showEmpty(repo, `<div class="box">${found.file_count
-          ? t`파이썬 파일 ${found.file_count}개를 읽었지만, 실행을 시작하는 곳(<code>if __name__ == '__main__'</code>, HTTP 경로, 명령)을 찾지 못했습니다.`
-          : t`이 저장소에는 파이썬 코드가 없습니다. 워크플로 맵은 지금 파이썬 코드만 읽습니다.`}</div>`);
+        page.showEmpty(repo, (Object.keys(found.languages).length
+          ? `<div class="box">${t`코드를 읽었지만(${languagesText(found)}) 실행을 시작하는 곳을 찾지 못했습니다. <code>if __name__ == '__main__'</code>, 맨 위에서 바로 실행되는 스크립트, HTTP 경로, 명령을 찾습니다.`}</div>`
+          : Object.keys(found.missing).length ? '' : `<div class="box">${t`이 저장소에는 읽을 수 있는 코드가 없습니다. 워크플로 맵은 파이썬과 자바스크립트 · 타입스크립트를 읽습니다.`}</div>`) + missingHtml(found));
         return;
       }
       readAreas();

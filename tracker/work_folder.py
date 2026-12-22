@@ -9,8 +9,8 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import quote
 
-from . import config
-from .code_flow import FUNCTION_NODES, has_main_guard
+from . import config, flow_js
+from .flow_python import FUNCTION_NODES, has_main_guard
 
 
 def same_repository(folder: Path, github_name: str) -> bool:
@@ -81,6 +81,27 @@ def find_line(text: str, name: str, line: int, code: str = "") -> Tuple[int, boo
         first, last, start = node.lineno, node.end_lineno, node.lineno
     elif not code:
         start = next((n.lineno for n in tree.body if isinstance(n, ast.If) and has_main_guard(ast.Module([n], []))), fallback)
+    return pin(lines, first, last, start, line, code)
+
+
+def find_js_line(folder: Path, path: str, name: str, line: int, code: str = "") -> Tuple[int, bool]:
+    """자바스크립트 · 타입스크립트의 find_line."""
+    lines = (folder / path).read_text(encoding="utf-8-sig", errors="replace").splitlines()
+    fallback = max(1, min(line, len(lines) or 1))
+    if not name:
+        return pin(lines, 1, len(lines), fallback, line, code)
+    try:
+        found = [d for d in flow_js.list_definitions(folder, path) if d[0] == name] if not flow_js.missing() else []
+    except OSError:
+        found = []
+    if not found:
+        return fallback, False
+    _, first, last = min(found, key=lambda d: abs(d[1] - line))
+    return pin(lines, first, last, first, line, code)
+
+
+def pin(lines: List[str], first: int, last: int, start: int, line: int, code: str) -> Tuple[int, bool]:
+    """first ~ last 줄에서 code 와 같은 줄. code 가 없으면 start."""
     if code:
         same = [n for n in range(first, last + 1) if lines[n - 1].strip() == code.strip()]
         if same:
@@ -109,6 +130,8 @@ def locate(folder: Path, path: str, name: str, line: int, code: str = "") -> Dic
     at, found = max(1, line), True
     if full.suffix == ".py":
         at, found = find_line(full.read_text(encoding="utf-8-sig", errors="replace"), name, line, code)
+    elif full.suffix in (*flow_js.EXTENSIONS, ".html"):
+        at, found = find_js_line(root, full.relative_to(root).as_posix(), name, line, code)
     elif full.suffix == ".md" and name:
         heading = find_heading(full.read_text(encoding="utf-8-sig", errors="replace"), name)
         at, found = heading or at, bool(heading)
