@@ -259,7 +259,7 @@ function fileHistoryHtml(repo, path) {
     <div class="sec-title">${t`이 파일의 이슈 (${ids.length}건)`}</div>
     <div>${ids.map(id => {
       const iss = issues[id] || { title: '', status: '' };
-      return `<a class="card" href="/workspace?repo_id=${repo.id}&issue_id=${encodeURIComponent(id)}"><b>[${esc(id)}]</b> ${esc(iss.title)} <span class="pill ${isClosedIssue(iss) ? 'pill-ok' : 'pill-warn'}">${esc(statusLabel(iss))}</span></a>`;
+      return `<a class="card" href="/workspace?repo_id=${repo.id}&issue_id=${encodeURIComponent(id)}"><b>[${esc(id)}]</b> ${esc(iss.title)} ${statusPill(iss)}</a>`;
     }).join('') || `<div class="box muted">${t`이 파일에 연결된 이슈가 없습니다.`}</div>`}</div>
     <div class="sec-title">${t`이 파일을 고친 최근 커밋`}</div>
     <div>${file.recent_commits.map(c => `<div class="box" style="margin-bottom:8px;"><code>${esc(c.hash)}</code> <span class="muted">${esc(c.date)}</span><div>${esc(c.message)}</div></div>`).join('')
@@ -274,22 +274,25 @@ function pickRepo(repos) {
     || repos.reduce((best, r) => recorded(r) > recorded(best) ? r : best);
 }
 
-/* 이슈 맵 · 기능 맵이 똑같이 쓰는 틀: 왼쪽 사이드바, 저장소 선택과 화면 탭, 동기화가 끝나면 다시 그리기.
+/* 이슈 맵 · 기능 맵이 똑같이 쓰는 틀: 왼쪽 사이드바, 지금 저장소와 화면 탭, 동기화가 끝나면 다시 그리기.
    load(id) 는 그 저장소를 읽어 그리는 함수입니다. 읽은 저장소를 page.watchSync(repo) 에 넘기면 동기화를 지켜보고,
    그릴 것이 없으면 page.showEmpty(repo, 안내) 를 부릅니다. page.open(id) 는 그 저장소를 다시 읽어 그립니다. */
 function createMapPage({ view, load }) {
   let currentId = null;
   let syncWatch = null;
+  let repoList = [];
 
-  function fillSelect(repos) {
-    $('repoSelect').innerHTML = repos.map(r =>
-      `<option value="${r.id}" ${r.id === currentId ? 'selected' : ''}>${esc(r.name)} (${esc(r.branch || t`기본`)})</option>`).join('');
+  function paintRepoLabel() {
+    const repo = repoList.find(r => r.id === currentId);
+    const branch = repo && (repo.branch || t`기본`);
+    $('repoLabel').innerHTML = repo ? `<b>${esc(repo.name)}</b><span class="pill pill-info">${esc(branch)}</span>` : '';
+    $('repoLabel').title = repo ? `${repo.name} (${branch})` : '';
   }
 
   async function open(id) {
     currentId = id;
     syncWatch = null;
-    $('repoSelect').value = id;
+    paintRepoLabel();
     sidebar.markCurrent();
     linkPagesTo(id);
     history.replaceState(null, '', `?repo_id=${id}`);
@@ -304,9 +307,8 @@ function createMapPage({ view, load }) {
   }
 
   const sidebar = createSidebar({
-    storeKey: 'vibe_tracker_map_sidebar_open',
     getCurrentId: () => currentId,
-    onList: fillSelect,
+    onList: (repos) => { repoList = repos; paintRepoLabel(); },
     onPick: async (id) => {
       await reopen(id);
     }
@@ -357,7 +359,6 @@ function createMapPage({ view, load }) {
 
   async function start() {
     slidePageTabs();
-    $('repoSelect').addEventListener('change', (e) => open(Number(e.target.value)));
     new ResizeObserver(view.refit).observe(document.querySelector('.canvas-wrap'));   // 사이드바가 움직이는 동안 지도도 함께 맞춤
     const repos = await sidebar.load();
     if (repos && repos.length) {

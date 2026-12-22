@@ -18,7 +18,7 @@ The app translates its own text, not yours: issues, commits and feature docs app
 
 <img src="images/sidebar.webp" width="300" alt="Sidebar with the current repository, the form for connecting a repository, and the list of tracked repositories">
 
-Use the **Connect a repository** form in the sidebar. If the sidebar is closed, open it with **☰**.
+Use the **Connect a repository** form in the sidebar. If the sidebar is closed, open it with **☰**; it stays open or closed on every page.
 
 1. Enter a Git URL, or the path of a folder on the PC that runs the app.
 2. Enter a branch if you don't want the default one.
@@ -158,9 +158,11 @@ Open **Work details** at the top left, or click an issue on the feature map.
 
 The numbers at the top are all issues, the share signed off, the issues not signed off yet, and hotspot files (files touched by two or more issues, Markdown files not counted).
 
+Drag the bar between the list and the details to change their widths; double-click it to go back to the default. All five tabs share the width, and it is kept in this browser.
+
 **Theme** at the top right switches between three dark themes and a light one (**Light**). The choice applies to every page and is kept in this browser.
 
-Pick an issue on the left to read it. The details have three tabs:
+Pick an issue on the left to read it. Each status has its own color. The details have three tabs:
 
 - **Content** opens first: symptoms, cause, fix, checks and the other sections of the issue.
 - **Linked commits** lists its commits. The code change of the latest commit that touched code opens by itself.
@@ -204,8 +206,8 @@ Recent commits with their code changes. **Record as an issue** turns a commit in
 
 ### Statistics (tab 4)
 
-- **Top left:** how often each file changed in the last 7, 14 or 30 days, or overall (**All**). Click a file to see its history.
-- **Files that change together (co-change)**: files that tend to change together.
+- **Left:** how often each file changed in the last 7, 14 or 30 days, or overall (**All**). Click a file to see its history on the right. Click a commit there and its diff opens right below it; click again to close it.
+- **Files that change together (co-change)**, further down on the left: files that tend to change together.
 
 Markdown files (`.md`) are left out of this tab.
 

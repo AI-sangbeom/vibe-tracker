@@ -10,6 +10,7 @@ const esc = (v) => String(v ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<
 const isClosedIssue = (iss) => DONE_STATUSES.includes((iss || {}).status);
 const isSyncing = (repo) => ['syncing', 'pending'].includes(repo.status);
 const statusLabel = (iss) => iss.status === 'undocumented' ? t`문서 미작성` : tMsg(iss.status);
+const statusPill = (iss) => `<span class="pill pill-status" data-status="${esc(iss.status)}">${esc(statusLabel(iss))}</span>`;   // 색은 common.css
 
 // 브라우저에 저장한 값. 저장이 막힌 브라우저에서도 화면은 그대로 쓸 수 있습니다.
 function readStore(key, fallback = null) {

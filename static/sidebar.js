@@ -1,11 +1,12 @@
 /* 왼쪽 사이드바: 지금 보는 저장소와 브랜치 · 저장소 연결 · 추적 중인 저장소와 삭제 · AI 키와 가이드 · 열고 닫기. 모든 화면이 함께 씁니다.
    static/app_dialogs.js 를 먼저 불러와야 합니다. 페이지에 <aside id="sidebar"> 와 ☰ 버튼(#sidebarToggleBtn)이 있어야 합니다.
 
-   storeKey        열고 닫은 상태를 기억할 이름 (화면마다 따로 기억)
    getCurrentId()  지금 보고 있는 저장소
    onPick(id)      저장소를 눌렀거나, 새로 등록했거나, 브랜치를 바꿨을 때
    onList(repos)   저장소 목록을 새로 읽었을 때 */
-function createSidebar({ storeKey, getCurrentId, onPick, onList = () => {} }) {
+const SIDEBAR_OPEN_KEY = 'vibe_tracker_sidebar_open';   // 열고 닫은 상태. 모든 화면이 함께 씁니다.
+
+function createSidebar({ getCurrentId, onPick, onList = () => {} }) {
   $('sidebar').innerHTML = `<div class="sidebar-in">
     <div class="brand">
       <h1>Vibe Coding Control</h1>
@@ -185,8 +186,10 @@ function createSidebar({ storeKey, getCurrentId, onPick, onList = () => {} }) {
     const open = document.body.classList.contains('sidebar-closed');
     document.body.classList.add('sidebar-animate');
     show(open);
-    writeStore(storeKey, open);
+    writeStore(SIDEBAR_OPEN_KEY, open);
   });
-  show(readStore(storeKey, true));
+  const restore = () => show(readStore(SIDEBAR_OPEN_KEY, true));
+  restore();
+  window.addEventListener('pageshow', (e) => { if (e.persisted) restore(); });   // '뒤로'로 돌아오면 화면이 떠날 때 모습 그대로 나옵니다.
   return { load, show, markCurrent: paint };
 }

@@ -81,7 +81,7 @@
     <aside id="sidebar"></aside>
     <section class="map-main">
       <div class="map-tools">
-        <select id="repoSelect" aria-label="저장소 선택"></select>
+        <div id="repoLabel"></div>
         <input id="searchInput" type="search" placeholder="기능 이름 검색..." aria-label="기능 검색" />
         <button id="issueOnlyBtn" type="button" aria-pressed="false">이슈 있는 기능만</button>
         <button id="codeBtn" type="button" aria-pressed="false" title="모든 기능의 관련 코드를 맵에 펼칩니다. 기능 하나만 보려면 그 기능을 누르세요">코드 모두 보기</button>
@@ -312,7 +312,7 @@
     // ── 오른쪽 상세 ──
     const issueCards = (ids) => ids.map(id => {
       const iss = issuesMap[id] || { title: '', status: '' };
-      return `<a class="card" href="/workspace?repo_id=${repoId}&issue_id=${encodeURIComponent(id)}"><b>[${esc(id)}]</b> ${esc(iss.title)} <span class="pill ${isDone(id) ? 'pill-ok' : 'pill-warn'}">${esc(tMsg(iss.status))}</span></a>`;
+      return `<a class="card" href="/workspace?repo_id=${repoId}&issue_id=${encodeURIComponent(id)}"><b>[${esc(id)}]</b> ${esc(iss.title)} ${statusPill(iss)}</a>`;
     }).join('');
     const sortIssues = (ids) => [...ids].sort((a, b) => isDone(a) - isDone(b) || a.localeCompare(b));
 

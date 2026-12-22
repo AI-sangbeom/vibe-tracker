@@ -171,17 +171,11 @@
     .bar-row:last-child { border-bottom: none; }
     .bar-row:hover, .bar-row.selected { background: var(--accent-soft); }
 
-    .bar-top {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-size: 0.81rem;
-      margin-bottom: 6px;
-      gap: 8px;
-    }
+    .bar-name { font-size: 0.81rem; font-weight: 700; word-break: break-all; margin-bottom: 5px; }
+    .bar-line { display: flex; align-items: center; gap: 10px; }
 
     .bar-track {
-      width: 100%;
+      flex: 1;
       height: 12px;
       background: var(--track);
       border-radius: 999px;
@@ -195,17 +189,12 @@
       border-radius: 999px;
     }
 
-    .hist-item {
-      padding: 9px 10px;
-      border: 1px solid var(--border);
-      background: var(--well);
-      border-radius: var(--radius-sm);
-      margin-top: 8px;
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-start;
-      gap: 10px;
-    }
+    .hist-item { border: 1px solid var(--border); background: var(--well); border-radius: var(--radius-sm); margin-top: 8px; }
+    .hist-item.open { border-color: var(--accent); }
+    .hist-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; padding: 9px 10px; border-radius: inherit; cursor: pointer; }
+    .hist-row:hover { background: rgba(148, 163, 184, 0.09); }
+    .hist-row button { flex-shrink: 0; }
+    .hist-item .commit-view { margin: 0 10px 10px; }
 
     .conn-list {
       display: flex;
@@ -244,17 +233,17 @@
 
     .tab-split {
       display: grid;
-      grid-template-columns: 380px 1fr;
-      gap: 16px;
+      grid-template-columns: minmax(min-content, min(var(--nav-width, var(--nav-default, 380px)), 100% - 376px)) 16px minmax(0, 1fr);   /* 목록(버튼과 제목이 잘리지 않을 만큼은 남김) · 손잡이 · 내용(360px 은 남김) */
       align-items: start;
     }
+    .stats-split { --nav-default: clamp(270px, 26vw, 380px); }
 
-    .analytics-grid {
-      display: grid;
-      grid-template-columns: 1.25fr 1fr;
-      gap: 16px;
-      align-items: start;
-    }
+    /* 두 칸 사이를 끌어 너비를 바꾸는 손잡이. 길게 내려도 손잡이 표시가 화면에 남습니다. */
+    .split-handle { align-self: stretch; cursor: col-resize; touch-action: none; border-radius: 8px; }
+    .split-handle::before { content: ''; display: block; position: sticky; top: 40vh; width: 4px; height: 48px; margin: 0 auto; border-radius: 999px; background: var(--border); }
+    .split-handle:hover::before, .split-handle:focus-visible::before, .split-handle.dragging::before { background: var(--accent); }
+    .split-handle:focus { outline: none; }
+    body:has(.split-handle.dragging) { cursor: col-resize; user-select: none; }
 
     .nav-scroll {
       max-height: 540px;
@@ -267,8 +256,10 @@
     .to-top[hidden] { display: none; }
 
     /* 왼쪽 목록은 화면을 내려도 따라옵니다. 높이는 fitNavCard 가 화면에 맞춥니다. */
-    .tab-split > .card:first-child { position: sticky; top: 0; display: flex; flex-direction: column; max-height: var(--nav-height, 700px); }
+    .tab-split > .card:first-child { min-width: 280px; position: sticky; top: 0; display: flex; flex-direction: column; max-height: var(--nav-height, 700px); }
     .tab-split > .card:first-child > * { flex-shrink: 0; }
+    .tab-split > .card:first-child > :is(h3, .scope-tabs) > * { white-space: nowrap; flex-shrink: 0; }
+    .tab-split > .card:first-child > .nav-scroll { contain: inline-size; }   /* 목록의 글은 줄이 바뀌므로 최소 너비를 정할 때 뺍니다 */
     .tab-split > .card:first-child > .nav-scroll { flex: 0 1 auto; min-height: 0; max-height: none; }
 
     .sticky-detail {
@@ -389,11 +380,12 @@
 
     @media (max-width: 1060px) {
       .main-tabs { grid-template-columns: repeat(2, 1fr); }
-      .analytics-grid { grid-template-columns: 1fr; }
     }
 
     @media (max-width: 980px) {
       .kpi-grid, .tab-split, .main-tabs { grid-template-columns: 1fr; }
+      .tab-split { row-gap: 16px; }
+      .split-handle { display: none; }
       .nav-scroll, .tab-split > .card:first-child > .nav-scroll { max-height: 280px; }
       .sticky-detail, .tab-split > .card:first-child { position: static; max-height: none; }
     }
@@ -443,6 +435,8 @@
     const SORT_STORAGE_KEY = 'vibe_tracker_issue_sort';
     const SCOPE_STORAGE_KEY = 'vibe_tracker_issue_scope';
     const ISSUE_SCOPES = { all: t`모든 이슈`, open: t`미해결 이슈`, closed: t`닫힌 이슈` };
+    const NAV_WIDTH_STORAGE_KEY = 'vibe_tracker_nav_width';
+    const SPLIT_HANDLE = `<div class="split-handle" role="separator" aria-orientation="vertical" tabindex="0" aria-label="${t`좌우 너비 조절`}" title="${t`끌어서 좌우 너비 조절 · 두 번 누르면 처음 너비로`}"></div>`;
     let issueSortMode = localStorage.getItem(SORT_STORAGE_KEY) || 'issue_desc';
     let issueScope = localStorage.getItem(SCOPE_STORAGE_KEY);
     if (!ISSUE_SCOPES[issueScope]) issueScope = 'all';
@@ -493,7 +487,6 @@
     }
 
     const sidebar = createSidebar({
-      storeKey: 'vibe_tracker_sidebar_open',
       getCurrentId: () => currentRepoId,
       onPick: (id) => selectRepo(id)
     });
@@ -761,6 +754,7 @@
               <input id="issueFilterInput" placeholder="${t`이슈 번호 또는 제목 검색...`}" />
               <div class="nav-scroll" id="issueNavList"></div>
             </div>
+            ${SPLIT_HANDLE}
             <div class="card sticky-detail" id="issueDetailCard"></div>
           </div>
         `;
@@ -788,7 +782,7 @@
                 <div style="font-size:0.83rem; font-weight:700;">[${esc(iss.issue_id)}] ${esc(iss.title)}</div>
                 <div class="repo-meta">${t`커밋 ${(iss.commits || []).length}건`}${connCount ? ` · ${t`연결 이슈 ${connCount}건`}` : ''}${iss.verified ? ` · ${t`이해완료`}` : ''}</div>
               </div>
-              <span class="pill ${isClosedIssue(iss) ? 'pill-ok' : 'pill-warn'}">${esc(statusLabel(iss))}</span>
+              ${statusPill(iss)}
             `;
             row.addEventListener('click', () => {
               document.querySelectorAll('#issueNavList .row').forEach(r => r.classList.remove('selected'));
@@ -831,6 +825,7 @@
               <h3><span>${t`최근 커밋`}</span><span class="card-sub">${t`선택 시 Diff 표시`}</span></h3>
               <div class="nav-scroll" id="commitNavList"></div>
             </div>
+            ${SPLIT_HANDLE}
             <div class="card sticky-detail" id="commitDetailCard"><h3><span>${t`코드 Diff &amp; AI 브리핑`}</span><span class="card-sub">${t`넓은 뷰어`}</span></h3></div>
           </div>
         `;
@@ -867,6 +862,7 @@
               <input id="fileFilterInput" placeholder="${t`파일 경로 검색...`}" />
               <div class="nav-scroll" id="fileNavList"></div>
             </div>
+            ${SPLIT_HANDLE}
             <div class="card sticky-detail" id="fileDetailCard"><h3><span>${t`에이전트 안전 지시서`}</span><span class="card-sub">${t`과거 맥락 포함`}</span></h3></div>
           </div>
         `;
@@ -926,40 +922,37 @@
       const couplings = currentRepoData.couplings || [];
 
       wrap.innerHTML = `
-        <div class="analytics-grid">
-          <div>
-            <div class="card">
-              <h3>
-                <span>${t`기간별 파일 수정 횟수 막대 그래프`}</span>
-                <div class="period-pills" role="group" aria-label="${t`기간 선택`}">
-                  <button class="period-btn ${analyticsPeriod === '7d' ? 'active' : ''}" data-period="7d" type="button">${t`7일`}</button>
-                  <button class="period-btn ${analyticsPeriod === '14d' ? 'active' : ''}" data-period="14d" type="button">${t`14일`}</button>
-                  <button class="period-btn ${analyticsPeriod === '30d' ? 'active' : ''}" data-period="30d" type="button">${t`30일`}</button>
-                  <button class="period-btn ${analyticsPeriod === 'all' ? 'active' : ''}" data-period="all" type="button">${t`전체`}</button>
-                </div>
-              </h3>
-              <div class="repo-meta" style="margin-bottom:10px;">
-                ${t`막대 또는 파일을 클릭하면 우측에서 해당 파일의 <b>커밋별 변경 이력</b>과 <b>Diff</b>를 바로 볼 수 있습니다.`}
+        <div class="tab-split stats-split">
+          <div class="card">
+            <h3 style="flex-wrap:wrap;">
+              <span>${t`기간별 파일 수정 횟수 막대 그래프`}</span>
+              <div class="period-pills" role="group" aria-label="${t`기간 선택`}">
+                <button class="period-btn ${analyticsPeriod === '7d' ? 'active' : ''}" data-period="7d" type="button">${t`7일`}</button>
+                <button class="period-btn ${analyticsPeriod === '14d' ? 'active' : ''}" data-period="14d" type="button">${t`14일`}</button>
+                <button class="period-btn ${analyticsPeriod === '30d' ? 'active' : ''}" data-period="30d" type="button">${t`30일`}</button>
+                <button class="period-btn ${analyticsPeriod === 'all' ? 'active' : ''}" data-period="all" type="button">${t`전체`}</button>
               </div>
-              <div id="periodChartList"></div>
+            </h3>
+            <div class="repo-meta">
+              ${t`막대 또는 파일을 클릭하면 우측에서 해당 파일의 <b>커밋별 변경 이력</b>과 <b>Diff</b>를 바로 볼 수 있습니다.`}
             </div>
+            <div class="nav-scroll">
+              <div id="periodChartList"></div>
 
-            <div class="card">
-              <h3><span>${t`동시 변경 결합도 (Co-change)`}</span><span class="card-sub">${t`같이 고쳐지는 파일 쌍`}</span></h3>
+              <h3 style="margin-top:26px; flex-wrap:wrap;"><span>${t`동시 변경 결합도 (Co-change)`}</span><span class="card-sub">${t`같이 고쳐지는 파일 쌍`}</span></h3>
               ${couplings.length ? couplings.map(c => `
-                <div class="row" style="cursor:default;">
-                  <div style="font-size:0.81rem;"><b>${esc(c.file_a)}</b> ↔ <b>${esc(c.file_b)}</b></div>
-                  <span class="pill pill-info">${t`${c.count}회 동시 수정`}</span>
+                <div class="row pair" style="cursor:default;">
+                  <div style="font-size:0.81rem; overflow-wrap:anywhere;"><b>${esc(c.file_a)}</b><br>↔ <b>${esc(c.file_b)}</b></div>
+                  <span class="pill pill-info" style="flex-shrink:0;">${t`${c.count}회 동시 수정`}</span>
                 </div>
               `).join('') : `<div class="repo-meta">${t`이슈 커밋에서 함께 수정된 파일 쌍 데이터가 아직 없습니다.`}</div>`}
             </div>
           </div>
 
-          <div class="sticky-detail">
-            <div class="card" id="periodDetailCard">
-              <h3><span>${t`파일 변경 이력`}</span><span class="card-sub">${t`클릭 연동`}</span></h3>
-              <div class="box warn">${t`왼쪽 그래프에서 파일을 클릭하면 해당 파일의 변경 이력 목록과 Diff 보기 버튼이 나타납니다.`}</div>
-            </div>
+          ${SPLIT_HANDLE}
+          <div class="card" id="periodDetailCard">
+            <h3><span>${t`파일 변경 이력`}</span><span class="card-sub">${t`클릭 연동`}</span></h3>
+            <div class="box warn">${t`왼쪽 그래프에서 파일을 클릭하면 해당 파일의 변경 이력 목록과 Diff 보기 버튼이 나타납니다.`}</div>
           </div>
         </div>
       `;
@@ -983,12 +976,10 @@
         const row = document.createElement('div');
         row.className = 'bar-row' + (idx === 0 ? ' selected' : '');
         row.innerHTML = `
-          <div class="bar-top">
-            <span style="font-weight:700; word-break:break-all;">${idx + 1}. ${esc(item.path)}</span>
+          <div class="bar-name">${idx + 1}. ${esc(item.path)}</div>
+          <div class="bar-line">
+            <div class="bar-track"><div class="bar-fill" style="width:${pct}%;"></div></div>
             <span class="pill pill-info">${t`${item.commits}회 수정`} · +${item.added}/-${item.deleted}</span>
-          </div>
-          <div class="bar-track">
-            <div class="bar-fill" style="width:${pct}%;"></div>
           </div>
         `;
         row.addEventListener('click', () => {
@@ -1045,7 +1036,6 @@
 
         <div style="margin-top:12px; font-size:0.82rem; font-weight:700;">${t`파일 변경 이력 (${historyList.length}건)`}</div>
         <div id="fileHistoryBox"></div>
-        <div id="fileHistoryDiffBox"></div>
       `;
 
       const histBox = document.getElementById('fileHistoryBox');
@@ -1057,28 +1047,32 @@
           div.className = 'hist-item';
           const issTags = (h.issues || []).map(id => `<span class="pill pill-warn" style="margin-left:4px;">${esc(id)}</span>`).join('');
           div.innerHTML = `
-            <div style="font-size:0.79rem;">
-              <div><span class="pill pill-info">${esc(h.hash)}</span> <strong>${esc(h.message)}</strong>${issTags}</div>
-              <div class="repo-meta">${esc(h.date)} · ${esc(h.author)} · <span style="color:var(--ok-text);">+${h.added}</span> / <span style="color:var(--danger-text);">-${h.deleted}</span></div>
+            <div class="hist-row">
+              <div style="font-size:0.79rem;">
+                <div><span class="pill pill-info">${esc(h.hash)}</span> <strong>${esc(h.message)}</strong>${issTags}</div>
+                <div class="repo-meta">${esc(h.date)} · ${esc(h.author)} · <span style="color:var(--ok-text);">+${h.added}</span> / <span style="color:var(--danger-text);">-${h.deleted}</span></div>
+              </div>
+              <button class="sec sm" type="button" aria-expanded="false">Diff <span aria-hidden="true">▾</span></button>
             </div>
+            <div hidden></div>
           `;
-          const diffBtn = document.createElement('button');
-          diffBtn.className = 'sec sm';
-          diffBtn.type="button";
-          diffBtn.textContent = 'Diff';
-          diffBtn.addEventListener('click', () => loadFileCommitDiff(h.hash, periodItem.path));
-          div.appendChild(diffBtn);
+          div.querySelector('.hist-row').addEventListener('click', () => {
+            if (!String(getSelection())) toggleHistoryDiff(div, h.hash, periodItem.path);   // 제목을 끌어서 복사할 때는 열지 않습니다.
+          });
           histBox.appendChild(div);
         });
       }
     }
 
-    async function loadFileCommitDiff(commitHash, filePath) {
-      const diffBox = document.getElementById('fileHistoryDiffBox');
-      if (!diffBox) return;
-      const box = document.createElement('div');
-      diffBox.replaceChildren(box);
-      await showCommit(box, commitHash, { filePath });
+    // 누른 커밋 바로 아래에 Diff 를 열고, 다시 누르면 닫습니다.
+    function toggleHistoryDiff(item, hash, filePath) {
+      const box = item.lastElementChild;
+      const open = item.classList.toggle('open');
+      box.hidden = !open;
+      const button = item.querySelector('button');
+      button.setAttribute('aria-expanded', open);
+      button.querySelector('span').textContent = open ? '▴' : '▾';
+      if (open) showCommit(box, hash, { filePath, showTitle: false });
     }
 
     // Diff 글. 실패하면 이유를 Diff 자리에 그대로 보여 줍니다.
@@ -1285,6 +1279,7 @@
             <input id="pullFilterInput" placeholder="${t`번호, 제목, 브랜치, 작성자 검색...`}" />
             <div class="nav-scroll" id="pullNavList"></div>
           </div>
+          ${SPLIT_HANDLE}
           <div class="card sticky-detail" id="pullDetailCard"></div>
         </div>
       `;
@@ -1666,6 +1661,49 @@
       });
     }
 
+    // ── 좌우 너비: 사이의 손잡이를 끌어 바꿉니다. 다섯 탭이 같은 너비를 쓰고 이 브라우저에 남습니다 ──
+    function setNavWidth(width) {
+      if (width) mainScroll.style.setProperty('--nav-width', `${width}px`);
+      else mainScroll.style.removeProperty('--nav-width');
+    }
+    // 화면에 실제로 놓인 너비(너무 좁거나 넓으면 CSS 가 막은 값)를 남깁니다.
+    function saveNavWidth(handle) {
+      const width = Math.round(handle.previousElementSibling.getBoundingClientRect().width);
+      setNavWidth(width);
+      writeStore(NAV_WIDTH_STORAGE_KEY, width);
+    }
+    function bindSplitHandle() {
+      setNavWidth(Number(readStore(NAV_WIDTH_STORAGE_KEY)) || null);
+      const on = (type, run) => mainScroll.addEventListener(type, (e) => {
+        const handle = e.target.closest('.split-handle');
+        if (handle) run(e, handle);
+      });
+      let grab = 0;   // 손잡이를 잡은 자리와 왼쪽 칸 끝의 차이
+      on('pointerdown', (e, handle) => {
+        if (e.button !== 0) return;
+        grab = e.clientX - handle.previousElementSibling.getBoundingClientRect().right;
+        handle.setPointerCapture(e.pointerId);
+      });
+      on('pointermove', (e, handle) => {
+        if (!handle.hasPointerCapture(e.pointerId)) return;
+        handle.classList.add('dragging');
+        setNavWidth(Math.max(1, e.clientX - grab - handle.parentElement.getBoundingClientRect().left));
+      });
+      on('lostpointercapture', (e, handle) => {
+        if (!handle.classList.contains('dragging')) return;
+        handle.classList.remove('dragging');
+        saveNavWidth(handle);
+      });
+      on('dblclick', () => { setNavWidth(null); writeStore(NAV_WIDTH_STORAGE_KEY, null); });
+      on('keydown', (e, handle) => {
+        const step = { ArrowLeft: -20, ArrowRight: 20 }[e.key];
+        if (!step) return;
+        e.preventDefault();
+        setNavWidth(handle.previousElementSibling.getBoundingClientRect().width + step);
+        saveNavWidth(handle);
+      });
+    }
+
     // ── 왼쪽 목록: 지금 보이는 자리에서 화면 아래까지만 채웁니다 ──
     const mainScroll = document.getElementById('mainScroll');
     function fitNavCard() {
@@ -1679,6 +1717,7 @@
       const hidden = mainScroll.getBoundingClientRect().top + 22 - split.getBoundingClientRect().top;
       if (hidden > 0) mainScroll.scrollTop -= hidden;
     }
+    bindSplitHandle();
     mainScroll.addEventListener('scroll', fitNavCard, { passive: true });
     window.addEventListener('resize', fitNavCard);
 
@@ -1690,7 +1729,7 @@
     toTopBtn.addEventListener('click', () => scrollers.forEach(el => el.scrollTo({ top: 0, behavior: 'smooth' })));
 
     new MutationObserver(fitNavCard).observe(mainScroll, { childList: true, subtree: true });
-    mainScroll.addEventListener('click', (e) => { if (e.target.closest('.tab-split .nav-scroll .row')) showDetailTop(); });
+    mainScroll.addEventListener('click', (e) => { if (e.target.closest('.tab-split .nav-scroll .row:not(.pair), .bar-row')) showDetailTop(); });
 
     // 적던 내용이 날아가지 않게, 이해 정리 팝업은 바깥을 눌러도 닫히지 않습니다.
     document.getElementById('closeUnderstandingBtn').addEventListener('click', closeUnderstandingModal);

@@ -22,7 +22,11 @@ button.primary, a.btn.primary { background: var(--accent); color: var(--on-accen
 button.danger { color: var(--danger-text); border-color: rgba(248, 113, 113, 0.45); }
 button.on { background: var(--accent); color: var(--on-accent); }
 
-#repoSelect { width: 215px; }
+/* 지금 보는 저장소와 브랜치 (바꾸는 것은 왼쪽 사이드바에서) */
+#repoLabel { display: flex; align-items: center; gap: 7px; min-width: 0; max-width: 320px; margin-right: 6px; font-size: 0.86rem; }
+#repoLabel:empty { display: none; }
+#repoLabel b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#repoLabel .pill { flex-shrink: 1; min-width: 40px; overflow: hidden; text-overflow: ellipsis; }
 
 #searchInput {
   width: 170px;

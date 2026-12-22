@@ -136,7 +136,7 @@ body[data-style="light"] {
 html { scrollbar-color: rgba(148, 163, 184, 0.45) transparent; }
 
 body {
-  font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Segoe UI", Roboto, sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Segoe UI", Roboto, "Noto Sans KR", "Noto Sans CJK KR", sans-serif;   /* sans-serif 는 화면 언어에 따라 다른 글꼴이 되므로, 그 앞에 한글 글꼴을 적어 두 언어를 같게 */
   background: radial-gradient(circle at top left, var(--accent-soft), transparent 36%), var(--bg);
   color: var(--text);
   height: 100vh;
@@ -144,6 +144,7 @@ body {
   line-height: 1.5;
 }
 
+button, input, select, textarea { font-family: inherit; }
 button:disabled { opacity: 0.5; cursor: default; filter: none; }
 
 .pill {
@@ -160,6 +161,16 @@ button:disabled { opacity: 0.5; cursor: default; filter: none; }
 .pill-hot { background: var(--danger-soft); color: var(--danger-text); }
 .pill-info { background: var(--accent-soft); color: var(--text); }
 .pill-ai { background: var(--ai-soft); color: var(--ai-text); }
+
+/* 이슈 상태 (statusPill). 상태마다 색이 다르고, 여기 없는 상태는 주황입니다. */
+.pill-status { --tone: var(--hue-9); background: color-mix(in srgb, var(--tone) 18%, transparent); color: color-mix(in srgb, var(--tone) 72%, var(--text)); }
+.pill-status:is([data-status="발생"], [data-status="open"]) { --tone: var(--hue-5); }
+.pill-status[data-status="원인 조사"] { --tone: var(--hue-4); }
+.pill-status[data-status="해결 중"] { --tone: var(--hue-1); }
+.pill-status[data-status="확인 필요"] { --tone: var(--hue-2); }
+.pill-status[data-status="보류"] { --tone: var(--hue-8); }
+.pill-status:is([data-status="완료"], [data-status="closed"], [data-status="done"], [data-status="resolved"]) { --tone: var(--hue-3); }
+.pill-status:is([data-status="취소"], [data-status="undocumented"]) { --tone: var(--hue-none); color: var(--muted); }
 
 /* 나란히 놓인 버튼 중 하나를 고르는 칸 (slideChoice). 강조 상자가 고른 버튼 자리로 미끄러져 갑니다. */
 .slide-group { position: relative; }
