@@ -20,6 +20,7 @@ import unittest
 import urllib.error
 import zipfile
 from collections import Counter
+from datetime import date
 from pathlib import Path
 from unittest import mock
 
@@ -719,7 +720,7 @@ class PageTest(unittest.TestCase):
 
 class UpdateCheckTest(unittest.TestCase):
     def setUp(self):
-        patcher = mock.patch.multiple(update_check, _latest_tag="", _ask_after=0.0)
+        patcher = mock.patch.multiple(update_check, _latest_tag="", _read_on=None, _ask_after=0.0)
         patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -729,7 +730,7 @@ class UpdateCheckTest(unittest.TestCase):
 
     def test_tells_only_about_newer_releases(self):
         for tag, newer in (("v1.10.0", True), ("v2.0.0", True), ("v1.9.0", False), ("v1.8.9", False), ("nightly", False)):
-            with self.subTest(tag), mock.patch.object(update_check, "_ask_after", 0.0):
+            with self.subTest(tag), mock.patch.object(update_check, "_read_on", None):
                 found, _, _ = self.check([{"tag_name": tag}])
                 self.assertEqual(found["latest"], tag if newer else "")
                 self.assertEqual(found["url"], f"https://github.com/{config.APP_REPO}/releases/tag/{tag}" if newer else "")
@@ -738,6 +739,18 @@ class UpdateCheckTest(unittest.TestCase):
         first, second, ask = self.check([{"tag_name": "v1.10.0"}])
         self.assertEqual(first, second)
         ask.assert_called_once_with(f"/repos/{config.APP_REPO}/releases/latest", "")
+
+    def test_asks_again_only_when_the_date_changes(self):
+        with mock.patch.object(update_check, "date") as day:
+            day.today.return_value = date(2026, 1, 1)
+            self.check([{"tag_name": "v1.9.0"}])
+            found, _, ask = self.check([{"tag_name": "v1.10.0"}])
+            self.assertEqual(found["latest"], "")
+            ask.assert_not_called()
+            day.today.return_value = date(2026, 1, 2)
+            found, _, ask = self.check([{"tag_name": "v1.10.0"}])
+            self.assertEqual(found["latest"], "v1.10.0")
+            ask.assert_called_once()
 
     def test_says_nothing_when_github_cannot_be_read(self):
         found, _, ask = self.check(HTTPException(status_code=502, detail="x"))

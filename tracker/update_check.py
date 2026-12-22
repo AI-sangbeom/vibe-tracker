@@ -5,20 +5,21 @@ from __future__ import annotations
 import re
 import threading
 import time
-from typing import Dict, Tuple
+from datetime import date
+from typing import Dict, Optional, Tuple
 
 from fastapi import HTTPException
 
 from . import config
 from .github_client import github_get
 
-# 화면을 열 때마다 GitHub 에 묻지 않게, 읽은 결과를 이만큼(초) 다시 씁니다. 읽지 못했으면 더 빨리 다시 묻습니다.
-KEEP_SECONDS = 3600
+# GitHub 에는 앱을 켰을 때 한 번, 그 뒤로는 날짜가 바뀌면 한 번만 묻습니다. 읽지 못했으면 이만큼(초) 지나 다시 묻습니다.
 RETRY_SECONDS = 600
 
 _lock = threading.Lock()
 _latest_tag = ""
 _notes: Dict[str, str] = {}   # 태그 → 바뀐 점
+_read_on: Optional[date] = None   # 마지막으로 읽은 날
 _ask_after = 0.0
 
 
@@ -29,13 +30,14 @@ def version_numbers(tag: str) -> Tuple[int, ...]:
 
 
 def read_latest_tag() -> str:
-    global _latest_tag, _ask_after
+    global _latest_tag, _read_on, _ask_after
     with _lock:
-        if time.monotonic() >= _ask_after:
+        today = date.today()
+        if _read_on != today and time.monotonic() >= _ask_after:
             try:
                 # 공개 저장소라 토큰 없이 읽습니다. 초안과 시험판(pre-release)은 나오지 않습니다.
                 _latest_tag = str(github_get(f"/repos/{config.APP_REPO}/releases/latest", "")["tag_name"])
-                _ask_after = time.monotonic() + KEEP_SECONDS
+                _read_on = today
             except (HTTPException, KeyError, TypeError):   # 인터넷이 안 되는 곳에서도 앱은 그대로 씁니다.
                 _ask_after = time.monotonic() + RETRY_SECONDS
         return _latest_tag
