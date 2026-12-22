@@ -13,6 +13,26 @@ log=$data/server.log
 pidfile=$data/server.pid
 options=$data/server.options   # The options used last time, one per line
 
+green= red= yellow= bold= dim= off=   # Colors only in a terminal
+if [ -t 1 ] && [ -z "$NO_COLOR" ] && [ "$TERM" != dumb ]; then
+  esc=$(printf '\033')
+  green="$esc[1;32m" red="$esc[1;31m" yellow="$esc[1;33m" bold="$esc[1m" dim="$esc[2m" off="$esc[0m"
+fi
+
+say() { printf '\n%s\n' "$1$2$off"; }   # The state in one line. $1: color, $2: text
+
+show_status() {   # The addresses the app printed when it last started, and the commands
+  echo
+  awk '/^This PC:/ { if (seen) text = ""; seen = 1; done = 0 } /Uvicorn running/ { done = 1 }
+       !done && !/^INFO/ { text = text "  " $0 "\n" } END { printf "%s", text }' "$log" |
+    sed "s|^\(  This PC: *\)\(http.*\)|\1$bold\2$off|"
+  printf '\n%s' "$dim"
+  echo "  vibetracker restart   restart it (you can give new options)"
+  echo "  vibetracker stop      stop it"
+  echo "  vibetracker log       show the log"
+  printf '%s\n' "$off"
+}
+
 open_page() {   # Does nothing over SSH or without a display.
   url=$(grep -ao 'http://localhost:[0-9]*' "$log" | tail -n 1)
   [ -n "$url" ] && [ -z "$SSH_CONNECTION" ] || return 0
@@ -44,8 +64,9 @@ case "$1" in
     if [ ! -f "$log" ]; then echo "There is no log yet."; exit 1; fi
     exec tail -n 40 -f "$log" ;;
   stop)
-    if [ -z "$pid" ]; then echo "Vibe Tracker is not running in the background."; exit 0; fi
-    if stop_server 50; then echo "Vibe Tracker has stopped."; else echo "It will stop when it finishes its current work."; fi
+    if [ -z "$pid" ]; then say "$yellow" "■ Vibe Tracker is not running"; echo; exit 0; fi
+    if stop_server 50; then say "$yellow" "■ Vibe Tracker has stopped"; else say "$yellow" "… Vibe Tracker will stop when it finishes its current work"; fi
+    echo
     exit 0 ;;
   restart)
     shift
@@ -57,15 +78,15 @@ case "$1" in
       set +f
     fi
     if [ -n "$pid" ]; then
-      if ! stop_server 150; then echo "Could not restart, because it is still finishing its current work. Try again in a moment."; exit 1; fi
+      if ! stop_server 150; then say "$red" "✘ Could not restart: Vibe Tracker is still finishing its current work. Try again in a moment."; echo; exit 1; fi
       restarted=1
       pid=
     fi ;;
 esac
 
 if [ -n "$pid" ]; then
-  echo "Vibe Tracker is already running. To restart it, with new options if you like, use vibetracker restart."
-  grep -aE 'PCs?:' "$log" | tail -n 2
+  say "$green" "✔ Vibe Tracker is already running"
+  show_status
   open_page
   exit 0
 fi
@@ -80,12 +101,15 @@ tries=0
 while kill -0 "$pid" 2> /dev/null && ! grep -qa 'Uvicorn running' "$log" && [ $tries -lt 75 ]; do sleep 0.2; tries=$((tries + 1)); done
 if ! kill -0 "$pid" 2> /dev/null; then
   rm -f "$pidfile"
-  echo "Could not start:"
+  say "$red" "✘ Vibe Tracker could not start"
+  echo
   tail -n 8 "$log"
   exit 1
 fi
 rm -f "$options"
 (umask 077; for option in "$@"; do printf '%s\n' "$option"; done > "$options")   # This can hold the password too.
-grep -av '^INFO' "$log"
-echo "Running in the background. Restart: vibetracker restart   Stop: vibetracker stop   Log: vibetracker log"
+if ! grep -qa 'Uvicorn running' "$log"; then say "$yellow" "… Vibe Tracker is still starting. Open the page in a moment."
+elif [ -n "$restarted" ]; then say "$green" "✔ Vibe Tracker has restarted"
+else say "$green" "✔ Vibe Tracker is running"; fi
+show_status
 [ -n "$restarted" ] || open_page   # After a restart, the page that is already open still works.

@@ -994,9 +994,12 @@ while :; do sleep 0.1; done
         (data / "server.options").unlink()
         command("restart")                                     # 옵션을 적어 두지 않던 버전으로 켠 것
         command("restart", "--local")
-        self.assertIn("vibetracker restart", command()[1])     # 이미 켜져 있을 때의 안내
-        command("stop")
-        command()
+        self.assertIn("✔ Vibe Tracker is already running", command()[1])
+        self.assertIn("■ Vibe Tracker has stopped", command("stop")[1])
+        self.assertIn("■ Vibe Tracker is not running", command("stop")[1])
+        started = command()[1]
+        self.assertIn("✔ Vibe Tracker is running", started)
+        self.assertNotIn("\033", started, "터미널이 아니면 색을 넣지 않음")
         kept = "[--port][9000][--pw][a b*'c]"
         self.assertEqual(starts.read_text().splitlines(), [kept, kept, "[--bad]", kept, "[--port][9000][--pw][a][b*'c]", "[--local]", ""])
 

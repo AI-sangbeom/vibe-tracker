@@ -93,8 +93,8 @@ if __name__ == "__main__":
 
     print(f"This PC:    http://localhost:{args.port}")
     if args.local:
-        print("Other PCs cannot connect. To let them, give --port and leave out --local."
-              + (" --pw has no effect here." if args.pw else ""), flush=True)
+        print("Other PCs:  off (to allow them, give --port and leave out --local)"
+              + ("\n            --pw has no effect here." if args.pw else ""), flush=True)
     else:
         password = get_access_password()
         print(f"Other PCs:  http://{get_lan_address()}:{args.port}   "
