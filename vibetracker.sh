@@ -23,7 +23,8 @@ say() { printf '\n%s\n' "$1$2$off"; }   # The state in one line. $1: color, $2: 
 
 show_status() {   # The addresses the app printed when it last started, and the commands
   echo
-  awk '/^This PC:/ { if (seen) text = ""; seen = 1; done = 0 } /Uvicorn running/ { done = 1 }
+  # An update from the page restarts the app in the same log, so keep only what follows the last start.
+  awk '/^This PC:/ && done { text = ""; done = 0 } /Uvicorn running/ { done = 1 }
        !done && !/^INFO/ { text = text "  " $0 "\n" } END { printf "%s", text }' "$log" |
     sed "s|^\(  This PC: *\)\(http.*\)|\1$bold\2$off|"
   printf '\n%s' "$dim"
