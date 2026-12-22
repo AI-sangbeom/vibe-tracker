@@ -44,6 +44,8 @@ The main page (`/`) shows the repository in the middle, its areas around it, and
 
 On all three maps, hold **Ctrl** and turn the mouse wheel to zoom, and drag with the right mouse button to move around. **Fit all** fits the whole map in the window again.
 
+Drag the edge of the right-hand panel to change its width; double-click the edge to go back to the default. The small **›** button on the edge closes the panel, and **‹** opens it again. All three maps share the width and whether it is open.
+
 Click a feature to see its details:
 
 <img src="images/feature-detail.webp" width="380" alt="Details of the Coupon codes feature: summary, settings, issues, related features and code">

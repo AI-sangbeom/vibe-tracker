@@ -238,13 +238,6 @@
     }
     .stats-split { --nav-default: clamp(270px, 26vw, 380px); }
 
-    /* 두 칸 사이를 끌어 너비를 바꾸는 손잡이. 길게 내려도 손잡이 표시가 화면에 남습니다. */
-    .split-handle { align-self: stretch; cursor: col-resize; touch-action: none; border-radius: 8px; }
-    .split-handle::before { content: ''; display: block; position: sticky; top: 40vh; width: 4px; height: 48px; margin: 0 auto; border-radius: 999px; background: var(--border); }
-    .split-handle:hover::before, .split-handle:focus-visible::before, .split-handle.dragging::before { background: var(--accent); }
-    .split-handle:focus { outline: none; }
-    body:has(.split-handle.dragging) { cursor: col-resize; user-select: none; }
-
     .nav-scroll {
       max-height: 540px;
       overflow-y: auto;
@@ -436,7 +429,6 @@
     const SCOPE_STORAGE_KEY = 'vibe_tracker_issue_scope';
     const ISSUE_SCOPES = { all: t`모든 이슈`, open: t`미해결 이슈`, closed: t`닫힌 이슈` };
     const NAV_WIDTH_STORAGE_KEY = 'vibe_tracker_nav_width';
-    const SPLIT_HANDLE = `<div class="split-handle" role="separator" aria-orientation="vertical" tabindex="0" aria-label="${t`좌우 너비 조절`}" title="${t`끌어서 좌우 너비 조절 · 두 번 누르면 처음 너비로`}"></div>`;
     let issueSortMode = localStorage.getItem(SORT_STORAGE_KEY) || 'issue_desc';
     let issueScope = localStorage.getItem(SCOPE_STORAGE_KEY);
     if (!ISSUE_SCOPES[issueScope]) issueScope = 'all';
@@ -1661,49 +1653,6 @@
       });
     }
 
-    // ── 좌우 너비: 사이의 손잡이를 끌어 바꿉니다. 다섯 탭이 같은 너비를 쓰고 이 브라우저에 남습니다 ──
-    function setNavWidth(width) {
-      if (width) mainScroll.style.setProperty('--nav-width', `${width}px`);
-      else mainScroll.style.removeProperty('--nav-width');
-    }
-    // 화면에 실제로 놓인 너비(너무 좁거나 넓으면 CSS 가 막은 값)를 남깁니다.
-    function saveNavWidth(handle) {
-      const width = Math.round(handle.previousElementSibling.getBoundingClientRect().width);
-      setNavWidth(width);
-      writeStore(NAV_WIDTH_STORAGE_KEY, width);
-    }
-    function bindSplitHandle() {
-      setNavWidth(Number(readStore(NAV_WIDTH_STORAGE_KEY)) || null);
-      const on = (type, run) => mainScroll.addEventListener(type, (e) => {
-        const handle = e.target.closest('.split-handle');
-        if (handle) run(e, handle);
-      });
-      let grab = 0;   // 손잡이를 잡은 자리와 왼쪽 칸 끝의 차이
-      on('pointerdown', (e, handle) => {
-        if (e.button !== 0) return;
-        grab = e.clientX - handle.previousElementSibling.getBoundingClientRect().right;
-        handle.setPointerCapture(e.pointerId);
-      });
-      on('pointermove', (e, handle) => {
-        if (!handle.hasPointerCapture(e.pointerId)) return;
-        handle.classList.add('dragging');
-        setNavWidth(Math.max(1, e.clientX - grab - handle.parentElement.getBoundingClientRect().left));
-      });
-      on('lostpointercapture', (e, handle) => {
-        if (!handle.classList.contains('dragging')) return;
-        handle.classList.remove('dragging');
-        saveNavWidth(handle);
-      });
-      on('dblclick', () => { setNavWidth(null); writeStore(NAV_WIDTH_STORAGE_KEY, null); });
-      on('keydown', (e, handle) => {
-        const step = { ArrowLeft: -20, ArrowRight: 20 }[e.key];
-        if (!step) return;
-        e.preventDefault();
-        setNavWidth(handle.previousElementSibling.getBoundingClientRect().width + step);
-        saveNavWidth(handle);
-      });
-    }
-
     // ── 왼쪽 목록: 지금 보이는 자리에서 화면 아래까지만 채웁니다 ──
     const mainScroll = document.getElementById('mainScroll');
     function fitNavCard() {
@@ -1717,7 +1666,8 @@
       const hidden = mainScroll.getBoundingClientRect().top + 22 - split.getBoundingClientRect().top;
       if (hidden > 0) mainScroll.scrollTop -= hidden;
     }
-    bindSplitHandle();
+    // 좌우 너비. 다섯 탭이 같은 너비를 씁니다.
+    bindSplitHandle(mainScroll, { key: NAV_WIDTH_STORAGE_KEY, prop: '--nav-width', panelOf: (handle) => handle.previousElementSibling });
     mainScroll.addEventListener('scroll', fitNavCard, { passive: true });
     window.addEventListener('resize', fitNavCard);
 

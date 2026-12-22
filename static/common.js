@@ -28,6 +28,52 @@ function writeStore(key, value) {
   } catch (_) { /* 저장하지 못해도 이번 화면에서는 그대로 동작합니다. */ }
 }
 
+const SPLIT_HANDLE = `<div class="split-handle" role="separator" aria-orientation="vertical" tabindex="0" aria-label="${t`좌우 너비 조절`}" title="${t`끌어서 좌우 너비 조절 · 두 번 누르면 처음 너비로`}"></div>`;
+
+/* root 안의 손잡이(SPLIT_HANDLE)를 끌어 칸의 너비를 바꾸고, 이 브라우저에 남깁니다. 손잡이를 다시 그려도 됩니다.
+   key: 저장할 이름 · prop: root 에 적을 CSS 변수 · panelOf(손잡이): 너비가 바뀔 칸 · side: 그 칸이 손잡이의 어느 쪽인지 */
+function bindSplitHandle(root, { key, prop, panelOf, side = 'left' }) {
+  const sign = side === 'left' ? 1 : -1;
+  const setWidth = (width) => width ? root.style.setProperty(prop, `${width}px`) : root.style.removeProperty(prop);
+  const restore = () => setWidth(Number(readStore(key)) || null);
+  // 화면에 실제로 놓인 너비(너무 좁거나 넓으면 CSS 가 막은 값)를 남깁니다.
+  const save = (handle) => {
+    const width = Math.round(panelOf(handle).getBoundingClientRect().width);
+    setWidth(width);
+    writeStore(key, width);
+  };
+  const on = (type, run) => root.addEventListener(type, (e) => {
+    const handle = e.target.closest('.split-handle');
+    if (handle) run(e, handle);
+  });
+  let start = null;   // 잡았을 때의 자리와 너비
+  on('pointerdown', (e, handle) => {
+    if (e.button !== 0) return;
+    start = { x: e.clientX, width: panelOf(handle).getBoundingClientRect().width };
+    handle.setPointerCapture(e.pointerId);
+  });
+  on('pointermove', (e, handle) => {
+    if (!handle.hasPointerCapture(e.pointerId)) return;
+    handle.classList.add('dragging');
+    setWidth(Math.max(1, start.width + sign * (e.clientX - start.x)));
+  });
+  on('lostpointercapture', (e, handle) => {
+    if (!handle.classList.contains('dragging')) return;
+    handle.classList.remove('dragging');
+    save(handle);
+  });
+  on('dblclick', () => { setWidth(null); writeStore(key, null); });
+  on('keydown', (e, handle) => {
+    const step = { ArrowLeft: -20, ArrowRight: 20 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    setWidth(panelOf(handle).getBoundingClientRect().width + sign * step);
+    save(handle);
+  });
+  restore();
+  window.addEventListener('pageshow', (e) => { if (e.persisted) restore(); });
+}
+
 // 지금 보는 브랜치의 파일을 GitHub 에서 여는 주소. GitHub 저장소가 아니면 빈 글
 function codeUrl(repo, path, line = 0) {
   // 서버를 다시 켜기 전이면 github_name 이 없어 등록한 주소에서 찾습니다.

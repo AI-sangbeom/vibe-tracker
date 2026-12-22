@@ -714,6 +714,7 @@
           dropAreas();
         }
         $('debugBtn').classList.toggle('on', debug.isOn());
+        if (debug.isOn()) page.showPanel();   // 결과가 오른쪽 칸에 나옵니다.
         if (!flow.entries.length) return;
         render();
         inspect();

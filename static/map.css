@@ -38,7 +38,26 @@ button.on { background: var(--accent); color: var(--on-accent); }
   font-size: 0.8rem;
 }
 
-.workspace { grid-template-columns: var(--sidebar-col) minmax(0, 1fr) 380px; }
+/* 오른쪽 상세 칸: 경계를 끌어 너비를 바꾸고(--inspector-width), 경계의 단추로 열고 닫습니다 (map.js 의 createInspectorPanel).
+   닫으면 자리(--inspector-col)만 0 이 되고 칸의 너비는 그대로라, 글 줄이 다시 나뉘지 않고 오른쪽으로 밀려 나갑니다. */
+body {
+  --inspector-size: clamp(300px, var(--inspector-width, 380px), max(300px, 100vw - var(--sidebar-col) - 360px));
+  --inspector-col: var(--inspector-size);
+}
+body.inspector-closed { --inspector-col: 0px; }
+.workspace { grid-template-columns: var(--sidebar-col) minmax(0, 1fr) var(--inspector-col); }
+body:has(.split-handle.dragging) .workspace { transition: none; }
+aside.inspector, .inspector-edge { grid-area: 1 / 3; }
+body.inspector-closed aside.inspector { visibility: hidden; }
+body.sidebar-animate aside.inspector { transition: visibility 0.28s; }
+.inspector-edge { position: relative; z-index: 5; justify-self: start; width: 0; }
+.inspector-edge .split-handle { position: absolute; inset: 0 -6px; }
+.inspector-edge .split-handle::before { position: absolute; top: 50%; left: 4px; }
+body.inspector-closed .inspector-edge .split-handle { display: none; }
+/* 단추는 맵의 상자를 가리지 않게 칸 안쪽 여백에 있고, 닫혀 있을 때만 맵의 오른쪽 끝에 나옵니다. */
+#inspectorToggleBtn { position: absolute; left: 0; top: calc(50% - 62px); justify-content: center; width: 16px; height: 48px; padding: 0; border-left: none; border-radius: 0 8px 8px 0; background: var(--panel); color: var(--muted); font-size: 1rem; }
+body.inspector-closed #inspectorToggleBtn { left: auto; right: 0; width: 20px; border-left: 1px solid var(--border); border-right: none; border-radius: 8px 0 0 8px; }
+#inspectorToggleBtn:hover, #inspectorToggleBtn:focus-visible { color: var(--text); border-color: var(--border-strong); }
 .canvas-wrap {
   position: relative;
   overflow: auto;
@@ -55,6 +74,7 @@ svg.edges { position: absolute; inset: 0; width: 100%; height: 100%; pointer-eve
 .legend { display: flex; gap: 14px; align-items: center; font-size: 0.74rem; color: var(--muted); }
 
 aside.inspector {
+  width: var(--inspector-size);
   background: var(--sidebar);
   border-left: 1px solid var(--border);
   padding: 18px;
@@ -121,5 +141,7 @@ aside.inspector {
 @media (max-width: 980px) {
   .workspace { grid-template-columns: 1fr; }
   .canvas-wrap { height: 540px; }
-  aside.inspector { border-left: none; border-top: 1px solid var(--border); }
+  /* 위아래로 놓이는 좁은 화면에서는 늘 보입니다. */
+  aside.inspector, body.inspector-closed aside.inspector { grid-area: auto; width: auto; visibility: visible; border-left: none; border-top: 1px solid var(--border); }
+  .inspector-edge { display: none; }
 }

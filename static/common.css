@@ -172,6 +172,13 @@ button:disabled { opacity: 0.5; cursor: default; filter: none; }
 .pill-status:is([data-status="완료"], [data-status="closed"], [data-status="done"], [data-status="resolved"]) { --tone: var(--hue-3); }
 .pill-status:is([data-status="취소"], [data-status="undocumented"]) { --tone: var(--hue-none); color: var(--muted); }
 
+/* 두 칸 사이를 끌어 너비를 바꾸는 손잡이 (bindSplitHandle). 길게 내려도 손잡이 표시가 화면에 남습니다. */
+.split-handle { align-self: stretch; cursor: col-resize; touch-action: none; border-radius: 8px; }
+.split-handle::before { content: ''; display: block; position: sticky; top: 40vh; width: 4px; height: 48px; margin: 0 auto; border-radius: 999px; background: var(--border); }
+.split-handle:hover::before, .split-handle:focus-visible::before, .split-handle.dragging::before { background: var(--accent); }
+.split-handle:focus { outline: none; }
+body:has(.split-handle.dragging) { cursor: col-resize; user-select: none; }
+
 /* 나란히 놓인 버튼 중 하나를 고르는 칸 (slideChoice). 강조 상자가 고른 버튼 자리로 미끄러져 갑니다. */
 .slide-group { position: relative; }
 .slide-group > button, .slide-group > a { position: relative; transition: color 0.2s, border-color 0.2s; }

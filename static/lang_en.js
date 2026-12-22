@@ -153,6 +153,8 @@ const EN = {
   "바꾸기": "Change",
   "내 폴더를 연결한 저장소라, 바꾸면 그 폴더의 브랜치도 실제로 바뀝니다.": "This repository is a folder on this PC. Changing the branch here also switches the branch in that folder.",
   "'{0}' 브랜치로 바꾸는 중입니다. 동기화가 끝나면 화면이 바뀝니다.": "Switching to the '{0}' branch. The page changes when the sync is done.",
+  "오른쪽 칸 닫기": "Close the right panel",
+  "오른쪽 칸 열기": "Open the right panel",
   "왼쪽 사이드바 닫기": "Close the left sidebar",
   "왼쪽 사이드바 열기": "Open the left sidebar",
   "Git 주소 또는 폴더 경로를 입력하세요.": "Enter a Git address or folder path.",

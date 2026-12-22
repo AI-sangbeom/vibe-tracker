@@ -45,7 +45,8 @@ function createStageView({ getSize, pickBox, fill = false, maxFit = 1 }) {
     fit() {
       const size = getSize();
       if (size.w) {
-        view.zoom = Math.max(0.4, Math.min(maxFit, wrap.clientWidth / size.w, wrap.clientHeight / size.h));
+        const tab = document.body.classList.contains('inspector-closed') ? 32 : 0;   // 오른쪽 끝의 여는 단추가 상자를 가리지 않게
+        view.zoom = Math.max(0.4, Math.min(maxFit, (wrap.clientWidth - tab) / size.w, wrap.clientHeight / size.h));
         view.apply();
         const middle = (length, area) => fill ? 0 : (length * view.zoom - area) / 2;
         wrap.scrollLeft = slack.x + middle(size.w, wrap.clientWidth);
@@ -274,13 +275,45 @@ function pickRepo(repos) {
     || repos.reduce((best, r) => recorded(r) > recorded(best) ? r : best);
 }
 
+/* 오른쪽 상세 칸을 열고 닫고 너비를 바꿉니다. 세 맵이 같은 상태를 씁니다.
+   show(열기): 꼭 보여 줄 것이 있을 때 부릅니다. 사람이 고른 상태는 바꾸지 않습니다. */
+function createInspectorPanel() {
+  const key = 'vibe_tracker_inspector_open';
+  const edge = document.createElement('div');
+  edge.className = 'inspector-edge';
+  edge.innerHTML = `${SPLIT_HANDLE}<button id="inspectorToggleBtn" type="button" aria-controls="inspector"></button>`;
+  $('inspector').before(edge);
+  const button = $('inspectorToggleBtn');
+
+  function show(open) {
+    document.body.classList.toggle('inspector-closed', !open);
+    button.textContent = open ? '›' : '‹';
+    button.title = open ? t`오른쪽 칸 닫기` : t`오른쪽 칸 열기`;
+    button.setAttribute('aria-label', button.title);
+    button.setAttribute('aria-expanded', open);
+  }
+  button.addEventListener('click', () => {
+    const open = document.body.classList.contains('inspector-closed');
+    document.body.classList.add('sidebar-animate');
+    show(open);
+    writeStore(key, open);
+  });
+  bindSplitHandle(document.body, { key: 'vibe_tracker_inspector_width', prop: '--inspector-width', panelOf: () => $('inspector'), side: 'right' });
+  const restore = () => show(readStore(key, true));
+  restore();
+  window.addEventListener('pageshow', (e) => { if (e.persisted) restore(); });
+  return { show };
+}
+
 /* 이슈 맵 · 기능 맵이 똑같이 쓰는 틀: 왼쪽 사이드바, 지금 저장소와 화면 탭, 동기화가 끝나면 다시 그리기.
    load(id) 는 그 저장소를 읽어 그리는 함수입니다. 읽은 저장소를 page.watchSync(repo) 에 넘기면 동기화를 지켜보고,
-   그릴 것이 없으면 page.showEmpty(repo, 안내) 를 부릅니다. page.open(id) 는 그 저장소를 다시 읽어 그립니다. */
+   그릴 것이 없으면 page.showEmpty(repo, 안내) 를 부릅니다. page.open(id) 는 그 저장소를 다시 읽어 그립니다.
+   page.showPanel() 은 닫아 둔 오른쪽 상세 칸을 이번만 엽니다. */
 function createMapPage({ view, load }) {
   let currentId = null;
   let syncWatch = null;
   let repoList = [];
+  const panel = createInspectorPanel();
 
   function paintRepoLabel() {
     const repo = repoList.find(r => r.id === currentId);
@@ -302,6 +335,7 @@ function createMapPage({ view, load }) {
     } catch (err) {
       if (currentId !== id) return;
       $('inspector').innerHTML = `<div class="box">${esc(err.message)}</div>`;
+      panel.show(true);
       showToast(err.message, 'error');
     }
   }
@@ -355,6 +389,7 @@ function createMapPage({ view, load }) {
            <div class="muted">${t`브랜치는 왼쪽에서, Token 은 '작업 상세' 화면에서 고칠 수 있습니다.`}</div>`
         : noneHtml;
     $('inspector').innerHTML = `<h2 style="font-size:1rem; color:var(--accent);">${esc(repo.name)}</h2>${reason}`;
+    panel.show(true);
   }
 
   async function start() {
@@ -366,10 +401,11 @@ function createMapPage({ view, load }) {
       return;
     }
     if (repos) sidebar.show(true);
+    panel.show(true);
     $('inspector').innerHTML = `<div class="box">${repos
       ? t`등록된 저장소가 없습니다. 왼쪽에서 저장소를 연결하면 지도가 나타납니다.`
       : t`저장소 목록을 불러오지 못했습니다. 서버가 켜져 있는지 확인해 주세요.`}</div>`;
   }
 
-  return { start, open: reopen, watchSync, showEmpty };
+  return { start, open: reopen, watchSync, showEmpty, showPanel: () => panel.show(true) };
 }
