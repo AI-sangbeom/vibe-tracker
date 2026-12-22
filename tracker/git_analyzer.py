@@ -675,16 +675,17 @@ def load_feature_docs(repo_dir: Path, docs_dir: Path, issues: Issues) -> List[Di
 
 # ── 파일 통계 ────────────────────────────────────────────────────────────────
 
-def is_readme(path: str) -> bool:
-    """README 는 목차를 도구가 다시 쓰는 등 코드 수정과 상관없이 자주 바뀌어, 수정 통계와 핫스팟에서 뺍니다."""
-    return Path(path).name.lower().split(".")[0] == "readme"
+def is_doc(path: str) -> bool:
+    """문서(README · .md)는 코드를 고칠 때마다 함께 고쳐 순위 위쪽을 차지하므로, 파일별 이슈와 수정 통계에서 뺍니다."""
+    name = Path(path).name.lower()
+    return name.endswith(".md") or name.split(".")[0] == "readme"
 
 
 def build_period_file_rankings(events: List[Dict[str, Any]], days: Optional[int]) -> List[Dict[str, Any]]:
     cutoff = (datetime.now() - timedelta(days=days)).strftime("%Y-%m-%d") if days is not None else ""
     agg: Dict[str, Dict[str, Any]] = {}
     for ev in events:
-        if ev["date"] < cutoff or is_readme(ev["path"]):
+        if ev["date"] < cutoff or is_doc(ev["path"]):
             continue
         rec = agg.setdefault(ev["path"], {
             "path": ev["path"], "commits": 0, "added": 0, "deleted": 0, "churn": 0,
@@ -710,7 +711,7 @@ def new_file_stat(path: str, last_modified: str) -> Dict[str, Any]:
 def rank_files(file_stats: Dict[str, Dict[str, Any]]) -> List[Dict[str, Any]]:
     files = []
     for fs in file_stats.values():
-        if is_readme(fs["path"]):
+        if is_doc(fs["path"]):
             continue
         issue_ids = sorted(fs["issue_ids"])
         churn = fs["lines_added"] + fs["lines_deleted"]
@@ -729,22 +730,6 @@ def rank_files(file_stats: Dict[str, Dict[str, Any]]) -> List[Dict[str, Any]]:
 
 def has_real_text(val: str) -> bool:
     return bool(val and EMPTY_TEXT not in val)
-
-
-def list_debt_issues(issues: Issues) -> List[Dict[str, Any]]:
-    """문서나 이해 서명이 빠진 이슈."""
-    debt = []
-    for i in issues.values():
-        reasons = []
-        if not i.get("doc_path"):
-            reasons.append("문서 미작성")
-        if not has_real_text(i.get("why_summary", "")):
-            reasons.append("근본 원인(Why) 미기록")
-        if not i.get("verified"):
-            reasons.append("이해완료 미서명")
-        if reasons:
-            debt.append({"issue_id": i["issue_id"], "title": i["title"], "reasons": reasons})
-    return debt
 
 
 def analyze_repository(repo_id: int, repo_dir: Path, github: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
@@ -791,7 +776,7 @@ def analyze_repository(repo_id: int, repo_dir: Path, github: Optional[Dict[str, 
                 fs["recent_commits"].append({"hash": commit.hash, "date": commit.date, "message": commit.subject})
             if matched:
                 fs["issue_ids"].update(matched)
-                if not is_readme(path):
+                if not is_doc(path):
                     touched.add(path)
 
         for iid in matched:
@@ -843,7 +828,6 @@ def analyze_repository(repo_id: int, repo_dir: Path, github: Optional[Dict[str, 
         "issues": issues,
         "files": files[:200],
         "couplings": [{"file_a": a, "file_b": b, "count": c} for (a, b), c in co_changes.most_common(10)],
-        "debt_issues": list_debt_issues(issues)[:15],
         "period_stats": {
             "7d": build_period_file_rankings(events, 7),
             "14d": build_period_file_rankings(events, 14),

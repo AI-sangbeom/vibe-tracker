@@ -285,6 +285,22 @@ class LocalRepositoryTest(TrackerTestCase):
                 repo_sync.validate_branch(bad)
         self.assertEqual(repo_sync.validate_branch(" feat/로그인-1 "), "feat/로그인-1")
 
+    def test_statistics_leave_out_markdown(self):
+        repo = self.make_repo(self.tmp / "src")
+        for n in range(2):
+            for name in ("one.py", "two.py", "guide.md", "NOTES.MD"):
+                (repo / name).write_text(f"{n}\n")
+            git(repo, "add", "-A")
+            git(repo, "commit", "-qm", f"ISS-001 고침 {n}")
+        snap = git_analyzer.analyze_repository(self.add_row(repo, True, url=str(repo)), repo)
+        for period, rows in snap["period_stats"].items():
+            paths = [r["path"] for r in rows]
+            self.assertIn("one.py", paths, period)
+            self.assertFalse([x for x in paths if x.lower().endswith(".md")], period)
+        self.assertEqual(snap["couplings"], [{"file_a": "one.py", "file_b": "two.py", "count": 2}])
+        self.assertEqual({"one.py", "two.py"} - {f["path"] for f in snap["files"]}, set())
+        self.assertFalse([f["path"] for f in snap["files"] if f["path"].lower().endswith(".md")])
+
     def test_new_head_reuses_old_stats_and_equals_full_analysis(self):
         repo = self.make_repo(self.tmp / "src")
         repo_id = self.add_row(repo, True, url=str(repo))

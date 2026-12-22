@@ -15,6 +15,7 @@
     main {
       padding: 22px 28px;
       overflow-y: auto;
+      overflow-anchor: none;   /* 본문이 늦게 채워질 때 브라우저가 화면을 아래로 밀지 않게 */
     }
 
     .topbar {
@@ -121,9 +122,9 @@
       font-family: inherit;
     }
 
-    .issue-commits { max-height: 270px; overflow-y: auto; margin: 6px 0 12px; }
+    .issue-commits { margin: 6px 0 12px; }
+    .pull-body { overflow-wrap: anywhere; }
     .issue-commits .row { font-size: 0.81rem; }
-    .pull-body { max-height: 320px; overflow-y: auto; overflow-wrap: anywhere; }
     .num-add { color: #6ee7b7; }
     .num-del { color: #fda4af; }
 
@@ -158,7 +159,8 @@
       border-color: var(--border-strong);
     }
 
-    textarea { min-height: 76px; resize: vertical; }
+    /* 글상자는 끌어서 늘리지 않아도 글 길이만큼 펼쳐집니다 (지원하지 않는 브라우저는 fitTextarea 가 맞춤). */
+    textarea { flex-shrink: 0; min-height: 76px; resize: none; overflow: hidden; field-sizing: content; }
 
     button, a.btn-link {
       padding: 8px 13px;
@@ -302,6 +304,14 @@
       padding-right: 4px;
     }
 
+    .to-top { position: fixed; right: 26px; bottom: 24px; z-index: 20; width: 44px; height: 44px; padding: 0; border-radius: 50%; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45); }
+    .to-top[hidden] { display: none; }
+
+    /* 왼쪽 목록은 화면을 내려도 따라옵니다. 높이는 fitNavCard 가 화면에 맞춥니다. */
+    .tab-split > .card:first-child { position: sticky; top: 0; display: flex; flex-direction: column; max-height: var(--nav-height, 700px); }
+    .tab-split > .card:first-child > * { flex-shrink: 0; }
+    .tab-split > .card:first-child > .nav-scroll { flex: 0 1 auto; min-height: 0; max-height: none; }
+
     .sticky-detail {
       position: sticky;
       top: 0;
@@ -318,7 +328,8 @@
       cursor: pointer;
     }
     .row:last-child { border-bottom: none; }
-    .row:hover, .row.selected { background: var(--accent-soft); }
+    .row:hover { background: rgba(148, 163, 184, 0.09); }
+    .row.selected { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
 
     .box {
       background: var(--field);
@@ -340,8 +351,6 @@
       overflow-x: auto;
       font-size: 0.8rem;
       white-space: pre-wrap;
-      max-height: 460px;
-      overflow-y: auto;
       margin-top: 10px;
     }
 
@@ -435,8 +444,8 @@
     @media (max-width: 980px) {
       body { grid-template-columns: 1fr; height: auto; overflow: auto; }
       .kpi-grid, .tab-split, .main-tabs { grid-template-columns: 1fr; }
-      .nav-scroll { max-height: 280px; }
-      .sticky-detail { position: static; }
+      .nav-scroll, .tab-split > .card:first-child > .nav-scroll { max-height: 280px; }
+      .sticky-detail, .tab-split > .card:first-child { position: static; max-height: none; }
     }
   </style>
 </head>
@@ -463,6 +472,9 @@
     </div>
     <div id="mainView"></div>
   </main>
+  <button id="toTopBtn" class="to-top" type="button" title="맨 위로" aria-label="맨 위로" hidden>
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+  </button>
 
   <!-- 저장소 브랜치·Token 설정 팝업 -->
   <div id="repoSettingsModal" class="modal-backdrop">
@@ -527,8 +539,8 @@
       </div>
       <div class="modal-bd">
         <div class="guide-item"><b>1. 이슈 &amp; 연결된 커밋:</b> 이슈를 고르면 그 이슈와 연결된 커밋이 나오고, 커밋을 누르면 아래에 Diff가 표시됩니다. 연결된 이슈 칩을 누르면 연관 이슈로 바로 이동합니다. 원인·해결·주의사항 메모와 이해완료 서명은 '이해 정리' 버튼을 누르면 뜨는 팝업에서 적습니다.</div>
-        <div class="guide-item"><b>2. 커밋 Diff &amp; AI 브리핑:</b> 최근 커밋의 실제 코드 변경 내역(Diff)과 AI 브리핑·확인 질문을 넓은 화면에서 확인합니다.</div>
-        <div class="guide-item"><b>3. 파일 핫스팟 &amp; 안전 지시서:</b> 이슈가 누적된 파일의 과거 맥락이 담긴 에이전트 안전 지시서를 복사합니다.</div>
+        <div class="guide-item"><b>2. 파일별 이슈:</b> 파일을 고르면 그 파일에서 있었던 이슈의 원인·해결과 최근 커밋을 모아 봅니다. AI에게 그 파일을 맡기기 전에 붙여 넣을 안전 지시서도 복사할 수 있습니다.</div>
+        <div class="guide-item"><b>3. 커밋 Diff &amp; AI 브리핑:</b> 최근 커밋의 실제 코드 변경 내역(Diff)과 AI 브리핑·확인 질문을 넓은 화면에서 확인합니다.</div>
         <div class="guide-item"><b>4. 기간별 수정 통계 &amp; 마인드 맵:</b> 기간별 수정 횟수 막대 그래프와 변경 이력을 확인하고, 상단 <b>[이슈 마인드 맵]</b>에서 이슈 간 연결 지점을, <b>[기능 맵 (메인)]</b>에서 분야별 기능과 걸려 있는 이슈를 살펴보세요.</div>
         <div class="guide-item"><b>5. Pull Request:</b> GitHub에 올라온 PR을 열림·머지됨·닫힘으로 나눠 봅니다. PR을 고르면 설명, 관련 이슈, 커밋, 바뀐 파일의 Diff가 나옵니다. 보기 전용이며 승인·머지는 GitHub에서 합니다.</div>
       </div>
@@ -864,8 +876,8 @@
 
         <div class="main-tabs">
           <button class="main-tab ${activeTab === 'issues' ? 'active' : ''}" data-tab="issues" type="button">1. 이슈 &amp; 연결된 커밋</button>
-          <button class="main-tab ${activeTab === 'commits' ? 'active' : ''}" data-tab="commits" type="button">2. 커밋 Diff &amp; AI 브리핑</button>
-          <button class="main-tab ${activeTab === 'files' ? 'active' : ''}" data-tab="files" type="button">3. 파일 핫스팟 &amp; 안전 지시서</button>
+          <button class="main-tab ${activeTab === 'files' ? 'active' : ''}" data-tab="files" type="button">2. 파일별 이슈</button>
+          <button class="main-tab ${activeTab === 'commits' ? 'active' : ''}" data-tab="commits" type="button">3. 커밋 Diff &amp; AI 브리핑</button>
           <button class="main-tab ${activeTab === 'analytics' ? 'active' : ''}" data-tab="analytics" type="button">4. 기간별 수정 통계 &amp; 분석</button>
           <button class="main-tab ${activeTab === 'pulls' ? 'active' : ''}" data-tab="pulls" type="button">5. Pull Request</button>
         </div>
@@ -960,6 +972,9 @@
             });
             listEl.appendChild(row);
           });
+          fitNavCard();
+          const selected = listEl.querySelector('.selected');
+          if (selected) listEl.scrollTop = selected.offsetTop - listEl.offsetTop - listEl.clientHeight / 3;
         }
 
         sortEl.addEventListener('change', (e) => {
@@ -1023,7 +1038,7 @@
         wrap.innerHTML = `
           <div class="tab-split">
             <div class="card" id="fileNavCard">
-              <h3><span>파일 핫스팟</span><span class="card-sub">이슈·커밋 순</span></h3>
+              <h3><span>파일별 이슈</span><span class="card-sub">이슈·커밋 순</span></h3>
               <input id="fileFilterInput" placeholder="파일 경로 검색..." />
               <div class="nav-scroll" id="fileNavList"></div>
             </div>
@@ -1084,7 +1099,6 @@
       const rankings = periodMap[analyticsPeriod] || [];
       const maxCommits = rankings.length ? Math.max(...rankings.map(x => x.commits), 1) : 1;
       const couplings = currentRepoData.couplings || [];
-      const debtIssues = currentRepoData.debt_issues || [];
 
       wrap.innerHTML = `
         <div class="analytics-grid">
@@ -1114,24 +1128,11 @@
                 </div>
               `).join('') : '<div class="repo-meta">이슈 커밋에서 함께 수정된 파일 쌍 데이터가 아직 없습니다.</div>'}
             </div>
-
-            <div class="card">
-              <h3><span>이해 부채 레이더</span><span class="card-sub">미문서·미서명 이슈</span></h3>
-              ${debtIssues.length ? debtIssues.map(d => `
-                <div class="row" style="cursor:default;">
-                  <div>
-                    <div style="font-size:0.81rem; font-weight:700;">[${esc(d.issue_id)}] ${esc(d.title)}</div>
-                    <div class="repo-meta">${esc(d.reasons.join(' · '))}</div>
-                  </div>
-                  <span class="pill pill-warn">점검 필요</span>
-                </div>
-              `).join('') : '<div class="pill pill-ok">모든 이슈가 문서화되고 이해완료 서명되었습니다!</div>'}
-            </div>
           </div>
 
           <div class="sticky-detail">
             <div class="card" id="periodDetailCard">
-              <h3><span>파일 변경 이력 &amp; 안전 지시서</span><span class="card-sub">클릭 연동</span></h3>
+              <h3><span>파일 변경 이력</span><span class="card-sub">클릭 연동</span></h3>
               <div class="box warn">왼쪽 그래프에서 파일을 클릭하면 해당 파일의 변경 이력 목록과 Diff 보기 버튼이 나타납니다.</div>
             </div>
           </div>
@@ -1176,6 +1177,12 @@
       renderPeriodFileDetail(rankings[0]);
     }
 
+    const SAFETY_RULES = [
+      '수정 전 기존 동작과 충돌할 부분 3줄 요약 후 승인 받기',
+      '수정 후 원인·해결·트레이드오프와 확인 질문 1개 제시하기',
+      '커밋 메시지에 [ISS-번호] 포함하기'
+    ];
+
     // 에이전트에게 줄 지시서: 이 파일을 고친 이슈들의 원인 · 해결 · 주의사항을 붙입니다.
     function buildSafetyPrompt(file, intro) {
       const issuesMap = currentRepoData.issues || {};
@@ -1185,23 +1192,28 @@
       }).join('\n') || '- 과거 기록된 이슈 없음';
       return `[안전 작업 지시서 — ${file.path}]\n${intro}\n\n` +
         `## 과거 이슈 맥락\n${context}\n\n` +
-        `## 규칙\n1. 수정 전 기존 동작과 충돌할 부분 3줄 요약 후 승인 받기\n2. 수정 후 원인·해결·트레이드오프와 확인 질문 1개 제시하기\n3. 커밋 메시지에 [ISS-번호] 포함하기`;
+        `## 규칙\n${SAFETY_RULES.map((rule, i) => `${i + 1}. ${rule}`).join('\n')}`;
+    }
+
+    // 같은 지시서를 이슈 탭과 같은 모양으로 그립니다: 과거 이슈마다 원인 · 해결 · 주의 상자 → 규칙.
+    function safetyGuideHtml(file) {
+      const issuesMap = currentRepoData.issues || {};
+      const issues = (file.issue_ids || []).map(id => issuesMap[id] || { issue_id: id, title: id });
+      return issues.map(i => `
+        <div class="guide-issue">
+          <button type="button" data-jump-issue="${esc(i.issue_id)}" title="이슈 열기">[${esc(i.issue_id)}] ${esc(i.title)}</button>
+          <div class="issue-body">${issueBodyHtml([['원인', i.why_summary], ['해결', i.how_summary], ['주의', i.tradeoff_summary]].map(([title, text]) => `## ${title}\n${text || ''}`).join('\n'), issuesMap)}</div>
+        </div>
+      `).join('') + `
+        ${issues.length ? '' : '<div class="repo-meta" style="margin-top:14px;">과거 기록된 이슈가 없습니다.</div>'}
+        <div class="issue-body" style="margin-top:28px;">${issueBodyHtml(`## 규칙\n${SAFETY_RULES.map((rule, i) => `${i + 1}. ${rule}`).join('\n')}`, {})}</div>
+      `;
     }
 
     function renderPeriodFileDetail(periodItem) {
       const panel = document.getElementById('periodDetailCard');
       if (!panel) return;
       const historyList = periodItem.history || [];
-      const fullFile = (currentRepoData.files || []).find(f => f.path === periodItem.path) || {
-        path: periodItem.path,
-        issue_ids: [],
-        issue_count: 0,
-        commit_count: periodItem.commits
-      };
-
-      const prompt = buildSafetyPrompt(fullFile,
-        `선택 기간(${analyticsPeriod}) 수정 ${periodItem.commits}회(변동 ${periodItem.churn}줄), 누적 이슈 ${fullFile.issue_count}건 파일입니다.`);
-
       panel.innerHTML = `
         <h3><span>${esc(periodItem.path)}</span><span class="pill pill-ok">${periodItem.commits}회 수정</span></h3>
         <div class="repo-meta">선택 기간 변동: +${periodItem.added}/-${periodItem.deleted} (${periodItem.churn}줄) · 최근 수정 ${periodItem.last_modified}</div>
@@ -1209,10 +1221,6 @@
         <div style="margin-top:12px; font-size:0.82rem; font-weight:700;">파일 변경 이력 (${historyList.length}건)</div>
         <div id="fileHistoryBox"></div>
         <div id="fileHistoryDiffBox"></div>
-
-        <label style="margin-top:14px;">에이전트 안전 작업 지시서</label>
-        <textarea id="periodPromptTa" style="min-height:140px;"></textarea>
-        <button id="copyPeriodPromptBtn" class="full-btn" type="button">안전 지시서 복사</button>
       `;
 
       const histBox = document.getElementById('fileHistoryBox');
@@ -1238,10 +1246,6 @@
           histBox.appendChild(div);
         });
       }
-
-      const ta = document.getElementById('periodPromptTa');
-      ta.value = prompt;
-      document.getElementById('copyPeriodPromptBtn').addEventListener('click', () => copyText(ta.value));
     }
 
     async function loadFileCommitDiff(commitHash, filePath) {
@@ -1390,11 +1394,34 @@
     }
 
     // panel 안의 [data-commit-idx] 줄을 누르면 box 에 그 커밋을 보여 줍니다.
-    function bindCommitList(panel, commits, box) {
+    // 상세 화면 안쪽 탭. bindDetailTabs 는 고른 탭의 [data-detail-pane] 만 보이고 onShow(탭) 을 부릅니다.
+    const detailTabsHtml = (tabs, current, label) => `
+        <div class="scope-tabs" data-detail-tabs role="group" aria-label="${label}" style="margin-top:12px;">
+          ${tabs.map(([key, text]) => `
+            <button type="button" class="scope-tab ${key === current ? 'active' : ''}" data-detail-tab="${key}" aria-pressed="${key === current}">${text}</button>
+          `).join('')}
+        </div>`;
+
+    function bindDetailTabs(panel, current, slideKey, onShow) {
+      const tabs = [...panel.querySelectorAll('[data-detail-tab]')];
+      const show = (key) => {
+        tabs.forEach(t => {
+          t.classList.toggle('active', t.dataset.detailTab === key);
+          t.setAttribute('aria-pressed', t.dataset.detailTab === key);
+        });
+        panel.querySelectorAll('[data-detail-pane]').forEach(pane => { pane.hidden = pane.dataset.detailPane !== key; });
+        onShow(key);
+      };
+      tabs.forEach(tab => tab.addEventListener('click', () => show(tab.dataset.detailTab)));
+      slideChoice(panel.querySelector('[data-detail-tabs]'), slideKey);
+      show(current);
+    }
+
+    function bindCommitList(panel, commits, box, options) {
       const rows = panel.querySelectorAll('[data-commit-idx]');
       const show = (idx) => {
         rows.forEach(r => r.classList.toggle('selected', Number(r.dataset.commitIdx) === idx));
-        return showCommit(box, commits[idx].hash);
+        return showCommit(box, commits[idx].hash, options);
       };
       rows.forEach(row => row.addEventListener('click', () => show(Number(row.dataset.commitIdx))));
       return show;
@@ -1613,11 +1640,7 @@
         </div>
         <div class="repo-meta" style="margin-top:6px;">상태: ${esc(statusLabel(iss))} · 기능: ${esc(iss.feature || 'unassigned')}${iss.doc_path && !iss.doc_path.startsWith('(GitHub') ? ` · ${iss.doc_path.endsWith('.md') ? codeLinkHtml(currentRepoMeta, iss.doc_path) : esc(iss.doc_path)}` : ''}${iss.github_url ? ` · ${githubIssueHtml(currentRepoMeta, iss)}` : ''}</div>
 
-        <div class="scope-tabs" id="issueDetailTabs" role="group" aria-label="이슈에서 볼 것" style="margin-top:12px;">
-          ${[['body', '내용'], ['commits', `연결된 커밋 ${commits.length}`], ['links', `연결된 이슈 ${connections.length}`]].map(([key, label]) => `
-            <button type="button" class="scope-tab ${key === issueDetailTab ? 'active' : ''}" data-detail-tab="${key}" aria-pressed="${key === issueDetailTab}">${label}</button>
-          `).join('')}
-        </div>
+        ${detailTabsHtml([['body', '내용'], ['commits', `연결된 커밋 ${commits.length}`], ['links', `연결된 이슈 ${connections.length}`]], issueDetailTab, '이슈에서 볼 것')}
 
         <div class="issue-body" data-detail-pane="body"><div class="repo-meta" style="padding:14px 0;">내용을 불러오는 중...</div></div>
 
@@ -1654,25 +1677,21 @@
       const showIssueCommit = bindCommitList(panel, commits, document.getElementById('issueCommitBox'));
       document.getElementById('openUnderstandingBtn').addEventListener('click', () => openUnderstandingModal(iss));
       let commitShown = false;
-      const showPane = () => {
-        panel.querySelectorAll('[data-detail-pane]').forEach(pane => { pane.hidden = pane.dataset.detailPane !== issueDetailTab; });
+      bindDetailTabs(panel, issueDetailTab, 'issueDetail', (tab) => {
+        issueDetailTab = tab;
         // 커밋 탭을 처음 열 때, 코드를 고친 가장 최근 커밋을 보여 줍니다 (문서만 바꾼 커밋보다 먼저).
-        if (issueDetailTab !== 'commits' || commitShown || !commits.length) return;
+        if (tab !== 'commits' || commitShown || !commits.length) return;
         commitShown = true;
         showIssueCommit(Math.max(0, commits.findIndex(c => c.code_file_count)));
-      };
-      const tabs = [...panel.querySelectorAll('[data-detail-tab]')];
-      tabs.forEach(tab => tab.addEventListener('click', () => {
-        issueDetailTab = tab.dataset.detailTab;
-        tabs.forEach(t => {
-          t.classList.toggle('active', t === tab);
-          t.setAttribute('aria-pressed', t === tab);
-        });
-        showPane();
-      }));
-      slideChoice(document.getElementById('issueDetailTabs'), 'issueDetail');
-      showPane();
+      });
       loadIssueBody(iss, panel.querySelector('[data-detail-pane="body"]'));
+    }
+
+    function fitTextarea(ta) {
+      if (CSS.supports('field-sizing', 'content')) return;
+      const fit = () => { ta.style.height = 'auto'; ta.style.height = `${ta.scrollHeight + 2}px`; };
+      ta.addEventListener('input', fit);
+      setTimeout(fit);   // 팝업이 열린 뒤라야 높이를 잴 수 있습니다.
     }
 
     // iss 가 null 이면 새 이슈를 적는 팝업. draft 로 제목과 AI 브리핑을 미리 채울 수 있습니다.
@@ -1716,6 +1735,7 @@
         <button id="saveEdBtn" class="full-btn" type="button">저장 및 반영</button>
       `;
       panel.scrollTop = 0;
+      panel.querySelectorAll('textarea').forEach(fitTextarea);
 
       const briefingArea = document.getElementById('briefingArea');
       if (draft.briefing) renderBriefing(briefingArea, draft.briefing, true);
@@ -1763,20 +1783,88 @@
     function renderFilePrompt(fileObj) {
       const panel = document.getElementById('fileDetailCard');
       if (!panel) return;
-      const prompt = buildSafetyPrompt(fileObj, `이 파일은 이슈 ${fileObj.issue_count}건, 커밋 ${fileObj.commit_count}회 기록 파일입니다.`);
+      const intro = `이 파일은 이슈 ${fileObj.issue_count}건, 커밋 ${fileObj.commit_count}회 기록 파일입니다.`;
 
-      panel.innerHTML = `<h3><span>에이전트 안전 작업 지시서</span><span class="card-sub">${esc(fileObj.path)}</span></h3>`;
-      const ta = document.createElement('textarea');
-      ta.style.minHeight = '260px';
-      ta.value = prompt;
-      const copyBtn = document.createElement('button');
-      copyBtn.className = 'full-btn';
-      copyBtn.type = 'button';
-      copyBtn.textContent = '클립보드에 복사';
-      copyBtn.addEventListener('click', () => copyText(ta.value));
-      panel.appendChild(ta);
-      panel.appendChild(copyBtn);
+      const issuesMap = currentRepoData.issues || {};
+      const issueIds = fileObj.issue_ids || [];
+      const commits = fileObj.recent_commits || [];
+
+      panel.innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px;">
+          <h3 style="margin:0; overflow-wrap:anywhere;"><span>${esc(fileObj.path)}</span></h3>
+          <button id="copyGuideBtn" class="sec sm" type="button" style="flex-shrink:0;">안전 지시서 복사</button>
+        </div>
+        <div class="repo-meta" style="margin-top:6px;">이슈 ${fileObj.issue_count}건 · 커밋 ${fileObj.commit_count}회 · 최근 수정 ${esc(fileObj.last_modified)} · ${codeLinkHtml(currentRepoMeta, fileObj.path)}</div>
+
+        ${detailTabsHtml([['guide', '안전 지시서'], ['commits', `최근 커밋 ${commits.length}`], ['links', `관련 이슈 ${issueIds.length}`]], 'guide', '파일에서 볼 것')}
+
+        <div data-detail-pane="guide">${safetyGuideHtml(fileObj)}</div>
+
+        <div data-detail-pane="commits">
+        ${commits.length ? `
+          <div class="issue-commits">
+            ${commits.map((c, i) => `
+              <div class="row" data-commit-idx="${i}">
+                <div>
+                  <div><span class="pill pill-info" style="margin-right:5px;">${esc(c.hash)}</span><strong>${esc(c.message)}</strong></div>
+                  <div class="repo-meta">${esc(c.date)}</div>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+          <div id="fileCommitBox"></div>
+        ` : '<div class="repo-meta" style="margin-top:6px;">최근 기록에서 이 파일을 고친 커밋이 없습니다.</div>'}
+        </div>
+
+        <div class="conn-list" data-detail-pane="links">
+          ${issueIds.map(id => `
+            <span class="conn-chip" data-jump-issue="${esc(id)}"><b>[${esc(id)}]</b> ${issuesMap[id] ? `${esc(issuesMap[id].title)} · ${esc(statusLabel(issuesMap[id]))}` : ''}</span>
+          `).join('') || '<span class="repo-meta">이 파일과 연결된 이슈가 없습니다.</span>'}
+        </div>
+      `;
+
+      // 복사는 AI 에 붙여 넣기 좋은 원문 그대로입니다.
+      document.getElementById('copyGuideBtn').addEventListener('click', () => copyText(buildSafetyPrompt(fileObj, intro)));
+      panel.querySelectorAll('[data-jump-issue], [data-detail-pane="guide"] [data-issue]').forEach(el => el.addEventListener('click', () => {
+        const id = el.dataset.jumpIssue || el.dataset.issue;
+        if (issuesMap[id]) openTab('issues', id);
+      }));
+
+      // 커밋을 누르면 이 파일의 Diff 만 보여 줍니다.
+      const showFileCommit = bindCommitList(panel, commits, document.getElementById('fileCommitBox'), { filePath: fileObj.path });
+      let commitShown = false;
+      bindDetailTabs(panel, 'guide', 'fileDetail', (tab) => {
+        if (tab !== 'commits' || commitShown || !commits.length) return;
+        commitShown = true;
+        showFileCommit(0);
+      });
     }
+
+    // ── 왼쪽 목록: 지금 보이는 자리에서 화면 아래까지만 채웁니다 ──
+    const mainScroll = document.getElementById('mainScroll');
+    function fitNavCard() {
+      const card = mainScroll.querySelector('.tab-split > .card:first-child');
+      if (card) card.style.setProperty('--nav-height', `${Math.max(320, window.innerHeight - Math.max(22, card.getBoundingClientRect().top) - 38)}px`);
+    }
+    // 아래까지 읽다가 다른 항목을 고르면 그 항목의 처음부터 보여 줍니다.
+    function showDetailTop() {
+      const split = mainScroll.querySelector('.tab-split');
+      if (!split) return;
+      const hidden = mainScroll.getBoundingClientRect().top + 22 - split.getBoundingClientRect().top;
+      if (hidden > 0) mainScroll.scrollTop -= hidden;
+    }
+    mainScroll.addEventListener('scroll', fitNavCard, { passive: true });
+    window.addEventListener('resize', fitNavCard);
+
+    // 맨 위로: 조금 내렸을 때만 보입니다. 좁은 화면에서는 main 대신 페이지(body)가 스크롤됩니다.
+    const toTopBtn = document.getElementById('toTopBtn');
+    const scrollers = [mainScroll, document.body, document.documentElement];
+    const paintToTop = () => { toTopBtn.hidden = !scrollers.some(el => el.scrollTop > 300); };
+    document.addEventListener('scroll', paintToTop, { passive: true, capture: true });
+    toTopBtn.addEventListener('click', () => scrollers.forEach(el => el.scrollTo({ top: 0, behavior: 'smooth' })));
+
+    new MutationObserver(fitNavCard).observe(mainScroll, { childList: true, subtree: true });
+    mainScroll.addEventListener('click', (e) => { if (e.target.closest('.tab-split .nav-scroll .row')) showDetailTop(); });
 
     document.querySelectorAll('.style-btn').forEach(btn => {
       btn.addEventListener('click', () => applyStyle(btn.dataset.styleChoice));

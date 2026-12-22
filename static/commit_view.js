@@ -130,18 +130,23 @@ function messageHtml(lines, knownIssues) {
   const out = [];
   let para = [], list = [], code = null, table = [];
   const inline = (text) => inlineHtml(text, knownIssues);
+  // '장비: …' 처럼 짧은 이름표로 시작하는 줄은 이름표를 굵게 합니다.
+  const labelled = (text) => {
+    const label = text.match(/^([가-힣A-Za-z][^:`.]{0,22}):\s+(.*)$/);
+    return label ? `<b>${inline(label[1])}:</b> ${inline(label[2])}` : inline(text);
+  };
   const flush = () => {
     if (para.length) {
       let text = '';
       para.forEach((line, i) => {
-        const label = line.match(/^([가-힣A-Za-z][^:`.]{0,22}):\s+(.*)$/);
-        const html = label ? `<b>${inline(label[1])}:</b> ${inline(label[2])}` : inline(line);
+        const html = labelled(line);
+        const label = html.startsWith('<b>');
         // 앞줄이 길면 폭에 맞춰 끊은 줄로 보고 잇고, 짧으면 쓴 사람이 나눈 줄로 봅니다.
         text += (i ? (para[i - 1].length >= 45 && !label ? ' ' : '<br>') : '') + html;
       });
       out.push(`<p>${text}</p>`);
     }
-    if (list.length) out.push(`<ul>${list.map(item => `<li class="${item.sub ? 'sub' : ''}${item.no ? ' num' : ''}"${item.no ? ` value="${item.no}"` : ''}>${inline(item.text)}</li>`).join('')}</ul>`);
+    if (list.length) out.push(`<ul>${list.map(item => `<li class="${item.depth ? `sub sub${item.depth}` : ''}${item.no ? ' num' : ''}"${item.no ? ` value="${item.no}"` : ''}>${labelled(item.text)}</li>`).join('')}</ul>`);
     para = [];
     list = [];
   };
@@ -199,7 +204,7 @@ function messageHtml(lines, knownIssues) {
         para = [];
       }
       if (para.length) flush();
-      list.push({ sub: bullet[1].length >= 2, no: bullet[2], text: bullet[3] });
+      list.push({ depth: Math.min(3, Math.floor(bullet[1].length / 2)), no: bullet[2], text: bullet[3] });
     } else if (list.length && /^\s/.test(line)) {
       list[list.length - 1].text += ` ${line.trim()}`;
     } else {
@@ -213,7 +218,25 @@ function messageHtml(lines, knownIssues) {
   return out.join('');
 }
 
-/* 이슈 본문을 `## 절` 마다 나눠 그립니다. 비어 있는 절도 아직 적지 않았다고 보여 줍니다. */
+/* '경과' 절의 `- 날짜 상태 — 내용` 목록 → 날짜순 표시. 다른 글이 섞여 있으면 null (보통 글로 그림). */
+function timelineHtml(lines, knownIssues) {
+  const items = [];
+  for (const line of lines) {
+    const item = line.match(/^[-*]\s+(\d{4}-\d{2}-\d{2})\s+(.*)$/);
+    if (item) items.push({ date: item[1], text: item[2] });
+    else if (items.length && /^\s+\S/.test(line)) items[items.length - 1].text += ` ${line.trim()}`;
+    else if (line.trim()) return null;
+  }
+  if (!items.length) return null;
+  return `<ol class="ib-timeline">${items.map(({ date, text }) => {
+    const step = text.match(/^(발생 기록|발생|원인 조사|해결 중|확인 필요|해결 완료|해결|보류)(?:\s+—\s+(.*))?$/);
+    return `<li><time>${date}</time><div>${step ? `<b>${step[1]}</b>${step[2] ? ` ${inlineHtml(step[2], knownIssues)}` : ''}` : inlineHtml(text, knownIssues)}</div></li>`;
+  }).join('')}</ol>`;
+}
+
+const SECTION_TONES = { 증상: 'hot', 원인: 'warn', 해결: 'info', 확인: 'ok' };
+
+/* 이슈 본문을 `## 절` 마다 나눠 그립니다. 비어 있는 절은 맨 아래 한 줄로 모읍니다. */
 function issueBodyHtml(body, knownIssues) {
   const sections = [{ title: '', lines: [] }];
   let fenced = false;
@@ -223,12 +246,17 @@ function issueBodyHtml(body, knownIssues) {
     if (heading) sections.push({ title: heading[1], lines: [] });
     else sections[sections.length - 1].lines.push(line);
   });
-  return sections.map(({ title, lines }) => {
+  const blank = [];
+  const html = sections.map(({ title, lines }) => {
     const text = lines.join('\n').trim();
-    const empty = !text || text === '(아직 작성되지 않음)';
-    if (!title && empty) return '';
-    return `<section>${title ? `<h3>${inlineHtml(title, knownIssues)}</h3>` : ''}${empty ? '<div class="repo-meta">아직 적지 않았습니다.</div>' : `<div class="cm-body">${messageHtml(lines, knownIssues)}</div>`}</section>`;
+    if (!text || text === '(아직 작성되지 않음)') {
+      if (title) blank.push(title);
+      return '';
+    }
+    const timeline = title === '경과' && timelineHtml(lines, knownIssues);
+    return `<section${SECTION_TONES[title] ? ` class="tone-${SECTION_TONES[title]}"` : ''}>${title ? `<h3>${inlineHtml(title, knownIssues)}</h3>` : ''}<div class="cm-body">${timeline || messageHtml(lines, knownIssues)}</div></section>`;
   }).join('');
+  return html + (blank.length ? `<div class="ib-blank">아직 적지 않은 절: ${blank.map(esc).join(' · ')}</div>` : '');
 }
 
 function commitDate(raw) {

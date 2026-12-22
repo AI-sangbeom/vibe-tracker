@@ -92,7 +92,7 @@ Press **작업 상세** (work details) at the top right, or click an issue on th
 
 ![Work details page: issue list on the left, the selected issue with its commits and code changes on the right](images/workspace-issues.webp)
 
-The numbers at the top are all issues, the share signed off, the issues not signed off yet, and hotspot files (files touched by two or more issues).
+The numbers at the top are all issues, the share signed off, the issues not signed off yet, and hotspot files (files touched by two or more issues, Markdown files not counted).
 
 Pick an issue on the left to read it. The details have three tabs:
 
@@ -123,25 +123,26 @@ Notes are saved in the app. For a connected local folder, they are also written 
 
 The other tabs on the work details page cover the rest.
 
-### Commits (tab 2)
+### Issues by file (tab 2)
+
+Files ranked by how many issues touched them, without Markdown files (`.md`). For each file, the app writes instructions for an AI coding agent: the file's past issues, their causes and fixes, and rules to follow. Copy them with **안전 지시서 복사** and paste them in before you ask the agent to change that file.
+
+![File list with the instructions for an AI coding agent](images/workspace-hotspots.webp)
+
+### Commits (tab 3)
 
 Recent commits with their code changes. **이슈로 기록** turns a commit into an issue.
 
 ![Commit list with the code change of the selected commit](images/workspace-commits.webp)
 
-### Hotspot files (tab 3)
-
-Files ranked by how many issues touched them. For each file, the app writes instructions for an AI coding agent: the file's past issues, their causes and fixes, and rules to follow. Copy them with **클립보드에 복사** and paste them in before you ask the agent to change that file.
-
-![Hotspot file list with the instructions for an AI coding agent](images/workspace-hotspots.webp)
-
 ### Statistics (tab 4)
 
 - **Top left:** how often each file changed in the last 7, 14 or 30 days, or overall (**전체**). Click a file to see its history.
 - **동시 변경 결합도** (co-change): files that tend to change together.
-- **이해 부채 레이더** (understanding debt): issues with no document, no recorded cause or no sign-off.
 
-![File change counts, files that change together, and issues that need attention](images/workspace-statistics.webp)
+Markdown files (`.md`) are left out of this tab.
+
+![File change counts and files that change together](images/workspace-statistics.webp)
 
 ### Pull requests (tab 5)
 
