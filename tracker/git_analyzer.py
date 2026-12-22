@@ -28,6 +28,8 @@ from .issue_docs import (
 )
 
 Issues = Dict[str, Dict[str, Any]]
+# GitHub 이 메일 대신 쓰는 주소: 123+아이디@users.noreply.github.com
+NOREPLY_PATTERN = re.compile(r"(?:\d+\+)?([^@+]+)@users\.noreply\.github\.com")
 
 
 # ── git 읽기 ─────────────────────────────────────────────────────────────────
@@ -166,6 +168,29 @@ class GitHistory:
                     self._deleted_docs.setdefault(m.group(1).upper(), (c_hash, line))
         return self._deleted_docs
 
+    def issue_doc_authors(self) -> Dict[str, Tuple[str, str]]:
+        """ISS-번호 → 이슈 문서를 처음 만든 사람 (이름, 메일). 지금 브랜치에 없으면 다른 브랜치에서 찾습니다."""
+        found: Dict[str, Tuple[str, str]] = {}
+        for where in ("HEAD", "--all"):
+            who = ("", "")
+            by_path: Dict[str, Tuple[str, str]] = {}
+            here: Dict[str, Tuple[str, str]] = {}
+            for line in git_output(
+                self.repo_dir, "log", where, "--reverse", "--diff-filter=AR", "-M", "--name-status",
+                "--format=@@@%aN%x1f%aE", "--", "docs/issues/"
+            ).splitlines():
+                if line.startswith("@@@"):
+                    name, _, email = line[3:].partition("\x1f")
+                    who = (name, email)
+                    continue
+                paths = line.split("\t")[1:]
+                m = ISSUE_ID_PATTERN.search(Path(paths[-1]).stem) if paths and paths[-1].endswith(".md") else None
+                if m:   # 번호를 바꾼 문서는 옛 이름으로 처음 만든 사람을 따릅니다.
+                    by_path[paths[-1]] = by_path.get(paths[0], who)
+                    here.setdefault(m.group(1).upper(), by_path[paths[-1]])
+            found = {**here, **found}
+        return found
+
     def doc_lineage(self, path: str) -> List[str]:
         """path 를 고친 커밋 중 지금 내용(또는 지운 것)까지 이어지는 것 — git log 의 기본 단순화로,
         머지에서 한쪽 내용을 버렸으면 버린 쪽 브랜치의 커밋은 빠집니다."""
@@ -240,6 +265,7 @@ def new_issue(issue_id: str, **values: Any) -> Dict[str, Any]:
         "github_number": 0,
         "github_url": "",
         "github_branch": "",
+        "author": "",   # 등록한 사람. 알 수 없으면 빈 글
         **values,
     }
 
@@ -453,6 +479,40 @@ def merge_github_issues(issues: Issues, github: Dict[str, Any], repo_dir: Path) 
         )
 
 
+def fill_issue_authors(history: GitHistory, issues: Issues, records: Dict[str, Any]) -> None:
+    """이슈를 등록한 사람을 채웁니다.
+
+    GitHub 에 직접 올린 이슈는 올린 사람입니다. 이슈 파일을 옮겨 적었거나 자동화(GitHub Actions)가 올린 이슈는
+    올린 사람과 등록한 사람이 다를 수 있어, 이슈 파일을 처음 만든 커밋의 작성자를 씁니다.
+    파일도 없이 닫는 커밋만 남은 이슈는 그 커밋의 작성자입니다.
+    """
+    docs = history.issue_doc_authors()
+    direct = {iid: gh["author"] for iid, gh in records.items() if gh.get("author") and not gh.get("copied", True)}
+    # git 의 이름 · 메일 → GitHub 아이디. 양쪽을 다 아는 이슈에서 알아내, 같은 사람이 두 이름으로 나뉘지 않게 합니다.
+    logins: Dict[str, Counter] = defaultdict(Counter)
+    for iid in set(direct) & set(docs):
+        for key in docs[iid]:
+            logins[key][direct[iid]] += 1
+
+    def login_of(name: str, email: str = "") -> str:
+        known = logins.get(email) or logins.get(name)
+        noreply = NOREPLY_PATTERN.fullmatch(email)
+        return known.most_common(1)[0][0] if known else noreply.group(1) if noreply else name
+
+    closed_by: Dict[str, str] = {}
+    for commit in history.commits:   # 최신 커밋부터
+        for iid in ISSUE_TRAILER_PATTERN.findall(commit.message):
+            closed_by.setdefault(iid.upper(), commit.author)
+
+    for iid, rec in issues.items():
+        if iid in direct:
+            rec["author"] = direct[iid]
+        elif iid in docs:
+            rec["author"] = login_of(*docs[iid])
+        else:
+            rec["author"] = (records.get(iid) or {}).get("author") or login_of(closed_by.get(iid, ""))
+
+
 def merge_issue_notes(issues: Issues, notes: Iterable[Any]) -> None:
     """웹에서 적은 이해 정리(issue_notes)를 문서에서 읽은 이슈에 얹습니다."""
     for n in notes:
@@ -611,6 +671,14 @@ def apply_issue_links(repo_id: int, issues: Issues) -> None:
 
 # ── 기능 문서 ────────────────────────────────────────────────────────────────
 
+def apply_issue_stars(repo_id: int, issues: Issues) -> None:
+    """사람이 별표한 이슈를 표시합니다. 분석 결과와 따로 두어 다시 동기화해도 남습니다."""
+    with get_db() as conn:
+        starred = {r["issue_id"] for r in conn.execute("SELECT issue_id FROM issue_stars WHERE repo_id = ?", (repo_id,))}
+    for iid, rec in issues.items():
+        rec["starred"] = iid in starred
+
+
 def load_feature_docs(repo_dir: Path, docs_dir: Path, issues: Issues) -> List[Dict[str, Any]]:
     """docs_dir 의 기능 문서(저장소의 docs/features/<분야>.md 의 '# 분야' · '## 기능')를 읽어 기능 목록을 만듭니다 — 기능 마인드 맵용.
 
@@ -738,6 +806,7 @@ def analyze_repository(repo_id: int, repo_dir: Path, github: Optional[Dict[str, 
     issues = load_issue_docs(repo_dir)
     recover_closed_issues(history, issues)
     merge_github_issues(issues, github, repo_dir)
+    fill_issue_authors(history, issues, github.get("records") or {})
     renumbered = find_renumbered_mentions(history, issues)
 
     file_stats: Dict[str, Dict[str, Any]] = {}

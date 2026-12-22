@@ -19,7 +19,7 @@ from . import app_update, code_flow, config, doc_kit, feature_doc_generator, run
 from .ai_client import PROVIDER_NAMES, usable_providers
 from .briefing_service import create_briefing
 from .database import get_ai_config, get_db, now_text, require_repo
-from .git_analyzer import apply_issue_links, git_bytes, git_output
+from .git_analyzer import apply_issue_links, apply_issue_stars, git_bytes, git_output
 from .github_client import fetch_pull_detail, fetch_pulls, find_github_name
 from .issue_docs import save_issue_document
 from .pull_links import build_pull_links
@@ -330,6 +330,7 @@ def get_repo_detail(repo_id: int):
     for issue in snapshot.get("issues", {}).values():
         issue.pop("body", None)   # 본문은 이슈를 열 때 하나씩 읽습니다 (get_issue_body)
     apply_issue_links(repo_id, snapshot.get("issues", {}))
+    apply_issue_stars(repo_id, snapshot.get("issues", {}))
     return {**describe_repo(row), "github_name": find_github_name(row), "data": snapshot}
 
 
@@ -354,6 +355,7 @@ def delete_repo(repo_id: int, bg: BackgroundTasks):
         row = conn.execute("SELECT local_path, is_local_source FROM repositories WHERE id = ?", (repo_id,)).fetchone()
         conn.execute("DELETE FROM issue_notes WHERE repo_id = ?", (repo_id,))
         conn.execute("DELETE FROM issue_links WHERE repo_id = ?", (repo_id,))
+        conn.execute("DELETE FROM issue_stars WHERE repo_id = ?", (repo_id,))
         conn.execute("DELETE FROM repositories WHERE id = ?", (repo_id,))
     if row:
         # 앱이 받아 둔 클론만 지웁니다. 로컬 폴더로 연결한 저장소의 원본은 건드리지 않습니다.
@@ -724,6 +726,26 @@ def toggle_verify_issue(repo_id: int, issue_id: str, verified: bool = True):
         )
     refresh_snapshot_only(repo_id)
     return {"issue_id": iid, "verified": verified}
+
+
+@router.put("/api/repos/{repo_id}/issues/{issue_id}/star")
+def star_issue(repo_id: int, issue_id: str):
+    issues = json.loads(require_repo(repo_id, "snapshot_json")["snapshot_json"] or "{}").get("issues", {})
+    iid = issue_id.strip().upper()
+    if iid not in issues:
+        raise HTTPException(status_code=404, detail="이슈를 찾을 수 없습니다.")
+    with get_db() as conn:
+        conn.execute("INSERT OR IGNORE INTO issue_stars (repo_id, issue_id) VALUES (?, ?)", (repo_id, iid))
+    return {"issue_id": iid, "starred": True}
+
+
+@router.delete("/api/repos/{repo_id}/issues/{issue_id}/star")
+def unstar_issue(repo_id: int, issue_id: str):
+    require_repo(repo_id, "id")
+    iid = issue_id.strip().upper()
+    with get_db() as conn:
+        conn.execute("DELETE FROM issue_stars WHERE repo_id = ? AND issue_id = ?", (repo_id, iid))
+    return {"issue_id": iid, "starred": False}
 
 
 # ── 이슈 연결 ────────────────────────────────────────────────────────────────

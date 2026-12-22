@@ -186,6 +186,12 @@ Drag the bar between the list and the details to change their widths; double-cli
 
 When a newer version of the app is out, **Update to** and its number appear in the middle of the top bar. Click it and press **Update now** to install it: the server restarts and the page reloads by itself. On another PC, or if you did not get the app with `git clone`, it opens the release notes instead.
 
+Narrow the list with the controls above it. They work together, and stay as you set them in this browser:
+
+- **All / Open / Closed** picks the status.
+- **Opened by** picks who opened the issue. For an issue that was copied to GitHub from a file or by GitHub Actions, this is the author of the commit that first added the file, not the account that copied it. An issue that exists only as a closing commit gets the author of that commit.
+- **Starred** shows only the issues you starred. Click **☆** to the left of an issue to star it, and again to remove the star. Stars are saved in the app, so everyone who uses this copy of the app sees the same ones.
+
 Pick an issue on the left to read it. Each status has its own color. The details have three tabs:
 
 - **Content** opens first: symptoms, cause, fix, checks and the other sections of the issue.

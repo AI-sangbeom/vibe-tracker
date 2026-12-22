@@ -1070,6 +1070,45 @@ class GithubIssueTest(TrackerTestCase):
         self.assertIn("state=all", get.call_args[0][0])
         self.assertIsNone(routes.find_issue_doc(self.repo, "ISS-003", issues))
 
+    def test_who_opened_each_issue(self):
+        def add(n, name, email):
+            (self.repo / "docs" / "issues" / f"ISS-{n:03d}.md").write_text(f"---\nid: ISS-{n:03d}\ntitle: {n} 번\n---\n\n본문 {n}\n")
+            git(self.repo, "add", "-A")
+            git(self.repo, "commit", "-qm", "docs", f"--author={name} <{email}>")
+        add(6, "lee", "lee@example.com")
+        add(7, "lee", "lee@example.com")
+        add(8, "park", "12+park-gh@users.noreply.github.com")
+        git(self.repo, "mv", "docs/issues/ISS-008.md", "docs/issues/ISS-009.md")
+        git(self.repo, "commit", "-qm", "docs: 번호를 바꿈")
+        git(self.repo, "commit", "-q", "--allow-empty", "-m", "fix: 바로 고침\n\nIssue: ISS-014", "--author=lee <lee@example.com>")
+        git(self.repo, "checkout", "-qb", "other")
+        add(10, "lee", "lee@example.com")
+        git(self.repo, "checkout", "-q", "main")
+        person, bot = {"login": "lee-gh", "type": "User"}, {"login": "github-actions[bot]", "type": "Bot"}
+        _, issues, _ = self.sync([
+            {**self.raw(6, user=person), "body": "<!-- r-issue: ISS-006 -->\n## 원인\n\n바로 적음"}, self.raw(7, user=bot), self.raw(10, user=bot),
+            self.raw(9, user=person),      # 다른 사람의 이슈 파일을 옮겨 올림
+            self.raw(11, user=person), self.raw(12, user=bot), self.raw(13),
+            self.raw(14, user=bot, state="closed", reason="completed"),   # 닫는 커밋만 있어 자동화가 만든 이슈
+        ])
+        self.assertEqual({n: issues[f"ISS-{n:03d}"]["author"] for n in (6, 7, 9, 10, 11, 12, 13, 14)},
+                         {6: "lee-gh", 7: "lee-gh", 9: "park-gh", 10: "lee-gh", 11: "lee-gh", 12: "", 13: "", 14: "lee-gh"})
+
+    def test_stars_stay_after_a_sync(self):
+        self.sync([])
+        self.assertEqual(routes.star_issue(self.repo_id, "iss-001"), {"issue_id": "ISS-001", "starred": True})
+        routes.star_issue(self.repo_id, "ISS-001")
+        routes.star_issue(self.repo_id, "ISS-002")
+        routes.unstar_issue(self.repo_id, "ISS-002")
+        with self.assertRaises(HTTPException) as ctx:
+            routes.star_issue(self.repo_id, "ISS-999")
+        self.assertEqual(ctx.exception.status_code, 404)
+        _, issues, _ = self.sync([self.raw(1)])
+        self.assertEqual({i for i, rec in issues.items() if rec["starred"]}, {"ISS-001"})
+        self.run_bg(routes.delete_repo, self.repo_id)
+        with database.get_db() as conn:
+            self.assertEqual(conn.execute("SELECT count(*) FROM issue_stars").fetchone()[0], 0)
+
     def test_issue_written_on_github_without_a_file(self):
         """표 없이 첫 줄에 기능만 적은 본문 — 웹에서 고치면 줄바꿈이 CRLF 로 바뀝니다."""
         text = "<!-- r-issue: ISS-005 -->\n기능: 가 / 나, 다 / 라\n\n## 증상\n\n- 멈춤\n- 관련: ISS-001 — 같은 코드\n\n## 원인\n\n서보\n"

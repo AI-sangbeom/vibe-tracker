@@ -105,6 +105,13 @@
       cursor: pointer;
     }
     .scope-tabs .slide-box { border-color: var(--accent); }
+    .issue-filters { display: flex; gap: 6px; margin-bottom: 8px; }
+    .issue-filters select { flex: 1; min-width: 0; }
+    .issue-filters .scope-tab { flex: none; padding: 6px 12px; }
+    .issue-filters .scope-tab.active { border-color: var(--accent); background: var(--accent-soft); color: var(--text); }
+    .star { flex-shrink: 0; align-self: stretch; margin: -9px -2px -9px -8px; padding: 0 6px; border: none; background: none; color: var(--muted); font-size: 1rem; line-height: 1; cursor: pointer; }
+    .star:hover, .star[aria-pressed="true"] { color: var(--warn); }
+    #issueNavList .row > div { flex: 1; min-width: 0; }
 
     select.compact-select {
       width: auto;
@@ -428,6 +435,12 @@
     const SORT_STORAGE_KEY = 'vibe_tracker_issue_sort';
     const SCOPE_STORAGE_KEY = 'vibe_tracker_issue_scope';
     const ISSUE_SCOPES = { all: t`모든 이슈`, open: t`미해결 이슈`, closed: t`닫힌 이슈` };
+    // 이슈 목록에서 고른 등록한 사람(저장소마다)과 '별표만'
+    const AUTHOR_STORAGE_KEY = 'vibe_tracker_issue_author_';
+    const STARRED_STORAGE_KEY = 'vibe_tracker_issue_starred';
+    const UNKNOWN_AUTHOR = '?';   // GitHub 아이디에 쓸 수 없는 글자
+    let starredOnly = readStore(STARRED_STORAGE_KEY) === true;
+    let issueAuthor = { repoId: null, name: '' };   // name 이 비면 모든 사람
     const NAV_WIDTH_STORAGE_KEY = 'vibe_tracker_nav_width';
     let issueSortMode = localStorage.getItem(SORT_STORAGE_KEY) || 'issue_desc';
     let issueScope = localStorage.getItem(SCOPE_STORAGE_KEY);
@@ -718,13 +731,24 @@
 
       if (activeTab === 'issues') {
         const allIssues = Object.values(currentRepoData.issues || {});
+        const authorOf = (iss) => iss.author || UNKNOWN_AUTHOR;
+        const authors = [...new Set(allIssues.map(authorOf))]
+          .sort((a, b) => (a === UNKNOWN_AUTHOR) - (b === UNKNOWN_AUTHOR) || a.localeCompare(b));
+        if (issueAuthor.repoId !== currentRepoId) issueAuthor = { repoId: currentRepoId, name: readStore(AUTHOR_STORAGE_KEY + currentRepoId) || '' };
+        if (!authors.includes(issueAuthor.name)) issueAuthor.name = '';
+        const passesAuthor = (iss, name = issueAuthor.name) => !name || authorOf(iss) === name;
+        const passesStar = (iss) => !starredOnly || iss.starred;
         // 마인드 맵이나 연결 칩으로 연 이슈가 지금 보기에 없으면 '모든 이슈'로 보여 줍니다.
         const focusIssue = (currentRepoData.issues || {})[focusIssueId];
-        if (focusIssue && !inIssueScope(focusIssue, issueScope)) issueScope = 'all';
-        const listIssues = () => sortIssuesList(allIssues.filter(i => inIssueScope(i, issueScope)), issueSortMode);
+        if (focusIssue && focusIssueId !== selectedIssueId) {
+          if (!inIssueScope(focusIssue, issueScope)) issueScope = 'all';
+          if (!passesAuthor(focusIssue)) issueAuthor.name = '';
+          if (!passesStar(focusIssue)) starredOnly = false;
+        }
+        const listIssues = () => sortIssuesList(allIssues.filter(i => inIssueScope(i, issueScope) && passesAuthor(i) && passesStar(i)), issueSortMode);
         const orderedIssues = listIssues();
         const targetIssue = focusIssueId
-          ? (orderedIssues.find(x => x.issue_id === focusIssueId) || orderedIssues[0] || null)
+          ? (focusIssue || orderedIssues[0] || null)
           : (orderedIssues[0] || null);
 
         wrap.innerHTML = `
@@ -740,8 +764,15 @@
               </h3>
               <div class="scope-tabs" role="group" aria-label="${t`이슈 상태로 나눠 보기`}">
                 ${Object.entries(ISSUE_SCOPES).map(([key, label]) => `
-                  <button type="button" class="scope-tab ${key === issueScope ? 'active' : ''}" data-scope="${key}" aria-pressed="${key === issueScope}">${label} ${allIssues.filter(i => inIssueScope(i, key)).length}</button>
+                  <button type="button" class="scope-tab ${key === issueScope ? 'active' : ''}" data-scope="${key}" aria-pressed="${key === issueScope}">${label} ${allIssues.filter(i => inIssueScope(i, key) && passesAuthor(i) && passesStar(i)).length}</button>
                 `).join('')}
+              </div>
+              <div class="issue-filters">
+                <select id="issueAuthorSelect" class="compact-select" aria-label="${t`이슈를 등록한 사람`}" title="${t`이슈를 등록한 사람`}">
+                  <option value="">${t`등록한 사람: 모두`}</option>
+                  ${authors.map(name => `<option value="${esc(name)}" ${name === issueAuthor.name ? 'selected' : ''}>${name === UNKNOWN_AUTHOR ? t`알 수 없음` : esc(name)} (${allIssues.filter(i => passesAuthor(i, name) && inIssueScope(i, issueScope) && passesStar(i)).length})</option>`).join('')}
+                </select>
+                <button type="button" id="starredOnlyBtn" class="scope-tab ${starredOnly ? 'active' : ''}" aria-pressed="${starredOnly}"></button>
               </div>
               <input id="issueFilterInput" placeholder="${t`이슈 번호 또는 제목 검색...`}" />
               <div class="nav-scroll" id="issueNavList"></div>
@@ -753,6 +784,30 @@
         const listEl = document.getElementById('issueNavList');
         const filterEl = document.getElementById('issueFilterInput');
         const sortEl = document.getElementById('issueSortSelect');
+        const starredEl = document.getElementById('starredOnlyBtn');
+        const paintStarCount = () => { starredEl.textContent = `★ ${t`별표만`} ${allIssues.filter(i => i.starred && inIssueScope(i, issueScope) && passesAuthor(i)).length}`; };
+        paintStarCount();
+
+        // 별표를 끈 이슈는 잘못 눌렀을 때 되돌릴 수 있게, 목록을 다시 그릴 때까지 그 자리에 둡니다.
+        async function toggleStar(iss, button) {
+          const paint = () => {
+            button.textContent = iss.starred ? '★' : '☆';
+            button.setAttribute('aria-pressed', Boolean(iss.starred));
+            paintStarCount();
+          };
+          const repoId = currentRepoId;
+          iss.starred = !iss.starred;
+          paint();
+          button.disabled = true;
+          try {
+            await api(`/api/repos/${repoId}/issues/${encodeURIComponent(iss.issue_id)}/star`, { method: iss.starred ? 'PUT' : 'DELETE' });
+          } catch (err) {
+            iss.starred = !iss.starred;
+            paint();
+            showToast(`${t`별표를 저장하지 못했습니다.`} ${err.message}`, 'error');
+          }
+          button.disabled = false;
+        }
 
         function paintIssues(query = '', selectedId = '') {
           const q = query.trim().toLowerCase();
@@ -761,7 +816,7 @@
           );
           listEl.innerHTML = '';
           if (!filtered.length) {
-            listEl.innerHTML = `<div class="repo-meta">${t`조건에 맞는 이슈가 없습니다.`}</div>`;
+            listEl.innerHTML = `<div class="repo-meta">${allIssues.some(i => i.starred) || !starredOnly ? t`조건에 맞는 이슈가 없습니다.` : t`별표한 이슈가 없습니다. 이슈 왼쪽의 ☆ 를 누르면 여기에 모입니다.`}</div>`;
             return;
           }
           filtered.forEach((iss, idx) => {
@@ -770,12 +825,17 @@
             row.className = 'row' + (isSel ? ' selected' : '');
             const connCount = (iss.connections || []).length;
             row.innerHTML = `
+              <button type="button" class="star" aria-pressed="${Boolean(iss.starred)}" aria-label="${t`별표`} ${esc(iss.issue_id)}" title="${t`별표`}">${iss.starred ? '★' : '☆'}</button>
               <div>
                 <div style="font-size:0.83rem; font-weight:700;">[${esc(iss.issue_id)}] ${esc(iss.title)}</div>
-                <div class="repo-meta">${t`커밋 ${(iss.commits || []).length}건`}${connCount ? ` · ${t`연결 이슈 ${connCount}건`}` : ''}${iss.verified ? ` · ${t`이해완료`}` : ''}</div>
+                <div class="repo-meta">${iss.author ? `${esc(iss.author)} · ` : ''}${t`커밋 ${(iss.commits || []).length}건`}${connCount ? ` · ${t`연결 이슈 ${connCount}건`}` : ''}${iss.verified ? ` · ${t`이해완료`}` : ''}</div>
               </div>
               ${statusPill(iss)}
             `;
+            row.querySelector('.star').addEventListener('click', (e) => {
+              e.stopPropagation();   // 별표만 바꾸고 이슈는 열지 않습니다.
+              toggleStar(iss, e.currentTarget);
+            });
             row.addEventListener('click', () => {
               document.querySelectorAll('#issueNavList .row').forEach(r => r.classList.remove('selected'));
               row.classList.add('selected');
@@ -797,12 +857,24 @@
         });
 
         slideChoice(wrap.querySelector('.scope-tabs'), 'issueScope');
-        document.querySelectorAll('.scope-tab').forEach(btn => {
+        wrap.querySelectorAll('[data-scope]').forEach(btn => {
           btn.addEventListener('click', () => {
             issueScope = btn.dataset.scope;
             localStorage.setItem(SCOPE_STORAGE_KEY, issueScope);
             renderActiveTab();
           });
+        });
+        document.getElementById('issueAuthorSelect').addEventListener('change', (e) => {
+          issueAuthor.name = e.target.value;
+          writeStore(AUTHOR_STORAGE_KEY + currentRepoId, issueAuthor.name || null);
+          renderActiveTab();
+          document.getElementById('issueAuthorSelect').focus();
+        });
+        starredEl.addEventListener('click', () => {
+          starredOnly = !starredOnly;
+          writeStore(STARRED_STORAGE_KEY, starredOnly || null);
+          renderActiveTab();
+          document.getElementById('starredOnlyBtn').focus();
         });
 
         filterEl.addEventListener('input', (e) => paintIssues(e.target.value, selectedIssueId));
@@ -1451,7 +1523,7 @@
           <h3 style="margin:0;"><span>[${esc(iss.issue_id)}] ${esc(iss.title)}</span></h3>
           <button id="openUnderstandingBtn" class="${iss.verified ? 'ok' : 'sec'} sm" type="button" style="flex-shrink:0;">${iss.verified ? t`✓ 이해 정리` : t`이해 정리`}</button>
         </div>
-        <div class="repo-meta" style="margin-top:6px;">${t`상태: ${esc(statusLabel(iss))} · 기능:`} ${esc(iss.feature || 'unassigned')}${iss.doc_path && !iss.doc_path.startsWith('(GitHub') ? ` · ${iss.doc_path.endsWith('.md') ? codeLinkHtml(currentRepoMeta, iss.doc_path) : esc(iss.doc_path)}` : ''}${iss.github_url ? ` · ${githubIssueHtml(currentRepoMeta, iss)}` : ''}</div>
+        <div class="repo-meta" style="margin-top:6px;">${t`상태: ${esc(statusLabel(iss))} · 기능:`} ${esc(iss.feature || 'unassigned')}${iss.author ? ` · ${t`등록: ${esc(iss.author)}`}` : ''}${iss.doc_path && !iss.doc_path.startsWith('(GitHub') ? ` · ${iss.doc_path.endsWith('.md') ? codeLinkHtml(currentRepoMeta, iss.doc_path) : esc(iss.doc_path)}` : ''}${iss.github_url ? ` · ${githubIssueHtml(currentRepoMeta, iss)}` : ''}</div>
 
         ${detailTabsHtml([['body', t`내용`], ['commits', `${t`연결된 커밋`} ${commits.length}`], ['links', `${t`연결된 이슈`} ${connections.length}`]], issueDetailTab, t`이슈에서 볼 것`)}
 

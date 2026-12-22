@@ -101,6 +101,16 @@ def init_db() -> None:
 
         conn.execute(
             """
+            CREATE TABLE IF NOT EXISTS issue_stars (
+                repo_id INTEGER NOT NULL,
+                issue_id TEXT NOT NULL,
+                PRIMARY KEY (repo_id, issue_id)
+            )
+            """
+        )
+
+        conn.execute(
+            """
             CREATE TABLE IF NOT EXISTS app_settings (
                 id INTEGER PRIMARY KEY CHECK (id = 1),
                 ai_provider TEXT DEFAULT 'auto',

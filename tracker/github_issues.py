@@ -69,7 +69,9 @@ def parse_issue(raw: Dict[str, Any]) -> Optional[Tuple[str, Dict[str, Any]]]:
     text = closing_text_to_sections(closing.group(2) if closing else text)
     features = table.get("기능") or next(iter(re.findall(r"^기능:\s*(.+)$", text, re.M)), "")
     branch = BRANCH_PATTERN.search(body)
+    user = raw.get("user") or {}
     return iid, {
+        "author": "" if user.get("type") == "Bot" else user.get("login") or "",   # 자동화가 올린 것은 누가 등록했는지 모름
         "number": raw["number"],
         "url": raw.get("html_url") or "",
         "branch": branch.group(1) if branch else "",
