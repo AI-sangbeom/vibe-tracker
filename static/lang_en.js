@@ -175,6 +175,8 @@ const EN = {
   "Sentry 톤": "Sentry",
   "밝은 톤": "Light",
   "화면": "Pages",
+  "업데이트 {0}": "Update to {0}",
+  "새 버전이 나왔습니다 (지금 {0}). 누르면 바뀐 점과 업데이트 방법이 열립니다.": "A new version is out (you have {0}). Click for what changed and how to update.",
   "테마 변경": "Theme",
   "테마": "Theme",
   "{0}분": "{0} min",

@@ -1,7 +1,7 @@
 /* 맨 위 줄과 그 아래의 틀 (topbar.js). 네 화면이 똑같이 써서, 탭을 옮겨도 위 줄과 사이드바가 제자리에 있습니다. */
 body { display: grid; grid-template-rows: auto minmax(0, 1fr); }
 
-#topbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 12px 22px; border-bottom: 1px solid var(--border); }
+#topbar { position: relative; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 12px 22px; border-bottom: 1px solid var(--border); }
 #topbar button { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; font-family: inherit; }
 #sidebarToggleBtn, #themeBtn {
   padding: 7px 11px;
@@ -19,6 +19,14 @@ body { display: grid; grid-template-rows: auto minmax(0, 1fr); }
 .page-tabs a { padding: 6px 12px; border: 1px solid transparent; border-radius: var(--radius-sm); color: var(--muted); font-size: 0.9rem; font-weight: 600; text-decoration: none; }
 .page-tabs a:hover, .page-tabs a:focus-visible, .page-tabs a.active { color: var(--text); }
 .page-tabs a:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* 새 버전 알림: 넓은 화면에서는 위 줄의 한가운데, 좁으면 탭과 언어 버튼 사이의 가운데 */
+#updateLink { margin-left: auto; padding: 5px 14px; border: 1px solid var(--accent); border-radius: 999px; background: var(--accent-soft); color: var(--text); font-size: 0.8rem; font-weight: 700; text-decoration: none; white-space: nowrap; }
+#updateLink::before { content: '↑'; margin-right: 6px; color: var(--accent); }
+#updateLink:hover, #updateLink:focus-visible { background: var(--accent); color: var(--on-accent); }
+#updateLink:hover::before, #updateLink:focus-visible::before { color: inherit; }
+#updateLink[hidden] { display: none; }
+@media (min-width: 1300px) { #updateLink { position: absolute; left: 50%; transform: translateX(-50%); margin: 0; } }
 
 .lang-tabs { display: flex; gap: 2px; margin-left: auto; padding: 2px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
 #topbar .lang-tabs button { padding: 4px 9px; border: none; border-radius: 5px; background: transparent; color: var(--muted); font-size: 0.78rem; font-weight: 600; line-height: 1.5; white-space: nowrap; }

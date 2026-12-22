@@ -16,5 +16,6 @@ ai_client         AI(Gemini · OpenAI · Claude) 호출
 briefing_service  AI 브리핑 만들기 · 나누기
 feature_doc_generator  기능 문서가 없는 저장소의 초안을 AI 로 만들기
 doc_kit           기능 문서 · 이슈 기록 묶음(naviEYE 형식) 만들기. 틀은 kit/ 에 있습니다
+update_check      새 릴리즈가 나왔는지 확인
 routes            HTTP 경로
 """

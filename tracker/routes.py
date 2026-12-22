@@ -25,6 +25,7 @@ from .issue_docs import save_issue_document
 from .pull_links import build_pull_links
 from .repo_sync import clean_up_deleted_repo, get_sync_stage, list_branches, refresh_snapshot_only, sync_single_repo, validate_branch
 from .security import is_this_pc, mask_secrets, split_url_credentials
+from .update_check import find_update
 
 router = APIRouter()
 
@@ -134,6 +135,11 @@ class AiBriefingRequest(BaseModel):
 
 
 # ── AI 설정 ──────────────────────────────────────────────────────────────────
+
+@router.get("/api/update")
+def get_update():
+    return find_update()
+
 
 @router.get("/api/settings/ai")
 def get_ai_settings_status():

@@ -1,4 +1,4 @@
-/* 모든 화면이 함께 쓰는 맨 위 줄: 사이드바 여닫기 · 화면 탭 · 언어 · 테마 변경.
+/* 모든 화면이 함께 쓰는 맨 위 줄: 사이드바 여닫기 · 화면 탭 · 새 버전 알림 · 언어 · 테마 변경.
    <header id="topbar" data-page="/workflow"></header> 바로 다음에서 읽습니다 (늦게 그리면 화면이 밀려 보입니다). theme.js 와 i18n.js 가 먼저 있어야 합니다. */
 
 const PAGES = [['/', t`기능 맵`], ['/workflow', t`워크플로 맵`], ['/mindmap', t`이슈 맵`], ['/workspace', t`작업 상세`]];
@@ -15,6 +15,7 @@ const STYLE_CHOICES = [
     <nav class="page-tabs" aria-label="${t`화면`}">${PAGES.map(([path, name]) => path === bar.dataset.page
       ? `<a class="active" href="${path}" data-repo-link="${path}" aria-current="page">${name}</a>`
       : `<a href="${path}" data-repo-link="${path}">${name}</a>`).join('')}</nav>
+    <a id="updateLink" target="_blank" rel="noopener" hidden></a>
     <div class="lang-tabs" role="group" aria-label="Language">${LANGS.map(([code, name]) =>
       `<button type="button" lang="${code}" class="${code === lang ? 'active' : ''}" aria-pressed="${code === lang}">${name}</button>`).join('')}</div>
     <div class="theme-menu">
@@ -22,6 +23,16 @@ const STYLE_CHOICES = [
       <div id="themeList" role="menu" aria-label="${t`테마`}" hidden>${STYLE_CHOICES.map(([style, name, base, accent]) =>
         `<button class="style-btn" data-style-choice="${style}" role="menuitemradio" type="button"><i style="background:${base}; color:${accent};"></i>${name}</button>`).join('')}</div>
     </div>`;
+
+  // 새 릴리즈가 있으면 가운데에 알립니다. 누르면 바뀐 점과 업데이트 방법이 적힌 릴리즈 노트가 열립니다.
+  fetch('/api/update').then(res => res.ok ? res.json() : {}).then(({ current, latest, url }) => {
+    if (!latest) return;
+    const link = bar.querySelector('#updateLink');
+    link.href = url;
+    link.textContent = t`업데이트 ${latest}`;
+    link.title = t`새 버전이 나왔습니다 (지금 ${current}). 누르면 바뀐 점과 업데이트 방법이 열립니다.`;
+    link.hidden = false;
+  }).catch(() => { /* 확인하지 못하면 알리지 않습니다. */ });
 
   bar.querySelector('.lang-tabs').addEventListener('click', (e) => {
     const btn = e.target.closest('button');

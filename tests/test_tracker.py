@@ -25,7 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from fastapi import BackgroundTasks, HTTPException, Request
 
-from tracker import ai_client, briefing_service, config, database, feature_doc_generator, git_analyzer, github_issues, issue_docs, pull_links, repo_sync, routes, security
+from tracker import ai_client, briefing_service, config, database, feature_doc_generator, git_analyzer, github_issues, issue_docs, pull_links, repo_sync, routes, security, update_check
 
 TOKEN = "plain-looking-token-0123456789"
 
@@ -679,6 +679,40 @@ class PageTest(unittest.TestCase):
     def test_old_issue_and_pull_addresses_go_to_the_workspace(self):
         for query in ("repo_id=1&issue_id=ISS-007", "repo_id=1&pull=76"):
             self.assertEqual(self.open(query).headers["location"], f"/workspace?{query}")
+
+
+class UpdateCheckTest(unittest.TestCase):
+    def setUp(self):
+        patcher = mock.patch.multiple(update_check, _latest_tag="", _ask_after=0.0)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def check(self, answer, current="v1.9.0"):
+        with mock.patch.object(config, "APP_VERSION", current), mock.patch.object(update_check, "github_get", side_effect=answer) as ask:
+            return routes.get_update(), routes.get_update(), ask
+
+    def test_tells_only_about_newer_releases(self):
+        for tag, newer in (("v1.10.0", True), ("v2.0.0", True), ("v1.9.0", False), ("v1.8.9", False), ("nightly", False)):
+            with self.subTest(tag), mock.patch.object(update_check, "_ask_after", 0.0):
+                found, _, _ = self.check([{"tag_name": tag}])
+                self.assertEqual(found["latest"], tag if newer else "")
+                self.assertEqual(found["url"], f"https://github.com/{config.APP_REPO}/releases/tag/{tag}" if newer else "")
+
+    def test_asks_github_once_and_without_a_token(self):
+        first, second, ask = self.check([{"tag_name": "v1.10.0"}])
+        self.assertEqual(first, second)
+        ask.assert_called_once_with(f"/repos/{config.APP_REPO}/releases/latest", "")
+
+    def test_says_nothing_when_github_cannot_be_read(self):
+        found, _, ask = self.check(HTTPException(status_code=502, detail="x"))
+        self.assertEqual(found["latest"], "")
+        ask.assert_called_once()
+
+    def test_version_is_not_older_than_the_newest_tag(self):
+        """릴리즈하면서 APP_VERSION 을 올리지 않으면, 최신 버전을 쓰는 사람에게도 계속 업데이트 알림이 뜹니다."""
+        found = subprocess.run(["git", "-C", str(config.APP_DIR), "tag", "--list", "v*"], capture_output=True, text=True)
+        newest = max([update_check.version_numbers(tag) for tag in found.stdout.split()], default=())
+        self.assertGreaterEqual(update_check.version_numbers(config.APP_VERSION), newest)
 
 
 class GithubNameTest(TrackerTestCase):

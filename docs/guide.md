@@ -162,6 +162,8 @@ Drag the bar between the list and the details to change their widths; double-cli
 
 **Theme** at the top right switches between three dark themes and a light one (**Light**). The choice applies to every page and is kept in this browser.
 
+When a newer version of the app is out, **Update to** and its number appear in the middle of the top bar. Click it to see what changed and how to update.
+
 Pick an issue on the left to read it. Each status has its own color. The details have three tabs:
 
 - **Content** opens first: symptoms, cause, fix, checks and the other sections of the issue.

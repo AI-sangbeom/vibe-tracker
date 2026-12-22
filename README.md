@@ -88,6 +88,7 @@ tracker/              server code (module list in tracker/__init__.py)
   work_folder.py      finds a step in your own folder for VS Code
   tools/              vibe_record.py, the recorder people download
   github_client.py    reads GitHub pull requests (read-only)
+  update_check.py     checks for a new release of this app
   ai_client.py        Gemini, OpenAI and Claude calls
   doc_kit.py, kit/    templates for the doc bundle added to repositories
   security.py         password, token masking
@@ -101,6 +102,13 @@ docs/                 guide and screenshots
 ```bash
 python -m unittest discover -s tests
 ```
+
+## Updates
+
+When a newer release is out, a notice appears in the middle of the top bar. Click it to see what changed and how to update.
+To check, the app reads the latest release of this repository from GitHub, at most once an hour and without a token. Without internet access it shows nothing.
+
+Before tagging a release, set `APP_VERSION` in `tracker/config.py` to the new tag.
 
 ## License
 
