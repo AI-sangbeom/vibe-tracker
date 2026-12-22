@@ -240,7 +240,6 @@ function createWorkflowDebug(map) {
       <div class="debug-tabs">
         <button type="button" data-tab="log">${t`오류 로그`}</button>
         <button type="button" data-tab="run">${t`실행 기록`}</button>
-        <button type="button" data-tab="folder">${t`VS Code 폴더`}</button>
       </div>
       <div data-pane="log">
         <p>${t`오류가 난 로그를 붙여 넣으면 지나온 단계와 터진 곳을 맵에 표시합니다. 장비에서 가져온 로그도 됩니다. 로그는 저장하지 않습니다.`}</p>
@@ -248,7 +247,7 @@ function createWorkflowDebug(map) {
         <div class="confirm-buttons"><button type="button" data-file="log">${t`로그 파일 고르기`}</button><button type="button" class="main" data-show>${t`맵에 표시`}</button></div>
       </div>
       <div data-pane="run">
-        <div class="debug-tabs two">
+        <div class="debug-tabs sub">
           <button type="button" data-kind="python">${t`파이썬 프로그램`}</button>
           <button type="button" data-kind="web">${t`브라우저 화면`}</button>
         </div>
@@ -275,7 +274,6 @@ function createWorkflowDebug(map) {
         </div>
         <div class="confirm-buttons"><button type="button" class="main" data-file="run">${t`기록 파일 고르기`}</button></div>
       </div>
-      <div data-pane="folder">${map.files.folderHtml()}</div>
       <input type="file" hidden />`, true);
     const q = (s) => dialog.querySelector(s);
     const showTab = (name) => {
@@ -334,8 +332,6 @@ function createWorkflowDebug(map) {
         showToast(err.message, 'error');
       }
     });
-
-    map.files.bindFolder(dialog);
   }
 
   return {

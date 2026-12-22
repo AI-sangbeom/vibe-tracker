@@ -29,6 +29,8 @@ The first sync can take a minute or two for a large repository. After that, the 
 
 To switch branches, pick one at the top of the sidebar and press **Change**. If you connected a local folder, this also switches the branch in that folder.
 
+To open code in VS Code from the maps, connect the folder you work in under **Work folder**, just below the branch. The app draws the maps from its own copy of the repository, so it needs to know where yours is. This shows only in a browser on the PC that runs the app, and not for a repository you added as a local folder, because that folder is used as it is.
+
 **Delete** removes a repository from the app, along with the notes, sign-offs and links you saved for it. The repository on GitHub, or your local folder, is not touched.
 
 ## 2. Read the feature map
@@ -65,7 +67,7 @@ On the feature map and the workflow map, each file can be opened in three ways, 
 | Choice | What opens |
 |---|---|
 | **Open the file here** | The committed file in a window on this page, at the feature's heading or the function |
-| **Open in VS Code** | The file in your own folder. The first time, enter the folder you work in. Works only in a browser on the PC that runs the app. |
+| **Open in VS Code** | The file in your own folder. Connect the folder in the sidebar, or enter it the first time you press this. Works only in a browser on the PC that runs the app. |
 | **Open on GitHub** | The file on GitHub in a new tab |
 
 ### Follow what the code runs
@@ -98,7 +100,6 @@ Press **Debug** on the workflow map.
 |---|---|---|
 | **Error log** | Paste a log with a Python `Traceback` or a JavaScript error and its `at …` lines, from Node or the browser console, or choose the log file | The steps the error went through and where it broke. Repeats of the same error are counted together. |
 | **Run recording** | Record a run as below, then choose the file | The steps that ran and how often, and for Python how long they took. Steps that did not run are faded. |
-| **VS Code folder** | Enter the folder you work in, once per repository | **Open in VS Code** on a step opens that function in your folder. |
 
 **Clear marks** removes the marks. Logs and recordings stay in this browser tab; the app does not save them. Opening VS Code works only in a browser on the PC that runs the app.
 

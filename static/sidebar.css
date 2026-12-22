@@ -60,7 +60,12 @@ body.sidebar-animate #sidebar { transition: visibility 0.28s; }
 #sidebar .branch-row { display: flex; gap: 6px; margin-top: 8px; }
 #branchField { flex: 1; min-width: 0; }
 #sidebar #branchChoice { margin-top: 0; height: 34px; padding: 0 9px; font-size: 0.8rem; }
-#switchBranchBtn { height: 34px; padding: 0 12px; border: 1px solid var(--border-strong); background: var(--accent-soft); color: var(--text); font-size: 0.79rem; font-weight: 700; white-space: nowrap; }
+#switchBranchBtn, .folder-row button { height: 34px; padding: 0 12px; border: 1px solid var(--border-strong); background: var(--accent-soft); color: var(--text); font-size: 0.79rem; font-weight: 700; white-space: nowrap; }
+.folder-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--border); }
+.folder-row[hidden] { display: none; }
+.folder-text { min-width: 0; }
+.folder-text .repo-meta { margin-top: 0; }
+.folder-path { font-size: 0.78rem; overflow-wrap: anywhere; }
 #currentRepo .repo-item-hd { align-items: flex-start; gap: 8px; }
 #currentRepo .repo-error { margin-top: 6px; font-size: 0.74rem; color: var(--danger-text); overflow-wrap: anywhere; }
 .sync-dot { display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: var(--warn); animation: sync-dot 1s ease-in-out infinite alternate; }

@@ -2,13 +2,14 @@
    place 는 { path, name, line, end, code }. name 은 함수 이름이나 문서의 제목이고, code 는 오류 로그에 적힌 그 줄의 코드입니다. */
 function createFileOpener() {
   let repo = null;
-  let folder = { available: false, path: '', suggestion: '', fixed: false };   // VS Code 로 열 내 작업 폴더
+  let folder = { available: false, path: '', suggestion: '' };   // VS Code 로 열 내 작업 폴더. 사이드바에서 연결합니다 (app_dialogs.js).
 
   async function load(loaded) {
     repo = loaded;
     const found = await api(`/api/repos/${loaded.id}/work-folder`).catch(() => null);
     if (repo === loaded && found) folder = found;
   }
+  window.addEventListener('work-folder', ({ detail }) => { if (repo && repo.id === detail.repoId) folder = detail.folder; });
 
   // ── 버튼 ──
   const data = (place) => esc(JSON.stringify(place));
@@ -42,37 +43,13 @@ function createFileOpener() {
 
   // ── VS Code 로 열기 ──
   async function openInEditor(place) {
-    if (!folder.path) {
-      const dialog = openAppDialog(t`VS Code로 열기`, folderHtml(true));
-      bindFolder(dialog, place);
-      return;
-    }
+    // 화면을 연 뒤에 연결이 바뀌거나 폴더가 없어졌을 수 있어 다시 확인합니다. 연결되어 있지 않으면 연결하는 창을 띄우고, 저장하면 이어서 엽니다.
+    folder = await api(`/api/repos/${repo.id}/work-folder`);
+    if (!folder.path) return openWorkFolder(repo.id, folder, () => openInEditor(place));
     const { path, name = '', line = 1, code = '' } = place;
     const found = await api(`/api/repos/${repo.id}/editor-link?${new URLSearchParams({ path, name, line, code })}`);
     if (!found.found) showToast(code ? t`작업 폴더의 코드가 로그와 달라, 같은 함수의 첫 줄을 엽니다.` : t`작업 폴더의 파일에서 '${name}'을 찾지 못해 파일만 엽니다. 브랜치가 다르지 않은지 확인해 주세요.`, 'warn');
     location.href = found.url;
-  }
-
-  // 작업 폴더를 정하는 칸. opening 이면 저장한 뒤 바로 엽니다.
-  function folderHtml(opening = false) {
-    if (!folder.available) return `<p>${t`VS Code로 열기는 이 앱이 켜진 PC의 브라우저에서만 됩니다.`}</p>`;
-    if (folder.fixed) return `<p>${t`내 폴더를 연결한 저장소라 그 폴더를 그대로 엽니다.`}</p><p><code>${esc(folder.path)}</code></p>`;
-    return `<p>${t`'VS Code로 열기'를 누르면 이 폴더의 파일이 열립니다. 앱이 받아 둔 복사본이 아니라 실제로 작업하는 폴더를 적어 주세요. 한 번만 정하면 되고, 폴더의 내용은 바꾸지 않습니다.`}</p>
-      <label>${t`내 작업 폴더`}<input data-folder value="${esc(folder.path || folder.suggestion)}" placeholder="${t`~/workspace/내저장소`}" spellcheck="false" /></label>
-      ${!folder.path && folder.suggestion ? `<p>${t`이 앱 옆에서 같은 저장소를 찾아 미리 적어 두었습니다. 맞으면 저장을 누르세요.`}</p>` : ''}
-      <div class="confirm-buttons"><button type="button" class="main" data-save-folder>${opening ? t`저장하고 열기` : t`저장`}</button></div>`;
-  }
-
-  function bindFolder(dialog, thenOpen = null) {
-    const button = dialog.querySelector('[data-save-folder]');
-    if (!button) return;
-    onClick(button, async () => {
-      folder = await api(`/api/repos/${repo.id}/work-folder`, { method: 'PUT', body: { path: dialog.querySelector('[data-folder]').value } });
-      dialog.close();
-      if (folder.other_repo) showToast(t`저장했지만, 이 폴더의 GitHub 주소가 지금 저장소와 다릅니다. 맞는 폴더인지 확인해 주세요.`, 'warn');
-      else showToast(folder.path ? t`작업 폴더를 저장했습니다.` : t`작업 폴더를 지웠습니다.`, 'ok');
-      if (thenOpen && folder.path) await openInEditor(thenOpen);
-    });
   }
 
   // ── 파일 직접 열기: 이 화면의 팝업에서 내용을 봅니다 ──
@@ -96,5 +73,5 @@ function createFileOpener() {
   }
 
   listen($('inspector'));
-  return { load, fileHtml, editorButton, cardAttrs, folderHtml, bindFolder };
+  return { load, fileHtml, editorButton, cardAttrs };
 }

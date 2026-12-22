@@ -528,7 +528,11 @@ def download_web_recorder():
 # 작업 폴더는 이 PC 에 있고 VS Code 도 이 PC 의 것이 열려야 하므로, 다른 PC 의 브라우저에는 주지 않습니다.
 
 def get_work_dir(row: sqlite3.Row) -> str:
-    return row["local_path"] if row["is_local_source"] else row["work_dir"] or ""
+    """연결한 작업 폴더. 그 뒤로 옮기거나 지워 없어졌으면 연결하지 않은 것과 같습니다."""
+    if row["is_local_source"]:
+        return row["local_path"]
+    path = row["work_dir"] or ""
+    return path if path and Path(path).is_dir() else ""
 
 
 def require_this_pc(request: Request) -> None:

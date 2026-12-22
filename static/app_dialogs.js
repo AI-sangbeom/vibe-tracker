@@ -1,4 +1,4 @@
-/* 사이드바 아래쪽의 'AI 키 설정' 과 '사용 가이드' 팝업 (sidebar.js 가 부름), 위 줄의 업데이트 팝업 (topbar.js 가 부름). 모든 화면이 함께 씁니다. */
+/* 사이드바의 '작업 폴더 연결' · 'AI 키 설정' · '사용 가이드' 팝업 (sidebar.js 가 부름), 위 줄의 업데이트 팝업 (topbar.js 가 부름). 모든 화면이 함께 씁니다. */
 
 const AI_NAMES = { gemini: 'Gemini', openai: 'OpenAI', claude: 'Claude' };   // 자동 선택일 때 서버가 부르는 순서
 const AI_KEY_HINTS = { gemini: 'AIza...', openai: 'sk-...', claude: 'sk-ant-...' };
@@ -134,4 +134,24 @@ function openGuide() {
     <div class="guide-item">${t`<b>3. 커밋 Diff &amp; AI 브리핑:</b> 최근 커밋의 실제 코드 변경 내역(Diff)과 AI 브리핑·확인 질문을 넓은 화면에서 확인합니다.`}</div>
     <div class="guide-item">${t`<b>4. 기간별 수정 통계 &amp; 마인드 맵:</b> 기간별 수정 횟수 막대 그래프와 변경 이력을 확인하고, 상단 <b>[이슈 맵]</b>에서 이슈 간 연결 지점을, <b>[기능 맵]</b>에서 분야별 기능과 걸려 있는 이슈를 살펴보세요.`}</div>
     <div class="guide-item">${t`<b>5. Pull Request:</b> GitHub에 올라온 PR을 열림·머지됨·닫힘으로 나눠 봅니다. PR을 고르면 설명, 관련 이슈, 커밋, 바뀐 파일의 Diff가 나옵니다. 보기 전용이며 승인·머지는 GitHub에서 합니다.`}</div>`, true);
+}
+
+// ── 작업 폴더 연결: 'VS Code로 열기'가 열 내 폴더 ──
+// folder 는 /api/repos/{id}/work-folder 의 답. 바뀌면 'work-folder' 이벤트로 화면의 다른 부분(사이드바 · file_open.js)에 알립니다.
+// thenOpen 이 있으면 'VS Code로 열기'를 누른 것이라, 저장한 뒤 이어서 부릅니다.
+function openWorkFolder(repoId, folder, thenOpen = null) {
+  const dialog = openAppDialog(t`작업 폴더 연결`, `
+    <p>${t`'VS Code로 열기'를 누르면 이 폴더의 파일이 열립니다. 앱이 받아 둔 복사본이 아니라 실제로 작업하는 폴더를 적어 주세요. 한 번만 정하면 되고, 폴더의 내용은 바꾸지 않습니다.`}</p>
+    <label>${t`내 작업 폴더`}<input data-folder value="${esc(folder.path || folder.suggestion)}" placeholder="${t`~/workspace/내저장소`}" spellcheck="false" /></label>
+    ${!folder.path && folder.suggestion ? `<p>${t`이 앱 옆에서 같은 저장소를 찾아 미리 적어 두었습니다. 맞으면 저장을 누르세요.`}</p>` : ''}
+    ${folder.path ? `<p>${t`연결을 끊으려면 칸을 비우고 저장하세요.`}</p>` : ''}
+    <div class="confirm-buttons"><button type="button" class="main" data-save-folder>${thenOpen ? t`저장하고 열기` : t`저장`}</button></div>`);
+  onClick(dialog.querySelector('[data-save-folder]'), async () => {
+    const saved = await api(`/api/repos/${repoId}/work-folder`, { method: 'PUT', body: { path: dialog.querySelector('[data-folder]').value } });
+    dialog.close();
+    window.dispatchEvent(new CustomEvent('work-folder', { detail: { repoId, folder: saved } }));
+    if (saved.other_repo) showToast(t`저장했지만, 이 폴더의 GitHub 주소가 지금 저장소와 다릅니다. 맞는 폴더인지 확인해 주세요.`, 'warn');
+    else showToast(saved.path ? t`작업 폴더를 연결했습니다.` : t`작업 폴더의 연결을 끊었습니다.`, 'ok');
+    if (thenOpen && saved.path) await thenOpen();
+  });
 }

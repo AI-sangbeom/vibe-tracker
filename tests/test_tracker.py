@@ -1252,6 +1252,17 @@ class WorkFolderTest(TrackerTestCase):
         self.assertIn(str(mine.resolve()), routes.get_editor_link(repo_id, here, "app.py")["url"])
         self.assertEqual(routes.set_work_folder(repo_id, routes.WorkFolderRequest(path=""), here)["path"], "")
 
+    def test_folder_that_is_gone_counts_as_not_connected(self):
+        mine = self.make_repo(self.tmp / "mine")
+        repo_id = self.add_repo(self.make_repo(self.tmp / "clone"), work_dir=str(mine))
+        here = self.request_from("127.0.0.1")
+        self.assertEqual(routes.get_work_folder(repo_id, here)["path"], str(mine))
+        mine.rename(self.tmp / "moved")
+        self.assertEqual(routes.get_work_folder(repo_id, here)["path"], "")
+        with self.assertRaises(HTTPException) as ctx:
+            routes.get_editor_link(repo_id, here, "app.py")
+        self.assertEqual(ctx.exception.status_code, 409)
+
     def test_folder_next_to_the_app_is_suggested(self):
         mine = self.make_repo(self.tmp / "work" / "r")
         git(mine, "remote", "add", "origin", "https://github.com/o/r.git")

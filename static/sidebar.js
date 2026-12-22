@@ -1,4 +1,4 @@
-/* 왼쪽 사이드바: 지금 보는 저장소와 브랜치 · 저장소 연결 · 추적 중인 저장소와 삭제 · AI 키와 가이드 · 열고 닫기. 모든 화면이 함께 씁니다.
+/* 왼쪽 사이드바: 지금 보는 저장소와 브랜치 · 작업 폴더 · 저장소 연결 · 추적 중인 저장소와 삭제 · AI 키와 가이드 · 열고 닫기. 모든 화면이 함께 씁니다.
    static/app_dialogs.js 를 먼저 불러와야 합니다. 페이지에 <aside id="sidebar"> 와 ☰ 버튼(#sidebarToggleBtn)이 있어야 합니다.
 
    getCurrentId()  지금 보고 있는 저장소
@@ -70,7 +70,8 @@ function createSidebar({ getCurrentId, onPick, onList = () => {} }) {
         <span id="branchField"><input id="branchChoice" aria-label="${t`브랜치`}" value="${esc(repo.branch)}" placeholder="${t`브랜치 이름`}" /></span>
         <button id="switchBranchBtn" type="button">${t`바꾸기`}</button>
       </div>
-      ${repo.is_local_source ? `<div class="repo-meta">${t`내 폴더를 연결한 저장소라, 바꾸면 그 폴더의 브랜치도 실제로 바뀝니다.`}</div>` : ''}`;
+      ${repo.is_local_source ? `<div class="repo-meta">${t`내 폴더를 연결한 저장소라, 바꾸면 그 폴더의 브랜치도 실제로 바뀝니다.`}</div>` : ''}
+      <div id="workFolder" class="folder-row" hidden></div>`;
 
     const button = $('switchBranchBtn');
     const choice = () => $('branchChoice').value.trim();
@@ -98,7 +99,20 @@ function createSidebar({ getCurrentId, onPick, onList = () => {} }) {
         `<option ${n === repo.branch ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>`;
       update();
     }).catch(() => {});
+    api(`/api/repos/${repo.id}/work-folder`).then(folder => { if (shownRepo === key) paintFolder(repo.id, folder); }).catch(() => {});
   }
+
+  // 내 작업 폴더. 다른 PC 에서 보는 중이거나, 내 폴더를 그대로 등록한 저장소면 정할 것이 없어 나오지 않습니다.
+  function paintFolder(repoId, folder) {
+    const box = $('workFolder');
+    box.hidden = !folder.available || folder.fixed;
+    if (box.hidden) return;
+    box.innerHTML = `
+      <div class="folder-text"><div class="repo-meta">${t`작업 폴더`}</div><div class="folder-path">${folder.path ? esc(folder.path) : t`연결 안 됨`}</div></div>
+      <button type="button" title="${t`'VS Code로 열기'가 열 폴더를 정합니다`}">${folder.path ? t`바꾸기` : t`연결`}</button>`;
+    box.querySelector('button').addEventListener('click', () => openWorkFolder(repoId, folder));
+  }
+  window.addEventListener('work-folder', ({ detail }) => { if (detail.repoId === getCurrentId()) paintFolder(detail.repoId, detail.folder); });
 
   // 목록을 다시 읽어 그리고 돌려줍니다. 읽지 못하면 이유를 보여 주고 null 을 돌려줍니다.
   async function load() {
