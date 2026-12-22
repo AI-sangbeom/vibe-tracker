@@ -19,13 +19,14 @@ from __future__ import annotations
 import argparse
 import asyncio
 import socket
+import sys
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from tracker import config
+from tracker import app_update, config
 from tracker.database import init_db
 from tracker.repo_sync import auto_sync_loop, release_interrupted_syncs
 from tracker.routes import FreshStaticFiles, router
@@ -101,4 +102,14 @@ if __name__ == "__main__":
         if not password:
             print("           같은 네트워크의 누구나 저장소의 코드를 보고 설정을 바꾸거나 저장소를 삭제할 수 있습니다. "
                   "막으려면 --pw 비밀번호 또는 --local 을 붙이세요.", flush=True)
-    uvicorn.run(app, host="127.0.0.1" if args.local else "0.0.0.0", port=args.port)
+    # uvicorn.run 과 같습니다. 업데이트한 뒤 서버를 끝내고 다시 켤 수 있게 서버를 직접 만듭니다.
+    app_update.server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1" if args.local else "0.0.0.0", port=args.port))
+    try:
+        app_update.server.run()
+    except KeyboardInterrupt:
+        sys.exit(0)
+    if not app_update.server.started:
+        sys.exit(3)
+    if app_update.restart_wanted:
+        print("새 버전으로 다시 켭니다.", flush=True)
+        app_update.restart()

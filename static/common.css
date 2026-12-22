@@ -234,6 +234,9 @@ body:has(.split-handle.dragging) { cursor: col-resize; user-select: none; }
 .app-dialog [data-pane][hidden] { display: none; }
 .app-dialog .command { display: flex; align-items: center; gap: 8px; margin-top: 6px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--field); }
 .app-dialog .command code { flex: 1; overflow-wrap: anywhere; }
+.app-dialog .update-notes { max-height: 34vh; overflow-y: auto; padding: 11px 13px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--well); white-space: pre-wrap; overflow-wrap: anywhere; }
+.app-dialog .update-state { overflow-wrap: anywhere; font-weight: 600; }
+.app-dialog .update-state.failed { color: var(--danger-text); }
 .debug-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .debug-tabs button { justify-content: center; padding: 8px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: transparent; color: var(--muted); font: inherit; font-weight: 700; cursor: pointer; }
 .app-dialog .guide-item { padding: 11px 13px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--well); }

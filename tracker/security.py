@@ -150,6 +150,14 @@ def is_this_pc(request: Request) -> bool:
     return bool(request.client) and request.client.host in ("127.0.0.1", "::1")
 
 
+def is_own_page(request: Request) -> bool:
+    """이 PC 에서 이 앱의 화면이 보낸 요청인지. 같은 브라우저에 열린 다른 사이트가 몰래 보낸 것을 거릅니다."""
+    if not is_this_pc(request) or request.url.hostname not in ("localhost", "127.0.0.1", "::1"):
+        return False
+    origin = request.headers.get("origin")
+    return origin is None or origin == f"{request.url.scheme}://{request.url.netloc}"
+
+
 async def require_password_from_other_pcs(request: Request, call_next):
     """비밀번호를 정해 두었으면, 이 PC 가 아닌 곳에서 올 때 묻습니다."""
     password = get_access_password()

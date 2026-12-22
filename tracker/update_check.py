@@ -1,4 +1,4 @@
-"""새 릴리즈가 나왔는지 확인합니다. 업데이트를 받아 설치하지는 않습니다."""
+"""새 릴리즈가 나왔는지 확인합니다. 받아서 설치하는 일은 app_update.py 가 합니다."""
 
 from __future__ import annotations
 
@@ -18,6 +18,7 @@ RETRY_SECONDS = 600
 
 _lock = threading.Lock()
 _latest_tag = ""
+_notes: Dict[str, str] = {}   # 태그 → 바뀐 점
 _ask_after = 0.0
 
 
@@ -38,6 +39,19 @@ def read_latest_tag() -> str:
             except (HTTPException, KeyError, TypeError):   # 인터넷이 안 되는 곳에서도 앱은 그대로 씁니다.
                 _ask_after = time.monotonic() + RETRY_SECONDS
         return _latest_tag
+
+
+def read_notes(tag: str) -> str:
+    """릴리즈 태그에 적은 바뀐 점 (한국어). 업데이트 창을 열 때만 읽습니다."""
+    if tag not in _notes:
+        try:
+            found = github_get(f"/repos/{config.APP_REPO}/git/ref/tags/{tag}", "")["object"]
+            if found["type"] != "tag":   # 글이 없는 태그
+                return ""
+            _notes[tag] = str(github_get(f"/repos/{config.APP_REPO}/git/tags/{found['sha']}", "")["message"]).strip()
+        except (HTTPException, KeyError, TypeError):   # 바뀐 점을 못 읽어도 업데이트는 할 수 있습니다.
+            return ""
+    return _notes[tag]
 
 
 def find_update() -> Dict[str, str]:

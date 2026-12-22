@@ -1,4 +1,4 @@
-/* 사이드바 아래쪽의 'AI 키 설정' 과 '사용 가이드' 팝업. 모든 화면이 함께 씁니다 (static/sidebar.js 가 부름). */
+/* 사이드바 아래쪽의 'AI 키 설정' 과 '사용 가이드' 팝업 (sidebar.js 가 부름), 위 줄의 업데이트 팝업 (topbar.js 가 부름). 모든 화면이 함께 씁니다. */
 
 const AI_NAMES = { gemini: 'Gemini', openai: 'OpenAI', claude: 'Claude' };   // 자동 선택일 때 서버가 부르는 순서
 const AI_KEY_HINTS = { gemini: 'AIza...', openai: 'sk-...', claude: 'sk-ant-...' };
@@ -74,6 +74,57 @@ function setupAiSettings(button) {
   const refresh = () => load().catch(() => { /* 저장소 목록을 읽을 때 같은 오류를 알려 줍니다. */ });
   document.addEventListener('ai-settings-changed', refresh);   // 기능 문서 자동 생성 창에서 키를 저장했을 때
   refresh();
+}
+
+/* 새 버전을 받고 서버가 다시 켜지면 화면을 새로고침합니다. 창을 닫아도 업데이트는 이어집니다. */
+function openUpdateDialog({ current, latest, url }) {
+  const dialog = openAppDialog(t`업데이트 ${latest}`, `
+    <p>${t`지금 ${esc(current)} 을 쓰고 있습니다. 업데이트하면 새 버전과 필요한 패키지를 받고 서버를 다시 켭니다. 그동안 잠시 접속이 끊깁니다. 등록한 저장소와 설정은 그대로입니다.`}</p>
+    <div class="update-notes" hidden></div>
+    <a href="${esc(url)}" target="_blank" rel="noopener">${t`릴리즈 노트 보기`}</a>
+    <div class="update-state" role="status" hidden></div>
+    <div class="confirm-buttons"><button type="button" class="main" data-install>${t`지금 업데이트`}</button></div>`);
+  const state = dialog.querySelector('.update-state');
+  const button = dialog.querySelector('[data-install]');
+  const say = (text, failed = false) => {
+    state.hidden = false;
+    state.classList.toggle('failed', failed);
+    state.textContent = text;
+    if (failed && !dialog.isConnected) showToast(text, 'error');
+  };
+
+  if (lang === 'ko') api('/api/update/notes').then(({ notes }) => {   // 태그의 글은 한국어뿐입니다.
+    const box = dialog.querySelector('.update-notes');
+    box.textContent = notes;
+    box.hidden = !notes;
+  }).catch(() => { /* 릴리즈 노트 링크가 있습니다. */ });
+
+  button.addEventListener('click', async () => {
+    button.disabled = true;
+    try {
+      say(t`새 버전을 받아 설치하는 중입니다…`);
+      await api('/api/update', { method: 'POST', body: { version: latest } });
+      say(t`서버를 다시 켜는 중입니다. 끝나면 화면이 저절로 새로고침됩니다…`);
+      await waitForNewVersion(current);
+      location.reload();
+    } catch (err) {
+      say(err.message, true);
+      button.disabled = false;
+    }
+  });
+}
+
+/* 하던 동기화가 있으면 그것이 끝난 뒤에 다시 켜지므로 넉넉히 기다립니다. */
+async function waitForNewVersion(before) {
+  const until = Date.now() + 180000;
+  while (Date.now() < until) {
+    await new Promise(resolve => setTimeout(resolve, 1000));
+    try {
+      const res = await fetch('/api/update', { signal: AbortSignal.timeout(25000) });
+      if (res.ok && (await res.json()).current !== before) return;
+    } catch (_) { /* 아직 꺼져 있습니다. */ }
+  }
+  throw new Error(t`새 버전은 받았지만 서버가 아직 다시 켜지지 않았습니다. 앱을 켠 터미널을 확인해 주세요.`);
 }
 
 function openGuide() {

@@ -121,7 +121,7 @@ def server_messages():
             values = []
             if isinstance(node, ast.Call):
                 name = getattr(node.func, "id", getattr(node.func, "attr", ""))
-                if name in ("RuntimeError", "ValueError", "AiError", "BadRecording"):
+                if name in ("RuntimeError", "ValueError", "AiError", "BadRecording", "UpdateRefused"):
                     values = node.args
                 elif name == "append" and getattr(getattr(node.func, "value", None), "id", "") in ("reasons", "failures"):
                     values = node.args

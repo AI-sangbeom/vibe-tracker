@@ -15,7 +15,7 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Resp
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import code_flow, config, doc_kit, feature_doc_generator, run_trace, work_folder
+from . import app_update, code_flow, config, doc_kit, feature_doc_generator, run_trace, work_folder
 from .ai_client import PROVIDER_NAMES, usable_providers
 from .briefing_service import create_briefing
 from .database import get_ai_config, get_db, now_text, require_repo
@@ -24,8 +24,8 @@ from .github_client import fetch_pull_detail, fetch_pulls, find_github_name
 from .issue_docs import save_issue_document
 from .pull_links import build_pull_links
 from .repo_sync import clean_up_deleted_repo, get_sync_stage, list_branches, refresh_snapshot_only, sync_single_repo, validate_branch
-from .security import is_this_pc, mask_secrets, split_url_credentials
-from .update_check import find_update
+from .security import is_own_page, is_this_pc, mask_secrets, split_url_credentials
+from .update_check import find_update, read_notes
 
 router = APIRouter()
 
@@ -99,6 +99,10 @@ class ErrorLogRequest(BaseModel):
     text: str
 
 
+class AppUpdateRequest(BaseModel):
+    version: str
+
+
 class AiSettingsUpdateRequest(BaseModel):
     ai_provider: str = "auto"
     gemini_api_key: Optional[str] = None
@@ -134,12 +138,38 @@ class AiBriefingRequest(BaseModel):
     lang: str = "ko"   # 화면 언어. en 이면 브리핑도 영어로 씁니다.
 
 
-# ── AI 설정 ──────────────────────────────────────────────────────────────────
+# ── 이 앱의 업데이트 ─────────────────────────────────────────────────────────
 
 @router.get("/api/update")
-def get_update():
-    return find_update()
+def get_update(request: Request):
+    """can_install 이 false 면 화면은 릴리즈 노트만 엽니다."""
+    return {**find_update(), "can_install": is_own_page(request) and app_update.can_install()}
 
+
+@router.get("/api/update/notes")
+def get_update_notes():
+    tag = find_update()["latest"]
+    return {"notes": read_notes(tag) if tag else ""}
+
+
+@router.post("/api/update")
+def install_update(req: AppUpdateRequest, request: Request, bg: BackgroundTasks):
+    """화면에서 확인한 버전으로 바꾸고, 답을 보낸 뒤 서버를 다시 켭니다."""
+    if not is_own_page(request):
+        raise HTTPException(status_code=403, detail="업데이트는 이 앱이 켜진 PC의 브라우저에서만 할 수 있습니다.")
+    if not app_update.can_install():
+        raise HTTPException(status_code=409, detail="여기서는 업데이트할 수 없습니다. 릴리즈 노트에 적힌 방법으로 업데이트해 주세요.")
+    if req.version != find_update()["latest"]:
+        raise HTTPException(status_code=409, detail="그 버전은 지금 받을 수 있는 새 버전이 아닙니다. 화면을 새로고침해 주세요.")
+    try:
+        app_update.install(req.version)
+    except app_update.UpdateRefused as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
+    bg.add_task(app_update.request_restart)
+    return {"restarting": True}
+
+
+# ── AI 설정 ──────────────────────────────────────────────────────────────────
 
 @router.get("/api/settings/ai")
 def get_ai_settings_status():

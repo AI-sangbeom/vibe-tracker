@@ -24,13 +24,19 @@ const STYLE_CHOICES = [
         `<button class="style-btn" data-style-choice="${style}" role="menuitemradio" type="button"><i style="background:${base}; color:${accent};"></i>${name}</button>`).join('')}</div>
     </div>`;
 
-  // 새 릴리즈가 있으면 가운데에 알립니다. 누르면 바뀐 점과 업데이트 방법이 적힌 릴리즈 노트가 열립니다.
-  fetch('/api/update').then(res => res.ok ? res.json() : {}).then(({ current, latest, url }) => {
+  // 새 릴리즈가 있으면 가운데에 알립니다. 누르면 업데이트 창이 열리고, 여기서 업데이트할 수 없으면 릴리즈 노트가 열립니다.
+  fetch('/api/update').then(res => res.ok ? res.json() : {}).then(({ current, latest, url, can_install }) => {
     if (!latest) return;
     const link = bar.querySelector('#updateLink');
     link.href = url;
     link.textContent = t`업데이트 ${latest}`;
-    link.title = t`새 버전이 나왔습니다 (지금 ${current}). 누르면 바뀐 점과 업데이트 방법이 열립니다.`;
+    link.title = can_install ? t`새 버전이 나왔습니다 (지금 ${current}). 누르면 바뀐 점을 보고 업데이트할 수 있습니다.`
+      : t`새 버전이 나왔습니다 (지금 ${current}). 누르면 바뀐 점과 업데이트 방법이 열립니다.`;
+    if (can_install) link.addEventListener('click', (e) => {
+      if (e.ctrlKey || e.metaKey || e.shiftKey) return;   // 새 탭으로 열면 릴리즈 노트
+      e.preventDefault();
+      openUpdateDialog({ current, latest, url });   // app_dialogs.js
+    });
     link.hidden = false;
   }).catch(() => { /* 확인하지 못하면 알리지 않습니다. */ });
 

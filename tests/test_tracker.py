@@ -28,7 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from fastapi import BackgroundTasks, HTTPException, Request, Response
 
 import vibe_tracker_app
-from tracker import ai_client, briefing_service, config, database, feature_doc_generator, git_analyzer, github_issues, issue_docs, pull_links, repo_sync, routes, security, update_check
+from tracker import ai_client, app_update, briefing_service, config, database, feature_doc_generator, git_analyzer, github_issues, issue_docs, pull_links, repo_sync, routes, security, update_check
 
 TOKEN = "plain-looking-token-0123456789"
 
@@ -725,7 +725,7 @@ class UpdateCheckTest(unittest.TestCase):
 
     def check(self, answer, current="v1.9.0"):
         with mock.patch.object(config, "APP_VERSION", current), mock.patch.object(update_check, "github_get", side_effect=answer) as ask:
-            return routes.get_update(), routes.get_update(), ask
+            return update_check.find_update(), update_check.find_update(), ask
 
     def test_tells_only_about_newer_releases(self):
         for tag, newer in (("v1.10.0", True), ("v2.0.0", True), ("v1.9.0", False), ("v1.8.9", False), ("nightly", False)):
@@ -749,6 +749,148 @@ class UpdateCheckTest(unittest.TestCase):
         found = subprocess.run(["git", "-C", str(config.APP_DIR), "tag", "--list", "v*"], capture_output=True, text=True)
         newest = max([update_check.version_numbers(tag) for tag in found.stdout.split()], default=())
         self.assertGreaterEqual(update_check.version_numbers(config.APP_VERSION), newest)
+
+
+class AppUpdateTest(unittest.TestCase):
+    """릴리즈가 있는 저장소와 그것을 clone 한 앱 폴더를 만들어, 실제 git 으로 업데이트해 봅니다."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.origin, self.app = Path(tmp.name) / "origin", Path(tmp.name) / "app"
+        (self.origin / "tracker").mkdir(parents=True)
+        git(self.origin, "init", "-q", "-b", "main")
+        self.release("v1.0.0")
+        git(self.origin, "clone", "-q", str(self.origin), str(self.app))
+        self.old = git(self.app, "rev-parse", "HEAD")
+        for patcher in (mock.patch.object(config, "APP_DIR", self.app),
+                        mock.patch.multiple(app_update, RELEASE_URL=self.origin.as_uri(), server=mock.Mock(should_exit=False),
+                                            restart_wanted=False, _requirements_at_start="")):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def release(self, tag, app="", requirements=""):
+        (self.origin / "vibe_tracker_app.py").write_text(app)
+        (self.origin / "requirements.txt").write_text(requirements)
+        (self.origin / "tracker" / "config.py").write_text(f"APP_VERSION = '{tag}'\n")
+        git(self.origin, "add", "-A")
+        git(self.origin, "commit", "-qm", tag)
+        git(self.origin, "tag", "-a", tag, "-m", tag)
+        return git(self.origin, "rev-parse", "HEAD")
+
+    def head(self):
+        return git(self.app, "rev-parse", "HEAD")
+
+    def assert_refused(self, reason):
+        with self.assertRaises(app_update.UpdateRefused) as ctx:
+            app_update.install("v1.1.0")
+        self.assertIn(reason, str(ctx.exception))
+
+    def test_moves_to_the_release_and_not_past_it(self):
+        new = self.release("v1.1.0")
+        self.release("v1.2.0")
+        app_update.install("v1.1.0")
+        self.assertEqual(self.head(), new)
+        self.assertEqual(git(self.app, "branch", "--show-current"), "main")
+        self.assertEqual(git(self.app, "status", "--porcelain"), "")
+
+    def test_works_on_a_shallow_checkout_of_a_tag(self):
+        self.release("v1.0.1")
+        shallow = self.app.with_name("shallow")
+        git(self.origin, "clone", "-q", "--depth", "1", "--branch", "v1.0.1", self.origin.as_uri(), str(shallow))
+        new = self.release("v1.1.0")
+        with mock.patch.object(config, "APP_DIR", shallow):
+            app_update.install("v1.1.0")
+        self.assertEqual(git(shallow, "rev-parse", "HEAD"), new)
+
+    def test_after_a_manual_pull_it_only_needs_the_restart(self):
+        self.release("v1.1.0")
+        later = self.release("v1.1.1")
+        git(self.app, "pull", "-q")
+        app_update.install("v1.1.0")
+        self.assertEqual(self.head(), later)
+
+    def test_keeps_edited_files(self):
+        self.release("v1.1.0")
+        (self.app / "vibe_tracker_app.py").write_text("# 내가 고침\n")
+        self.assert_refused("vibe_tracker_app.py")
+        self.assertEqual((self.app / "vibe_tracker_app.py").read_text(), "# 내가 고침\n")
+        self.assertEqual(self.head(), self.old)
+
+    def test_keeps_my_own_commits(self):
+        self.release("v1.1.0")
+        git(self.app, "commit", "-q", "--allow-empty", "-m", "mine")
+        mine = self.head()
+        self.assert_refused("릴리즈에 없는 커밋")
+        self.assertEqual(self.head(), mine)
+
+    def test_a_version_that_does_not_start_is_not_installed(self):
+        self.release("v1.1.0", app="import no_such_module_here\n")
+        self.assert_refused("no_such_module_here")
+        self.assertEqual(self.head(), self.old)
+
+    def test_installs_packages_only_when_the_list_changed(self):
+        self.release("v1.1.0", requirements="some-package\n")
+        real, calls = app_update.run_python, []
+
+        def run(args, folder, timeout):
+            calls.append(args[:3])
+            if "pip" in args:
+                raise RuntimeError("설치 실패")
+            return real(args, folder, timeout)
+
+        with mock.patch.object(app_update, "run_python", side_effect=run):
+            self.assert_refused("설치 실패")
+            self.assertEqual(self.head(), self.old)
+            with mock.patch.object(app_update, "_requirements_at_start", "some-package\n"):
+                app_update.install("v1.1.0")
+        self.assertEqual([args for args in calls if "pip" in args], [["-m", "pip", "install"]])
+
+    def test_a_missing_release_leaves_everything(self):
+        self.assert_refused("새 버전을 받지 못했습니다")
+        self.assertEqual(self.head(), self.old)
+
+    def test_a_folder_without_git_cannot_be_updated(self):
+        self.assertTrue(app_update.can_install())
+        inside = self.app / "unzipped"   # 다른 저장소 안에 푼 ZIP
+        inside.mkdir()
+        with mock.patch.object(config, "APP_DIR", inside):
+            self.assertFalse(app_update.can_install())
+        with mock.patch.object(app_update, "server", None):
+            self.assertFalse(app_update.can_install())
+
+    def ask(self, client="127.0.0.1", host="localhost:8000", origin=None, version="v1.1.0"):
+        headers = [(b"host", host.encode())] + ([(b"origin", origin.encode())] if origin else [])
+        request = Request({"type": "http", "method": "POST", "path": "/api/update", "query_string": b"", "scheme": "http",
+                           "headers": headers, "client": (client, 5000), "server": ("127.0.0.1", 8000)})
+        bg = BackgroundTasks()
+        with mock.patch.object(routes, "find_update", return_value={"latest": "v1.1.0"}):
+            try:
+                routes.install_update(routes.AppUpdateRequest(version=version), request, bg)
+            except HTTPException as exc:
+                return exc.status_code
+        for task in bg.tasks:
+            task.func()
+        return 200
+
+    def test_only_this_apps_own_page_can_start_it(self):
+        self.release("v1.1.0")
+        for refused in ({"client": "192.168.0.5"}, {"origin": "https://evil.example"}, {"origin": "null"},
+                        {"host": "evil.example:8000", "origin": "http://evil.example:8000"}):
+            with self.subTest(refused):
+                self.assertEqual(self.ask(**refused), 403)
+        self.assertEqual(self.ask(version="v9.0.0"), 409)
+        self.assertEqual(self.head(), self.old)
+        self.assertFalse(app_update.server.should_exit)
+        self.assertEqual(self.ask(origin="http://localhost:8000"), 200)
+        self.assertNotEqual(self.head(), self.old)
+        self.assertTrue(app_update.server.should_exit and app_update.restart_wanted)
+
+    def test_restart_uses_the_same_command(self):
+        with mock.patch.object(sys, "orig_argv", ["python", "-B", "vibe_tracker_app.py", "--port", "9000", "--pw", "a b"], create=True), \
+                mock.patch.object(app_update.os, "name", "posix"), mock.patch.object(app_update.os, "execv") as run:
+            app_update.restart()
+        run.assert_called_once_with(sys.executable, [sys.executable, "-B", "vibe_tracker_app.py", "--port", "9000", "--pw", "a b"])
 
 
 class GithubNameTest(TrackerTestCase):

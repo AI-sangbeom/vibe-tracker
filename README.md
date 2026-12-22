@@ -95,6 +95,7 @@ tracker/              server code (module list in tracker/__init__.py)
   tools/              vibe_record.py, the recorder people download
   github_client.py    reads GitHub pull requests (read-only)
   update_check.py     checks for a new release of this app
+  app_update.py       installs a new release and restarts the server
   ai_client.py        Gemini, OpenAI and Claude calls
   doc_kit.py, kit/    templates for the doc bundle added to repositories
   security.py         password, token masking
@@ -111,7 +112,11 @@ python -m unittest discover -s tests
 
 ## Updates
 
-When a newer release is out, a notice appears in the middle of the top bar. Click it to see what changed and how to update.
+When a newer release is out, a notice appears in the middle of the top bar. Click it and press **Update now**: the app gets the release, installs any packages it needs, restarts with the options you started it with, and reloads the page.
+
+This works from a browser on the PC that runs the app, when you got the app with `git clone` and started it with `python vibe_tracker_app.py`. Otherwise the notice opens the release notes.
+Nothing in the app folder changes if you edited its files, have commits of your own there, or the new version does not start on your PC; the page says why.
+
 To check, the app reads the latest release of this repository from GitHub, at most once an hour and without a token. Without internet access it shows nothing.
 
 Before tagging a release, set `APP_VERSION` in `tracker/config.py` to the new tag.
