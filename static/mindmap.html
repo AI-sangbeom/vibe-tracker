@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>이슈 연결 마인드 맵 — Vibe Coding Control</title>
   <link rel="stylesheet" href="/static/common.css" />
+  <link rel="stylesheet" href="/static/topbar.css" />
   <link rel="stylesheet" href="/static/map.css" />
   <link rel="stylesheet" href="/static/sidebar.css" />
   <style>
@@ -120,41 +121,34 @@
 </head>
 <body>
   <script src="/static/theme.js"></script>
-  <header>
-    <div class="hd-left">
-      <button id="sidebarToggleBtn" type="button" aria-controls="sidebar">☰</button>
-      <nav class="map-tabs" aria-label="마인드 맵 종류">
-        <a class="btn" data-repo-link="/" href="/">기능 맵</a>
-        <a class="btn" data-repo-link="/workflow" href="/workflow">워크플로 맵</a>
-        <a class="btn active" href="#" aria-current="page">이슈 맵</a>
-      </nav>
-      <select id="repoSelect" aria-label="저장소 선택"></select>
-      <input id="searchInput" type="search" placeholder="번호, 제목, 기능 검색..." aria-label="이슈와 PR 검색" title="Enter 를 누르면 다음 결과로 이동합니다" />
-      <button id="openOnlyBtn" type="button" aria-pressed="false">미해결만</button>
-      <button id="unverifiedOnlyBtn" type="button" aria-pressed="false">미검증만</button>
-      <select id="pullModeSelect" aria-label="표시할 PR"></select>
-      <span id="matchCount" aria-live="polite"></span>
-      <button id="autoLayoutBtn" type="button" title="옮겨 둔 자리를 지우고 다시 배치합니다">자동 정렬</button>
-      <button id="zoomOutBtn" type="button" aria-label="축소" title="축소 (Ctrl + 휠)">−</button>
-      <button id="zoomInBtn" type="button" aria-label="확대" title="확대 (Ctrl + 휠)">+</button>
-      <button id="zoomFitBtn" type="button" title="전체를 화면에 맞춥니다. 마우스 오른쪽 버튼으로 끌면 화면이 움직입니다">전체 보기</button>
-    </div>
-    <div class="hd-right">
-      <div class="legend"><span><i class="manual"></i>직접 연결</span><span><i></i>자동 연결</span><span><i class="pull"></i>PR</span></div>
-      <a class="btn primary" data-repo-link="/workspace" href="/workspace">작업 상세</a>
-    </div>
-  </header>
+  <header id="topbar" data-page="/mindmap"></header>
+  <script src="/static/topbar.js"></script>
 
   <div class="workspace">
     <aside id="sidebar"></aside>
-    <div class="canvas-wrap">
-      <div class="map-sizer" id="mapSizer">
-        <div class="map-stage" id="mapStage">
-          <svg class="edges" id="edgeSvg"></svg>
-          <div id="nodesLayer"></div>
+    <section class="map-main">
+      <div class="map-tools">
+        <select id="repoSelect" aria-label="저장소 선택"></select>
+        <input id="searchInput" type="search" placeholder="번호, 제목, 기능 검색..." aria-label="이슈와 PR 검색" title="Enter 를 누르면 다음 결과로 이동합니다" />
+        <button id="openOnlyBtn" type="button" aria-pressed="false">미해결만</button>
+        <button id="unverifiedOnlyBtn" type="button" aria-pressed="false">미검증만</button>
+        <select id="pullModeSelect" aria-label="표시할 PR"></select>
+        <span id="matchCount" aria-live="polite"></span>
+        <button id="autoLayoutBtn" type="button" title="옮겨 둔 자리를 지우고 다시 배치합니다">자동 정렬</button>
+        <button id="zoomOutBtn" type="button" aria-label="축소" title="축소 (Ctrl + 휠)">−</button>
+        <button id="zoomInBtn" type="button" aria-label="확대" title="확대 (Ctrl + 휠)">+</button>
+        <button id="zoomFitBtn" type="button" title="전체를 화면에 맞춥니다. 마우스 오른쪽 버튼으로 끌면 화면이 움직입니다">전체 보기</button>
+        <div class="legend"><span><i class="manual"></i>직접 연결</span><span><i></i>자동 연결</span><span><i class="pull"></i>PR</span></div>
+      </div>
+      <div class="canvas-wrap">
+        <div class="map-sizer" id="mapSizer">
+          <div class="map-stage" id="mapStage">
+            <svg class="edges" id="edgeSvg"></svg>
+            <div id="nodesLayer"></div>
+          </div>
         </div>
       </div>
-    </div>
+    </section>
 
     <aside class="inspector" id="inspector">
       <h2 style="font-size:0.95rem;">연결 지점 상세</h2>
@@ -382,7 +376,7 @@
       };
     }
 
-    const view = createStageView({ getSize: contentSize, fill: true });
+    const view = createStageView({ getSize: contentSize, fill: true, pickBox: (box) => selectNode(box.dataset.id) });
 
     // ── 옮겨 둔 자리: 이 브라우저에 저장소별로 저장합니다 ──
     const positionKey = () => `vibe_tracker_map_positions_${currentRepoId}`;
@@ -650,6 +644,11 @@
       else renderIssueInspector(id);
     }
 
+    function goToNode(id) {
+      selectNode(id);
+      nodeEls[id]?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+
     const issueCard = (id, note) => `
       <div class="link-card" data-node="${esc(id)}">
         <div style="font-weight:700; color:var(--accent);">[${esc(id)}] ${esc(issuesMap[id].title)}</div>
@@ -665,7 +664,7 @@
         </div>`;
     };
     const bindNodeCards = () => $('inspector').querySelectorAll('[data-node]').forEach(card =>
-      card.addEventListener('click', () => selectNode(card.dataset.node)));
+      card.addEventListener('click', () => goToNode(card.dataset.node)));
 
     function renderPullInspector(key) {
       const pr = pullsMap[key];
@@ -710,7 +709,7 @@
         </div>
         <div class="box"><b>기능:</b> ${esc(rec.feature || 'unassigned')}\n<b>상태:</b> ${esc(statusLabel(rec))} · <b>이해 서명:</b> ${rec.verified ? '완료' : '미검증'}</div>
         ${rec.why_summary ? `<div class="box"><b>근본 원인 (Why)</b>\n${esc(rec.why_summary)}</div>` : ''}
-        <div style="font-size:0.84rem; font-weight:700; margin-top:4px;">연결된 이슈 (${conns.length}건)</div>
+        <div class="sec-title">연결된 이슈 (${conns.length}건)</div>
         ${conns.length ? conns.map(c => `
           <div class="link-card" data-peer="${esc(c.target_id)}">
             <div style="font-weight:700; color:var(--accent);">↔ [${esc(c.target_id)}] ${esc((issuesMap[c.target_id] || {}).title)}</div>
@@ -722,7 +721,13 @@
       `;
       $('linkBtn').addEventListener('click', () => waiting ? selectNode(id) : startLinking(id));
       bindNodeCards();
-      insp.querySelectorAll('[data-peer]').forEach(card => card.addEventListener('click', () => selectEdge(id, card.dataset.peer)));
+      insp.querySelectorAll('[data-peer]').forEach(card => {
+        card.addEventListener('click', () => selectEdge(id, card.dataset.peer));
+        card.addEventListener('menu-pick', (e) => {   // 우클릭 목록에서는 연결 이유 대신 그 이슈로 갑니다.
+          e.preventDefault();
+          goToNode(card.dataset.peer);
+        });
+      });
     }
 
     function selectEdge(x, y) {

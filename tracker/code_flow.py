@@ -598,7 +598,7 @@ def read_doc(node: Any, lines: List[str]) -> str:
     doc = ast.get_docstring(node) or ""
     if not doc and not isinstance(node, ast.Module):
         # 정의(데코레이터 포함) 바로 위에 붙은 주석
-        n = min([node.lineno, *(d.lineno for d in node.decorator_list)]) - 2
+        n = first_line(node) - 2
         above: List[str] = []
         while 0 <= n < len(lines) and re.match(r"\s*#(?!!)", lines[n]):
             above.insert(0, lines[n].strip().lstrip("#").strip())
@@ -664,11 +664,12 @@ def build_flow(repo_dir: Path, files: Optional[List[str]] = None) -> Dict[str, A
         for s in items:
             callers[s["to"]].add(fid)
 
+    def init_of(target: str) -> str:
+        """클래스를 만들 때 도는 __init__. 저장소에 없으면(dataclass 등) 빈 글."""
+        return next((index.classes[c].methods["__init__"] for c in index.mro(target) if "__init__" in index.classes[c].methods), "")
+
     def steps_of(target: str) -> List[Dict[str, Any]]:
-        if target in index.funcs:
-            return steps[target]
-        init = next((index.classes[c].methods["__init__"] for c in index.mro(target) if "__init__" in index.classes[c].methods), "")
-        return steps.get(init, [])
+        return steps[target] if target in index.funcs else steps.get(init_of(target), [])
 
     def describe(target: str) -> Dict[str, Any]:
         item = index.funcs.get(target) or index.classes[target]
@@ -684,6 +685,7 @@ def build_flow(repo_dir: Path, files: Optional[List[str]] = None) -> Dict[str, A
             # 흐름을 읽는 데 방해가 되는 작은 함수. 화면에서 켜고 끕니다.
             "small": not own_steps and (lines <= SMALL_LINES or len(callers[target]) >= SHARED_CALLERS),
             "steps": own_steps,
+            **({"init": init_of(target)} if is_class else {}),
         }
 
     def splice_main(items: List[Dict[str, Any]], seen: Tuple[str, ...] = ()) -> List[Dict[str, Any]]:
@@ -702,9 +704,10 @@ def build_flow(repo_dir: Path, files: Optional[List[str]] = None) -> Dict[str, A
 
     entries: List[Dict[str, Any]] = []
 
-    def add_entry(kind: str, name: str, path: str, doc: str, items: List[Dict[str, Any]], line: int = 1) -> None:
+    def add_entry(kind: str, name: str, path: str, doc: str, items: List[Dict[str, Any]], line: int = 1, source: str = "") -> None:
+        """source: 이 단계들을 부르는 코드(모듈 본문 · 함수)의 id. HTTP 경로처럼 밖에서 부르면 빈 글."""
         if items:
-            entries.append({"key": f"{kind}:{name}", "kind": kind, "name": name, "path": path, "line": line,
+            entries.append({"key": f"{kind}:{name}", "kind": kind, "name": name, "path": path, "line": line, "source": source,
                             "title": doc_title(doc), "doc": doc, "steps": items})
 
     for path, module in index.modules.items():
@@ -716,7 +719,7 @@ def build_flow(repo_dir: Path, files: Optional[List[str]] = None) -> Dict[str, A
                        or isinstance(n, ast.Expr) and isinstance(n.value, ast.Call) for n in module.tree.body)
         if runs:
             guard = next((n.lineno for n in module.tree.body if isinstance(n, ast.If) and has_main_guard(ast.Module([n], []))), 1)
-            add_entry("script", path, path, read_doc(module.tree, module.lines), splice_main(own), guard)
+            add_entry("script", path, path, read_doc(module.tree, module.lines), splice_main(own), guard, module.body.id)
         routes = []
         for f in index.funcs.values():
             label = route_label(f.node) if f.module is module and isinstance(f.node, FUNCTION_NODES) else ""
@@ -730,7 +733,7 @@ def build_flow(repo_dir: Path, files: Optional[List[str]] = None) -> Dict[str, A
         for kind, target in index.lookup_export(path, func_name) if path else NONE:
             if kind == "func":
                 func = index.funcs[target]
-                add_entry("command", name, func.path, read_doc(func.node, func.module.lines), steps[target], func.node.lineno)
+                add_entry("command", name, func.path, read_doc(func.node, func.module.lines), steps[target], func.node.lineno, target)
 
     # scripts/viewer.py 가 viewer/app.py 의 main 을 부르기만 하면 둘은 같은 흐름이라, 부르는 쪽만 남깁니다.
     targets = [[s["to"] for s in e["steps"]] for e in entries]
@@ -751,7 +754,21 @@ def build_flow(repo_dir: Path, files: Optional[List[str]] = None) -> Dict[str, A
             queue += [s["to"] for s in nodes[target]["steps"]]
         entry["reach"] = len(seen)
     entries.sort(key=lambda e: -e["reach"])
-    return {"entries": entries, "nodes": nodes, "file_count": len(index.modules), "failed_files": index.failed}
+    return {"entries": entries, "nodes": nodes, "file_count": len(index.modules), "failed_files": index.failed,
+            "functions": list_functions(index)}
+
+
+def list_functions(index: CodeIndex) -> Dict[str, List[Tuple[int, int, str]]]:
+    """{파일: [(첫 줄, 끝 줄, 함수 id)]} — 실행 기록과 오류 로그의 줄을 함수와 맞출 때 씁니다. 첫 줄은 데코레이터부터입니다."""
+    found: Dict[str, List[Tuple[int, int, str]]] = {path: [] for path in index.modules}
+    for func in index.funcs.values():
+        if isinstance(func.node, FUNCTION_NODES):
+            found[func.path].append((first_line(func.node), func.node.end_lineno, func.id))
+    return found
+
+
+def first_line(node: Any) -> int:
+    return min([node.lineno, *(d.lineno for d in node.decorator_list)])
 
 
 # ── 다시 쓰기 ────────────────────────────────────────────────────────────────

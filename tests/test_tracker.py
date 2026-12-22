@@ -844,5 +844,66 @@ class PullLinkTest(TrackerTestCase):
         self.assertEqual(len([c for c in calls if c.endswith("/files")]), 1)
 
 
+
+class WorkFolderTest(TrackerTestCase):
+    """워크플로 맵의 'VS Code 로 열기'"""
+
+    def request_from(self, host):
+        return Request({"type": "http", "client": (host, 1), "headers": []})
+
+    def add_repo(self, clone, **extra):
+        row = {"name": "o/r", "git_url": "https://github.com/o/r", "local_path": str(clone), "is_local_source": 0, **extra}
+        with database.get_db() as conn:
+            return conn.execute(f"INSERT INTO repositories ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})", tuple(row.values())).lastrowid
+
+    def test_saved_folder_is_opened_instead_of_the_clone(self):
+        repo_id = self.add_repo(self.make_repo(self.tmp / "clone"))
+        mine = self.make_repo(self.tmp / "mine")
+        here = self.request_from("127.0.0.1")
+        with self.assertRaises(HTTPException) as ctx:
+            routes.get_editor_link(repo_id, here, "app.py")
+        self.assertEqual(ctx.exception.status_code, 409)
+        saved = routes.set_work_folder(repo_id, routes.WorkFolderRequest(path=str(mine)), here)
+        self.assertEqual((saved["path"], saved["other_repo"]), (str(mine.resolve()), True))
+        self.assertIn(str(mine.resolve()), routes.get_editor_link(repo_id, here, "app.py")["url"])
+        self.assertEqual(routes.set_work_folder(repo_id, routes.WorkFolderRequest(path=""), here)["path"], "")
+
+    def test_folder_next_to_the_app_is_suggested(self):
+        mine = self.make_repo(self.tmp / "work" / "r")
+        git(mine, "remote", "add", "origin", "https://github.com/o/r.git")
+        repo_id = self.add_repo(self.tmp / "clone")
+        with mock.patch.object(config, "APP_DIR", self.tmp / "work" / "app"):
+            self.assertEqual(routes.get_work_folder(repo_id, self.request_from("::1"))["suggestion"], str(mine))
+
+    def test_committed_file_is_shown_at_the_heading(self):
+        repo = self.make_repo(self.tmp / "clone")
+        (repo / "docs").mkdir(exist_ok=True)
+        (repo / "docs" / "a.md").write_text("# 분야\n```\n## 추적 (z)\n```\n## 추적 (z)\n본문\n", encoding="utf-8")
+        (repo / "bin.dat").write_bytes(b"\0\1")
+        git(repo, "add", "-A")
+        git(repo, "commit", "-qm", "docs")
+        (repo / ".env").write_text("KEY=secret")
+        (self.tmp / "outside.txt").write_text("secret")
+        repo_id = self.add_repo(repo)
+        shown = routes.read_file(repo_id, "docs/a.md", "추적 (z)")
+        self.assertEqual((shown["line"], shown["text"].splitlines()[4]), (5, "## 추적 (z)"))
+        for path, status in ((".env", 404), ("../outside.txt", 404), (str(self.tmp / "outside.txt"), 404), ("docs", 404), ("", 404), ("bin.dat", 415)):
+            with self.subTest(path), self.assertRaises(HTTPException) as ctx:
+                routes.read_file(repo_id, path)
+            self.assertEqual(ctx.exception.status_code, status)
+        self.assertTrue(routes.work_folder.locate(repo, "docs/a.md", "추적 (z)", 1)["url"].endswith("a.md:5"))
+        self.assertEqual(routes.work_folder.locate(repo, "docs/a.md", "없는 제목", 1)["found"], False)
+
+    def test_other_pcs_cannot_see_or_change_the_folder(self):
+        repo_id = self.add_repo(self.make_repo(self.tmp / "clone"), work_dir="/home/me/secret")
+        away = self.request_from("192.168.0.9")
+        self.assertEqual(routes.get_work_folder(repo_id, away), {"available": False, "path": "", "suggestion": "", "fixed": False})
+        for call in (lambda: routes.set_work_folder(repo_id, routes.WorkFolderRequest(path="/"), away),
+                     lambda: routes.get_editor_link(repo_id, away, "app.py")):
+            with self.assertRaises(HTTPException) as ctx:
+                call()
+            self.assertEqual(ctx.exception.status_code, 403)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -11,20 +11,20 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import code_flow, config, doc_kit, feature_doc_generator
+from . import code_flow, config, doc_kit, feature_doc_generator, run_trace, work_folder
 from .ai_client import PROVIDER_NAMES, usable_providers
 from .briefing_service import create_briefing
 from .database import get_ai_config, get_db, now_text, require_repo
-from .git_analyzer import apply_issue_links
+from .git_analyzer import apply_issue_links, git_bytes, git_output
 from .github_client import fetch_pull_detail, fetch_pulls, find_github_name
 from .issue_docs import save_issue_document
 from .pull_links import build_pull_links
 from .repo_sync import clean_up_deleted_repo, get_sync_stage, list_branches, refresh_snapshot_only, sync_single_repo, validate_branch
-from .security import mask_secrets, split_url_credentials
+from .security import is_this_pc, mask_secrets, split_url_credentials
 
 router = APIRouter()
 
@@ -88,6 +88,14 @@ class RepoTokenUpdateRequest(BaseModel):
 
 class RepoBranchUpdateRequest(BaseModel):
     branch: str
+
+
+class WorkFolderRequest(BaseModel):
+    path: str
+
+
+class ErrorLogRequest(BaseModel):
+    text: str
 
 
 class AiSettingsUpdateRequest(BaseModel):
@@ -435,9 +443,7 @@ def download_starter_docs(repo_id: int):
 
 # ── 워크플로 ─────────────────────────────────────────────────────────────────
 
-@router.get("/api/repos/{repo_id}/workflow")
-def get_workflow(repo_id: int):
-    """코드를 읽어 만든 실행 흐름. 코드가 바뀐 뒤 처음 부를 때는 큰 저장소에서 몇 초 걸립니다."""
+def load_flow(repo_id: int) -> Dict[str, Any]:
     repo_dir = Path(require_repo(repo_id, "local_path")["local_path"])
     if not (repo_dir / ".git").exists():
         raise HTTPException(status_code=409, detail="저장소를 다 받은 뒤에 볼 수 있습니다. 동기화가 끝나면 다시 열어 주세요.")
@@ -445,6 +451,105 @@ def get_workflow(repo_id: int):
         return code_flow.get_flow(repo_id, repo_dir)
     except OSError:   # 읽는 사이 동기화가 파일을 바꿨음
         raise HTTPException(status_code=409, detail="동기화로 파일이 바뀌는 중입니다. 잠시 뒤 다시 열어 주세요.") from None
+
+
+@router.get("/api/repos/{repo_id}/workflow")
+def get_workflow(repo_id: int):
+    """코드를 읽어 만든 실행 흐름. 코드가 바뀐 뒤 처음 부를 때는 큰 저장소에서 몇 초 걸립니다."""
+    return {key: value for key, value in load_flow(repo_id).items() if key != "functions"}   # 줄 번호표는 서버에서만 씁니다.
+
+
+@router.post("/api/repos/{repo_id}/workflow/error-log")
+def read_error_log(repo_id: int, req: ErrorLogRequest):
+    """붙여 넣은 로그의 Traceback 을 워크플로 맵의 단계와 맞춥니다. 로그는 저장하지 않습니다."""
+    return {"errors": run_trace.read_log(req.text, load_flow(repo_id))}
+
+
+@router.post("/api/repos/{repo_id}/workflow/recording")
+def read_recording(repo_id: int, recording: Dict[str, Any]):
+    """vibe_record.py 의 기록을 워크플로 맵의 단계와 맞춥니다. 기록은 저장하지 않습니다."""
+    try:
+        return run_trace.read_recording(recording, load_flow(repo_id))
+    except run_trace.BadRecording as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+
+@router.get("/api/tools/vibe_record.py")
+def download_recorder():
+    return FileResponse(Path(__file__).parent / "tools" / "vibe_record.py", media_type="text/x-python", filename="vibe_record.py")
+
+
+# 작업 폴더는 이 PC 에 있고 VS Code 도 이 PC 의 것이 열려야 하므로, 다른 PC 의 브라우저에는 주지 않습니다.
+
+def get_work_dir(row: sqlite3.Row) -> str:
+    return row["local_path"] if row["is_local_source"] else row["work_dir"] or ""
+
+
+def require_this_pc(request: Request) -> None:
+    if not is_this_pc(request):
+        raise HTTPException(status_code=403, detail="VS Code 로 열기는 이 앱이 켜진 PC 의 브라우저에서만 됩니다.")
+
+
+@router.get("/api/repos/{repo_id}/work-folder")
+def get_work_folder(repo_id: int, request: Request):
+    row = require_repo(repo_id)
+    if not is_this_pc(request):
+        return {"available": False, "path": "", "suggestion": "", "fixed": False}
+    path = get_work_dir(row)
+    return {
+        "available": True, "path": path, "fixed": bool(row["is_local_source"]),
+        "suggestion": "" if path else work_folder.suggest_folder(find_github_name(row)),
+    }
+
+
+@router.put("/api/repos/{repo_id}/work-folder")
+def set_work_folder(repo_id: int, req: WorkFolderRequest, request: Request):
+    """VS Code 로 열 폴더. 빈 글이면 지웁니다. 폴더의 내용은 바꾸지 않습니다."""
+    require_this_pc(request)
+    row = require_repo(repo_id)
+    if row["is_local_source"]:
+        raise HTTPException(status_code=409, detail="내 폴더를 연결한 저장소라 그 폴더를 그대로 씁니다.")
+    try:
+        path = str(work_folder.check_folder(req.path)) if req.path.strip() else ""
+    except (ValueError, OSError, RuntimeError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+    with get_db() as conn:
+        conn.execute("UPDATE repositories SET work_dir = ? WHERE id = ?", (path, repo_id))
+    name = find_github_name(row)
+    return {**get_work_folder(repo_id, request), "other_repo": bool(path and name and not work_folder.same_repository(Path(path), name))}
+
+
+@router.get("/api/repos/{repo_id}/editor-link")
+def get_editor_link(repo_id: int, request: Request, path: str, name: str = "", line: int = 1, code: str = ""):
+    """맵의 단계를 작업 폴더에서 찾아 VS Code 로 여는 주소를 줍니다."""
+    require_this_pc(request)
+    folder = get_work_dir(require_repo(repo_id))
+    if not folder:
+        raise HTTPException(status_code=409, detail="먼저 내 작업 폴더를 정해 주세요.")
+    try:
+        return work_folder.locate(Path(folder), path, name, line, code)
+    except FileNotFoundError:
+        raise HTTPException(status_code=404, detail=f"작업 폴더에 {path} 파일이 없습니다. 브랜치가 다르지 않은지 확인해 주세요.") from None
+
+
+FILE_LIMIT = 2_000_000
+
+
+@router.get("/api/repos/{repo_id}/file")
+def read_file(repo_id: int, path: str, name: str = ""):
+    """커밋된 파일의 내용. 폴더가 아니라 git 에서 읽어, 커밋하지 않은 파일(.env 등)이나 저장소 밖의 파일은 나오지 않습니다."""
+    repo_dir = Path(require_repo(repo_id, "local_path")["local_path"])
+    target = f"HEAD:{path}"
+    if "\0" in path or git_output(repo_dir, "cat-file", "-t", target).strip() != "blob":
+        raise HTTPException(status_code=404, detail=f"이 브랜치에 {path} 파일이 없습니다.")
+    if int(git_output(repo_dir, "cat-file", "-s", target)) > FILE_LIMIT:
+        raise HTTPException(status_code=413, detail="파일이 너무 커서 여기서는 열 수 없습니다. VS Code 나 GitHub 에서 열어 주세요.")
+    raw = git_bytes(repo_dir, "cat-file", "blob", target)
+    if b"\0" in raw:
+        raise HTTPException(status_code=415, detail="글로 된 파일이 아니라 여기서는 열 수 없습니다. VS Code 나 GitHub 에서 열어 주세요.")
+    text = raw.decode("utf-8-sig", errors="replace").replace("\r\n", "\n")
+    line = work_folder.find_heading(text, name) if name and path.endswith(".md") else 0
+    return {"text": text, "commit": git_output(repo_dir, "rev-parse", "--short", "HEAD").strip(), "line": line}
 
 
 # ── 이해 정리 ────────────────────────────────────────────────────────────────

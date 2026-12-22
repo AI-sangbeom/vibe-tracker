@@ -158,9 +158,13 @@ def get_access_password() -> str:
     return password
 
 
+def is_this_pc(request: Request) -> bool:
+    return bool(request.client) and request.client.host in ("127.0.0.1", "::1")
+
+
 async def require_password_from_other_pcs(request: Request, call_next):
     """비공개 저장소의 코드가 보이고 저장소 삭제도 되므로, 이 PC 가 아닌 곳에서 오면 비밀번호를 묻습니다."""
-    if request.client and request.client.host in ("127.0.0.1", "::1"):
+    if is_this_pc(request):
         return await call_next(request)
     scheme, _, encoded = request.headers.get("authorization", "").partition(" ")
     if scheme.lower() == "basic":

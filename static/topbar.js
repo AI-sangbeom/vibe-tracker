@@ -1,0 +1,85 @@
+/* 모든 화면이 함께 쓰는 맨 위 줄: 사이드바 여닫기 · 화면 탭 · 테마 변경.
+   <header id="topbar" data-page="/workflow"></header> 바로 다음에서 읽습니다 (늦게 그리면 화면이 밀려 보입니다). theme.js 가 먼저 있어야 합니다. */
+
+const PAGES = [['/', '기능 맵'], ['/workflow', '워크플로 맵'], ['/mindmap', '이슈 맵'], ['/workspace', '작업 상세']];
+// [이름, 표시할 글, 바탕색, 강조색]
+const STYLE_CHOICES = [
+  ['linear', 'Linear 톤', '#141722', '#818cf8'], ['github', 'GitHub 톤', '#161b22', '#58a6ff'],
+  ['sentry', 'Sentry 톤', '#19152b', '#ec4899'], ['light', '밝은 톤', '#ffffff', '#2563eb']
+];
+
+(function drawTopbar() {
+  const bar = document.getElementById('topbar');
+  bar.innerHTML = `
+    <button id="sidebarToggleBtn" type="button" aria-controls="sidebar">☰</button>
+    <nav class="page-tabs" aria-label="화면">${PAGES.map(([path, name]) => path === bar.dataset.page
+      ? `<a class="active" href="${path}" data-repo-link="${path}" aria-current="page">${name}</a>`
+      : `<a href="${path}" data-repo-link="${path}">${name}</a>`).join('')}</nav>
+    <div class="theme-menu">
+      <button id="themeBtn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="themeList">테마 변경 <span aria-hidden="true">▾</span></button>
+      <div id="themeList" role="menu" aria-label="테마" hidden>${STYLE_CHOICES.map(([style, name, base, accent]) =>
+        `<button class="style-btn" data-style-choice="${style}" role="menuitemradio" type="button"><i style="background:${base}; color:${accent};"></i>${name}</button>`).join('')}</div>
+    </div>`;
+
+  const menu = bar.querySelector('.theme-menu');
+  const opener = bar.querySelector('#themeBtn');
+  const list = bar.querySelector('#themeList');
+  const choices = [...list.children];
+
+  function applyStyle(style) {
+    document.body.dataset.style = style;
+    try { localStorage.setItem(STYLE_STORAGE_KEY, style); } catch (_) { /* 저장이 막힌 브라우저에서는 이번 화면에만 적용 */ }
+    choices.forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.styleChoice === style);
+      btn.setAttribute('aria-checked', btn.dataset.styleChoice === style);
+    });
+  }
+  function show(open) {
+    list.hidden = !open;
+    opener.setAttribute('aria-expanded', open);
+  }
+
+  applyStyle(currentStyle());
+  opener.addEventListener('click', () => {
+    show(list.hidden);
+    if (!list.hidden) list.querySelector('.active').focus();
+  });
+  list.addEventListener('click', (e) => {
+    const btn = e.target.closest('.style-btn');
+    if (!btn) return;
+    applyStyle(btn.dataset.styleChoice);
+    show(false);
+    opener.focus();
+  });
+  document.addEventListener('pointerdown', (e) => { if (!menu.contains(e.target)) show(false); });
+  menu.addEventListener('keydown', (e) => {
+    const at = choices.indexOf(document.activeElement);
+    const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+    if (e.key === 'Escape' && !list.hidden) {
+      e.stopPropagation();   // 메뉴만 닫고, 맵의 선택은 그대로 둡니다.
+      show(false);
+      opener.focus();
+    } else if (step && at >= 0) {
+      e.preventDefault();
+      choices[(at + step + choices.length) % choices.length].focus();
+    }
+  });
+})();
+
+/* 탭과 링크가 지금 보는 저장소를 열게 합니다. */
+function linkPagesTo(repoId) {
+  document.querySelectorAll('a[data-repo-link]').forEach(a => { a.href = a.dataset.repoLink + (repoId ? `?repo_id=${repoId}` : ''); });
+}
+
+/* 탭은 다른 페이지로 가는 링크라, 떠난 탭의 자리를 적어 두었다가 새 페이지에서 거기부터 미끄러지게 합니다. common.js 다음에 부릅니다. */
+function slidePageTabs() {
+  const tabs = document.querySelector('.page-tabs');
+  const key = 'vibe_tracker_page_tab_from';
+  const from = readStore(key);
+  writeStore(key, null);
+  if (from !== null) slidePositions.pageTab = from;
+  slideChoice(tabs, 'pageTab');
+  tabs.addEventListener('click', (e) => {
+    if (e.target.closest('a') && !e.ctrlKey && !e.metaKey && !e.shiftKey) writeStore(key, slidePositions.pageTab);
+  });
+}

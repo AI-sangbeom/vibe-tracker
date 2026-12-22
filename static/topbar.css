@@ -1,0 +1,51 @@
+/* 맨 위 줄과 그 아래의 틀 (topbar.js). 네 화면이 똑같이 써서, 탭을 옮겨도 위 줄과 사이드바가 제자리에 있습니다. */
+body { display: grid; grid-template-rows: auto minmax(0, 1fr); }
+
+#topbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 12px 22px; border-bottom: 1px solid var(--border); }
+#topbar button { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; font-family: inherit; }
+#sidebarToggleBtn, #themeBtn {
+  padding: 7px 11px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: rgba(148, 163, 184, 0.14);
+  color: var(--text);
+  font-weight: 600;
+}
+#sidebarToggleBtn { font-size: 0.95rem; line-height: 1.2; }
+#themeBtn { font-size: 0.78rem; line-height: 1.5; }
+#sidebarToggleBtn:hover, #themeBtn:hover { border-color: var(--border-strong); }
+
+.page-tabs { display: flex; flex-wrap: wrap; gap: 4px; }
+.page-tabs a { padding: 6px 12px; border: 1px solid transparent; border-radius: var(--radius-sm); color: var(--muted); font-size: 0.9rem; font-weight: 600; text-decoration: none; }
+.page-tabs a:hover, .page-tabs a:focus-visible, .page-tabs a.active { color: var(--text); }
+.page-tabs a:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+.theme-menu { position: relative; margin-left: auto; }
+#themeList {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 40;
+  display: grid;
+  gap: 2px;
+  min-width: 150px;
+  padding: 5px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel);
+  box-shadow: 0 12px 30px var(--shadow-strong);
+}
+#themeList[hidden] { display: none; }
+#topbar .style-btn { justify-content: flex-start; gap: 9px; padding: 7px 10px; border: none; border-radius: 7px; background: transparent; color: var(--muted); font-size: 0.78rem; font-weight: 700; white-space: nowrap; }
+#topbar .style-btn:hover, #topbar .style-btn:focus-visible { background: var(--accent-soft); color: var(--text); outline: none; }
+#topbar .style-btn.active { color: var(--text); }
+.style-btn.active::after { content: '✓'; margin-left: auto; color: var(--accent); }
+/* 그 테마의 바탕색과 강조색 견본 */
+.style-btn i { width: 16px; height: 16px; border: 4px solid currentColor; border-radius: 50%; box-shadow: 0 0 0 1px var(--border); }
+
+/* 위 줄 아래: 사이드바와 본문 */
+.workspace { display: grid; grid-template-columns: var(--sidebar-col) minmax(0, 1fr); height: 100%; min-height: 0; overflow: hidden; }
+@media (max-width: 980px) {
+  body { height: auto; overflow: auto; }
+  .workspace { grid-template-columns: 1fr; height: auto; overflow: visible; }
+}

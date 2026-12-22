@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>기능 마인드 맵 — Vibe Coding Control</title>
   <link rel="stylesheet" href="/static/common.css" />
+  <link rel="stylesheet" href="/static/topbar.css" />
   <link rel="stylesheet" href="/static/map.css" />
   <link rel="stylesheet" href="/static/sidebar.css" />
   <link rel="stylesheet" href="/static/feature_setup.css" />
@@ -26,6 +27,9 @@
     .n.root .label { text-align: center; }
     .n.cat { border-width: 2px; font-size: 0.86rem; font-weight: 800; }
     .n.feat { font-size: 0.79rem; }
+    .n.code { gap: 6px; border-left-width: 4px; font-size: 0.74rem; }
+    .n.code .label { flex: 0 1 auto; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .n.code .dir { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: 0.68rem; font-weight: 500; text-align: left; }
     .n.unused .label { color: var(--muted); }
     .n.removed .label { text-decoration: line-through; }
     .n.active { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
@@ -60,44 +64,41 @@
     .card:hover { border-color: var(--border-strong); }
     .card + .card { margin-top: 8px; }
     .card b { color: var(--accent); }
+    .code-row { display: flex; align-items: center; gap: 6px; }
+    .code-row + .code-row { margin-top: 8px; }
+    .code-row .card { flex: 1; min-width: 0; margin: 0; }
     code { font-size: 0.76rem; color: var(--code); }
   </style>
 </head>
 <body>
   <script src="/static/theme.js"></script>
-  <header>
-    <div class="hd-left">
-      <button id="sidebarToggleBtn" type="button" aria-controls="sidebar">☰</button>
-      <nav class="map-tabs" aria-label="마인드 맵 종류">
-        <a class="btn active" href="#" aria-current="page">기능 맵</a>
-        <a class="btn" data-repo-link="/workflow" href="/workflow">워크플로 맵</a>
-        <a class="btn" data-repo-link="/mindmap" href="/mindmap">이슈 맵</a>
-      </nav>
-      <select id="repoSelect" aria-label="저장소 선택"></select>
-      <input id="searchInput" type="search" placeholder="기능 이름 검색..." aria-label="기능 검색" />
-      <button id="issueOnlyBtn" type="button" aria-pressed="false">이슈 있는 기능만</button>
-      <button id="foldAllBtn" type="button">모두 접기</button>
-      <button id="zoomOutBtn" type="button" aria-label="축소" title="축소 (Ctrl + 휠)">−</button>
-      <button id="zoomInBtn" type="button" aria-label="확대" title="확대 (Ctrl + 휠)">+</button>
-      <button id="zoomFitBtn" type="button" title="전체를 화면에 맞춥니다. 마우스 오른쪽 버튼으로 끌면 화면이 움직입니다">전체 보기</button>
-    </div>
-    <div class="hd-right">
-      <div class="legend"><span><span class="cnt open">1</span> 미해결 이슈</span><span><span class="cnt done">1</span> 닫힌 이슈</span></div>
-      <a class="btn primary" data-repo-link="/workspace" href="/workspace">작업 상세</a>
-    </div>
-  </header>
+  <header id="topbar" data-page="/"></header>
+  <script src="/static/topbar.js"></script>
 
   <div class="workspace">
     <aside id="sidebar"></aside>
-    <div class="canvas-wrap">
-      <div class="setup-card" id="setupCard" hidden></div>
-      <div class="map-sizer" id="mapSizer">
-        <div class="map-stage" id="mapStage">
-          <svg class="edges" id="edgeSvg"></svg>
-          <div id="nodesLayer"></div>
+    <section class="map-main">
+      <div class="map-tools">
+        <select id="repoSelect" aria-label="저장소 선택"></select>
+        <input id="searchInput" type="search" placeholder="기능 이름 검색..." aria-label="기능 검색" />
+        <button id="issueOnlyBtn" type="button" aria-pressed="false">이슈 있는 기능만</button>
+        <button id="codeBtn" type="button" aria-pressed="false" title="모든 기능의 관련 코드를 맵에 펼칩니다. 기능 하나만 보려면 그 기능을 누르세요">코드 모두 보기</button>
+        <button id="foldAllBtn" type="button">모두 접기</button>
+        <button id="zoomOutBtn" type="button" aria-label="축소" title="축소 (Ctrl + 휠)">−</button>
+        <button id="zoomInBtn" type="button" aria-label="확대" title="확대 (Ctrl + 휠)">+</button>
+        <button id="zoomFitBtn" type="button" title="전체를 화면에 맞춥니다. 마우스 오른쪽 버튼으로 끌면 화면이 움직입니다">전체 보기</button>
+        <div class="legend"><span><span class="cnt open">1</span> 미해결 이슈</span><span><span class="cnt done">1</span> 닫힌 이슈</span></div>
+      </div>
+      <div class="canvas-wrap">
+        <div class="setup-card" id="setupCard" hidden></div>
+        <div class="map-sizer" id="mapSizer">
+          <div class="map-stage" id="mapStage">
+            <svg class="edges" id="edgeSvg"></svg>
+            <div id="nodesLayer"></div>
+          </div>
         </div>
       </div>
-    </div>
+    </section>
     <aside class="inspector" id="inspector"></aside>
   </div>
 
@@ -106,12 +107,16 @@
   <script src="/static/app_dialogs.js"></script>
   <script src="/static/sidebar.js"></script>
   <script src="/static/feature_setup.js"></script>
+  <script src="/static/file_open.js"></script>
   <script>
-    const SIZE = { root: [190, 46], cat: [190, 38], feat: [250, 30] };
+    const SIZE = { root: [190, 46], cat: [190, 38], feat: [250, 30], code: [270, 26] };
     const ROW = 37;          // 기능 한 줄 높이
+    const CODE_ROW = 31;     // 코드 한 줄 높이
     const CAT_GAP = 22;      // 분야 사이 간격
     const COL_CAT = 90;      // 가운데 → 분야 간격
     const COL_FEAT = 60;     // 분야 → 기능 간격
+    const COL_CODE = 46;     // 기능 → 코드 간격
+    const SEP = '\n';        // 같은 파일이 여러 기능에 나올 수 있어, 코드 상자의 key 는 '기능 key\n경로' 입니다.
 
     let repoId = null;
     let repoName = '';
@@ -121,14 +126,20 @@
     let feats = [];          // 기능 문서 순서 그대로
     let cats = [];           // { name, color, feats }
     let folded = new Set();
+    let opened = new Set();  // 관련 코드를 펼친 기능의 key
     let issueOnly = false;
-    let selected = null;     // { type: 'root' | 'cat' | 'feat', key }
+    let selected = null;     // { type: 'root' | 'cat' | 'feat' | 'code', key }
     let boxes = {};          // 'feat:키' → { x, y, w, h, side }
     let stage = { w: 0, h: 0 };
     let wantedFeature = new URLSearchParams(location.search).get('feature') || '';   // 다른 화면에서 기능을 골라 온 경우
-    const view = createStageView({ getSize: () => stage, maxFit: 1.2 });
+    const view = createStageView({ getSize: () => stage, maxFit: 1.2, pickBox: ({ dataset }) => select(dataset.type, dataset.key) });
 
     const featByKey = (key) => feats.find(f => f.key === key);
+    const codeKey = (f, path) => f.key + SEP + path;
+    const splitCode = (key) => ({ f: featByKey(key.slice(0, key.indexOf(SEP))), path: key.slice(key.indexOf(SEP) + 1) });
+    // 고른 기능. 코드를 골랐으면 그 코드가 달린 기능
+    const pickedFeat = () => !selected ? null : selected.type === 'feat' ? featByKey(selected.key) : selected.type === 'code' ? splitCode(selected.key).f : null;
+    const codesOf = (f) => opened.has(f.key) ? f.files : [];
     const isDone = (id) => isClosedIssue(issuesMap[id]);
     const countIssues = (list) => {
       const ids = [...new Set(list.flatMap(f => f.issues))];
@@ -144,25 +155,31 @@
       return !q || f.name.toLowerCase().includes(q) || f.category.toLowerCase().includes(q);
     };
 
-    // ── 배치: 가운데 저장소, 양쪽에 분야, 그 바깥에 기능 ──
+    // ── 배치: 가운데 저장소, 양쪽에 분야, 그 바깥에 기능과 관련 코드 ──
     function layout() {
       boxes = {};
       const groups = cats.map(cat => ({ cat, list: shownFeats(cat) })).filter(g => g.list.length);
-      const heightOf = (g) => Math.max(SIZE.cat[1] + 8, folded.has(g.cat.name) ? 0 : g.list.length * ROW);
-      const total = groups.reduce((s, g) => s + heightOf(g) + CAT_GAP, 0);
+      const spanOf = (f) => Math.max(ROW, codesOf(f).length * CODE_ROW + 10);
+      const fitCat = (g, rows) => Math.max(SIZE.cat[1] + 8, folded.has(g.cat.name) ? 0 : rows);
+      const heightOf = (g) => fitCat(g, g.list.reduce((s, f) => s + spanOf(f), 0));
+      // 코드를 펼칠 때 분야가 반대쪽으로 건너가지 않게, 좌우는 코드를 뺀 높이로 나눕니다.
+      const baseOf = (g) => fitCat(g, g.list.length * ROW);
+      const total = groups.reduce((s, g) => s + baseOf(g) + CAT_GAP, 0);
       const sides = { right: [], left: [] };
       let used = 0;
       groups.forEach(g => {
-        const h = heightOf(g) + CAT_GAP;
+        const h = baseOf(g) + CAT_GAP;
         sides[used + h / 2 <= total / 2 ? 'right' : 'left'].push(g);
         used += h;
       });
 
       const sideHeight = (list) => list.reduce((s, g) => s + heightOf(g) + CAT_GAP, -CAT_GAP);
       const height = Math.max(SIZE.root[1], sideHeight(sides.right), sideHeight(sides.left));
-      const reach = SIZE.root[0] / 2 + COL_CAT + SIZE.cat[0] + COL_FEAT + SIZE.feat[0];
-      const cx = reach + 30;
-      stage = { w: cx * 2, h: height + 60 };
+      const toFeat = SIZE.root[0] / 2 + COL_CAT + SIZE.cat[0] + COL_FEAT;
+      const toCode = toFeat + SIZE.feat[0] + COL_CODE;
+      const reach = (list) => list.some(g => !folded.has(g.cat.name) && g.list.some(f => codesOf(f).length)) ? toCode + SIZE.code[0] : toFeat + SIZE.feat[0];
+      const cx = reach(sides.left) + 30;
+      stage = { w: cx + reach(sides.right) + 30, h: height + 60 };
       boxes['root:'] = { x: cx - SIZE.root[0] / 2, y: 30 + height / 2 - SIZE.root[1] / 2, w: SIZE.root[0], h: SIZE.root[1] };
 
       Object.entries(sides).forEach(([side, list]) => {
@@ -175,12 +192,18 @@
             x: left(SIZE.root[0] / 2 + COL_CAT, SIZE.cat[0]), y: y + (h - SIZE.cat[1]) / 2, w: SIZE.cat[0], h: SIZE.cat[1], side
           };
           if (!folded.has(g.cat.name)) {
-            const top = y + (h - g.list.length * ROW) / 2;
-            g.list.forEach((f, i) => {
-              boxes[`feat:${f.key}`] = {
-                x: left(SIZE.root[0] / 2 + COL_CAT + SIZE.cat[0] + COL_FEAT, SIZE.feat[0]),
-                y: top + i * ROW + (ROW - SIZE.feat[1]) / 2, w: SIZE.feat[0], h: SIZE.feat[1], side
-              };
+            let top = y + (h - g.list.reduce((s, f) => s + spanOf(f), 0)) / 2;
+            g.list.forEach(f => {
+              const span = spanOf(f);
+              const codes = codesOf(f);
+              boxes[`feat:${f.key}`] = { x: left(toFeat, SIZE.feat[0]), y: top + (span - SIZE.feat[1]) / 2, w: SIZE.feat[0], h: SIZE.feat[1], side };
+              codes.forEach((path, i) => {
+                boxes[`code:${codeKey(f, path)}`] = {
+                  x: left(toCode, SIZE.code[0]),
+                  y: top + (span - codes.length * CODE_ROW) / 2 + i * CODE_ROW + (CODE_ROW - SIZE.code[1]) / 2, w: SIZE.code[0], h: SIZE.code[1], side
+                };
+              });
+              top += span;
             });
           }
           y += h + CAT_GAP;
@@ -230,7 +253,9 @@
       svg.innerHTML = '';
       const html = [];
       const current = selected && selected.type === 'feat' ? featByKey(selected.key) : null;
-      const linked = new Set(current ? current.related.map(r => r.key) : []);
+      // 코드를 고르면 같은 파일을 쓰는 기능과, 다른 기능 아래의 같은 파일을 함께 표시합니다.
+      const samePath = selected && selected.type === 'code' ? splitCode(selected.key).path : null;
+      const linked = new Set(current ? current.related.map(r => r.key) : samePath ? feats.filter(f => f.files.includes(samePath)).map(f => f.key) : []);
       const node = (type, key, cls, inner, title, style = '') => {
         const b = boxes[`${type}:${key}`];
         const active = selected && selected.type === type && selected.key === key;
@@ -257,7 +282,15 @@
             f.usage && !f.usage.startsWith('사용 중') ? 'unused' : '', f.usage.startsWith('제거') ? 'removed' : ''
           ].filter(Boolean).join(' ');
           addPath(branch(cb, boxes[`feat:${f.key}`]), `edge${dim ? ' dim' : ''}`, cat.color);
-          node('feat', f.key, cls, `<span class="label">${esc(f.name)}</span>${countBadges(countIssues([f]))}`, f.name);
+          node('feat', f.key, cls, `<span class="label">${esc(f.name)}</span>${countBadges(countIssues([f]))}${f.files.length ? `<span class="fold">${opened.has(f.key) ? '−' : `+${f.files.length}`}</span>` : ''}`, f.name);
+          codesOf(f).forEach(path => {
+            const key = codeKey(f, path);
+            const [name, dir = ''] = path.split('/').reverse();
+            addPath(branch(boxes[`feat:${f.key}`], boxes[`code:${key}`]), `edge${dim ? ' dim' : ''}`, cat.color);
+            node('code', key, dim ? 'dim' : path === samePath ? 'linked' : '',
+              `<span class="label">${esc(name)}</span><span class="dir">${esc(dir)}</span>${countBadges(countIssues([{ issues: fileRecord(repo, path).issue_ids }]))}`,
+              path, `border-left-color:${cat.color};`);
+          });
         });
       });
 
@@ -268,6 +301,9 @@
         });
       }
       $('nodesLayer').innerHTML = html.join('');
+      const allOpen = opened.size > 0 && feats.every(f => opened.has(f.key) || !f.files.length);
+      $('codeBtn').classList.toggle('on', allOpen);
+      $('codeBtn').setAttribute('aria-pressed', allOpen);
       view.apply();
     }
 
@@ -287,14 +323,16 @@
         ${isDraft ? `<div class="box">AI가 만든 초안입니다. 파일을 받아 저장소 맨 위에서 풀고 커밋하면, 그때부터 저장소의 문서로 그립니다. naviEYE와 같은 형식의 기능 문서와 이슈 기록 틀(작업 규칙 · 도구)이 함께 들어 있습니다.
           <div style="display:flex; gap:6px; margin-top:8px;"><a class="btn" href="/api/repos/${repoId}/feature-docs/download">파일로 받기</a><button id="remakeBtn" type="button">다시 만들기</button></div></div>` : ''}
         <div class="box">분야 ${cats.length}개 · 기능 ${feats.length}개<br>기능에 걸린 이슈: 미해결 ${c.open}건 · 닫힘 ${c.done}건</div>
-        <div class="muted">분야를 누르면 접거나 펼치고, 기능을 누르면 설명 · 이슈 · 관련 기능이 나옵니다.</div>
+        <div class="muted">분야를 누르면 접거나 펼치고, 기능을 누르면 관련 코드가 펼쳐지고 설명 · 이슈 · 관련 기능이 여기에 나옵니다. 상자를 마우스 오른쪽 버튼으로 누르면 갈 수 있는 곳이 목록으로 나옵니다.</div>
         <div class="sec-title">미해결 이슈가 있는 기능 (${busy.length}개)</div>
-        <div>${busy.map(f => featCard(f, f.category)).join('') || '<div class="box muted">없습니다.</div>'}</div>`;
+        <div>${busy.map(f => featCard(f, f.category)).join('') || '<div class="box muted">없습니다.</div>'}</div>
+        <div class="sec-title">분야 (${cats.length}개)</div>
+        <div>${cats.map(c => `<button type="button" class="card" data-cat="${esc(c.name)}"><b style="color:${c.color};">${esc(c.name)}</b> ${countBadges(countIssues(c.feats))}<div class="muted" style="margin-top:2px;">기능 ${c.feats.length}개</div></button>`).join('')}</div>`;
     }
 
     const featCard = (f, sub) => `<button type="button" class="card" data-goto="${esc(f.key)}"><b>${esc(f.name)}</b> ${countBadges(countIssues([f]))}<div class="muted" style="margin-top:2px;">${esc(sub)}</div></button>`;
 
-    const docLabel = (f) => isDraft ? `${esc(f.doc_path)} (초안, 저장소에는 아직 없음)` : codeLinkHtml(repo, f.doc_path);
+    const docLabel = (f, name = '') => isDraft ? `${esc(f.doc_path)} (초안, 저장소에는 아직 없음)` : files.fileHtml({ path: f.doc_path, name });
 
     function inspectCat(name) {
       const cat = cats.find(c => c.name === name);
@@ -310,7 +348,7 @@
       return `
         <div><div class="muted">${esc(f.category)}</div><h2 style="font-size:1.05rem; color:var(--accent);">${esc(f.name)}</h2></div>
         ${f.summary ? `<div class="box">${esc(f.summary)}</div>` : ''}
-        <div class="box">${row('사용 여부', f.usage)}${row('분류', f.kind)}${row('기본값', f.default)}<div class="muted" style="margin-top:4px;">${docLabel(f)}</div></div>
+        <div class="box">${row('사용 여부', f.usage)}${row('분류', f.kind)}${row('기본값', f.default)}<div class="muted" style="margin-top:4px;">${docLabel(f, f.name)}</div></div>
         <div class="sec-title">이슈 (${f.issues.length}건)</div>
         <div>${f.issues.length ? issueCards(sortIssues(f.issues)) : '<div class="box muted">이 기능에 기록된 이슈가 없습니다.</div>'}</div>
         <div class="sec-title">관련 기능 (${f.related.length}개)</div>
@@ -318,33 +356,79 @@
           ? f.related.map(r => featCard(featByKey(r.key), r.reasons.join(' · '))).join('')
           : '<div class="box muted">같은 이슈나 코드를 공유하는 기능이 없습니다.</div>'}</div>
         <div class="sec-title">관련 코드 (${f.files.length}개)</div>
-        <div class="box">${f.files.map(p => `<div><code>${codeLinkHtml(repo, p)}</code></div>`).join('') || '<span class="muted">문서에 적힌 파일이 없습니다.</span>'}</div>`;
+        <div>${f.files.map(p => `<div class="code-row"><button type="button" class="card" data-code="${esc(codeKey(f, p))}" ${files.cardAttrs({ path: p })}><code>${esc(p)}</code></button>${codeUrl(repo, p) ? `<a class="btn" data-no-menu href="${esc(codeUrl(repo, p))}" target="_blank" rel="noopener" title="GitHub에서 열기" aria-label="${esc(p)} GitHub에서 열기">↗</a>` : ''}</div>`).join('')
+          || '<div class="box muted">문서에 적힌 파일이 없습니다.</div>'}</div>`;
+    }
+
+    function inspectCode({ f, path }) {
+      const users = feats.filter(x => x.files.includes(path));
+      return `
+        <div class="muted">${esc(f.category)} › ${esc(f.name)}</div>
+        <h2 style="font-size:1.05rem; color:var(--accent); overflow-wrap:anywhere;">${esc(path.split('/').pop())}</h2>
+        <div class="box">${files.fileHtml({ path })}
+          ${path.endsWith('.py') ? `<div style="margin-top:8px;"><a class="btn" href="/workflow?repo_id=${repoId}&file=${encodeURIComponent(path)}">워크플로 맵에서 보기</a></div>` : ''}</div>
+        <div class="sec-title">이 코드를 쓰는 기능 (${users.length}개)</div>
+        <div>${users.map(x => featCard(x, x.category)).join('')}</div>
+        ${fileHistoryHtml(repo, path)}`;
     }
 
     function inspect() {
       const el = $('inspector');
       el.innerHTML = selected.type === 'feat' ? inspectFeat(featByKey(selected.key))
-        : selected.type === 'cat' ? inspectCat(selected.key) : inspectRoot();
+        : selected.type === 'code' ? inspectCode(splitCode(selected.key))
+          : selected.type === 'cat' ? inspectCat(selected.key) : inspectRoot();
       el.scrollTop = 0;
       el.querySelectorAll('[data-goto]').forEach(b => b.addEventListener('click', () => goToFeat(b.dataset.goto)));
+      el.querySelectorAll('[data-cat]').forEach(b => b.addEventListener('click', () => goToCat(b.dataset.cat)));
+      el.querySelectorAll('[data-code]').forEach(b => b.addEventListener('click', () => goToCode(b.dataset.code)));
       if ($('remakeBtn')) $('remakeBtn').addEventListener('click', () => setup.openChoice({ ...repo, hasDraft: true }));
     }
 
+    const findBox = (type, key) => [...document.querySelectorAll(`.n.${type}`)].find(n => n.dataset.key === key);
+
     function select(type, key) {
       selected = { type, key };
-      render();
+      drawAround(() => findBox(type, key), render);
       inspect();
     }
 
     // 접혀 있거나 걸러져 안 보이는 기능이면 보이게 한 뒤 고르고, 화면 안으로 옮깁니다.
-    function goToFeat(key) {
+    function goToFeat(key, open = true) {
       const f = featByKey(key);
+      if (open) opened.add(key);
+      show(f);
+      select('feat', key);
+      reveal('feat', key, f);
+    }
+
+    function goToCat(name) {
+      folded.delete(name);
+      if (issueOnly && !cats.find(c => c.name === name).feats.some(f => f.issues.length)) setIssueOnly(false);
+      select('cat', name);
+      reveal('cat', name);
+    }
+
+    function goToCode(key) {
+      const { f } = splitCode(key);
+      opened.add(f.key);
+      show(f);
+      select('code', key);
+      reveal('code', key);
+    }
+
+    // 고른 상자를 화면 안으로 옮깁니다. 기능이면 펼친 코드도 보이는 데까지 함께 옮깁니다.
+    function reveal(type, key, f = null) {
+      const codes = f ? codesOf(f) : [];
+      [codes[codes.length - 1], codes[0]].filter(Boolean).forEach(path => findBox('code', codeKey(f, path))?.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
+      const box = findBox(type, key);
+      box?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      box?.focus({ preventScroll: true });
+    }
+
+    function show(f) {
       folded.delete(f.category);
       if (issueOnly && !f.issues.length) setIssueOnly(false);
       if (!matches(f)) $('searchInput').value = '';
-      select('feat', key);
-      const el = [...document.querySelectorAll('.n.feat')].find(n => n.dataset.key === key);
-      if (el) el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
 
     function setIssueOnly(v) {
@@ -364,13 +448,16 @@
     }
 
     async function load(id) {
-      const keepFeature = repoId === id && selected && selected.type === 'feat' ? selected.key : wantedFeature;
+      const again = repoId === id && feats.length > 0;
+      const keepFeature = again && pickedFeat() ? pickedFeat().key : wantedFeature;
       wantedFeature = '';
+      if (!again) opened = new Set();
       repoId = id;
       const loaded = await api(`/api/repos/${id}`);
       const hasDocs = (loaded.data || {}).feature_docs?.length && !loaded.data.feature_docs_generated;
       // 저장소에 문서가 없을 때만 만들기 상태를 봅니다. 읽지 못하면 '생성하기'를 누를 때 이유를 알려 줍니다.
       const making = hasDocs ? {} : await api(`/api/repos/${id}/feature-docs`).catch(() => ({}));
+      await files.load(loaded);
       if (repoId !== id) return;
       repo = loaded;
       setup.hide();
@@ -400,7 +487,7 @@
       }
       select('root', '');
       view.fit();
-      if (keepFeature && featByKey(keepFeature)) goToFeat(keepFeature);
+      if (keepFeature && featByKey(keepFeature)) goToFeat(keepFeature, !again);
     }
 
     function showMaking() {
@@ -413,8 +500,16 @@
       if (!feats.length) return;
       setIssueOnly(!issueOnly);
       // 고른 기능이 걸러져 사라지면 처음 화면(저장소 요약)으로 돌아갑니다.
-      const f = selected.type === 'feat' && featByKey(selected.key);
+      const f = pickedFeat();
       if (f && issueOnly && !f.issues.length) select('root', '');
+      else render();
+      view.fit();
+    });
+    $('codeBtn').addEventListener('click', () => {
+      if (!feats.length) return;
+      const all = $('codeBtn').getAttribute('aria-pressed') === 'true';
+      opened = new Set(all ? [] : feats.filter(f => f.files.length).map(f => f.key));
+      if (all && selected.type === 'code') select('feat', pickedFeat().key);
       else render();
       view.fit();
     });
@@ -434,9 +529,15 @@
         folded.has(key) ? folded.delete(key) : folded.add(key);
         $('foldAllBtn').textContent = folded.size < cats.length ? '모두 접기' : '모두 펼치기';
       }
+      if (type === 'feat') {   // 고른 기능을 한 번 더 누르면 코드를 접습니다.
+        const close = opened.has(key) && selected.type === type && selected.key === key;
+        close ? opened.delete(key) : opened.add(key);
+      }
       select(type, key);
+      reveal(type, key, type === 'feat' ? featByKey(key) : null);
     });
 
+    const files = createFileOpener();
     const setup = createFeatureSetup({ card: $('setupCard'), onStart: showMaking, open: (id) => page.open(id) });
     const page = createMapPage({ view, load });
     page.start();

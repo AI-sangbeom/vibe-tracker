@@ -51,11 +51,12 @@
   --hue-8: #a3e635;
   --hue-9: #fb923c;
   --hue-10: #818cf8;
+  --hue-none: #6b7688;     /* 어느 분야에도 들지 않은 것 */
   --radius: 12px;
   --radius-sm: 8px;
 }
 
-/* 작업 상세의 '테마 변경'에서 고른 톤. 마인드 맵에도 똑같이 적용됩니다 (theme.js). */
+/* 맨 위 줄의 '테마 변경'에서 고른 톤 (theme.js · topbar.js) */
 body[data-style="linear"] {
   --bg: #090a0f;
   --sidebar: #0e1017;
@@ -128,6 +129,7 @@ body[data-style="light"] {
   --hue-8: #4a7510;
   --hue-9: #c2410c;
   --hue-10: #4f46e5;
+  --hue-none: #8a94a6;
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -206,6 +208,16 @@ button:disabled { opacity: 0.5; cursor: default; filter: none; }
 .app-dialog p { color: var(--muted); }
 .app-dialog label { display: block; margin: 0; color: var(--muted); font-size: 0.78rem; font-weight: 600; }
 .app-dialog input, .app-dialog select { width: 100%; margin-top: 5px; padding: 8px 11px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--field); color: var(--text); font: inherit; font-size: 0.84rem; }
+.app-dialog ::placeholder { color: var(--muted); font-weight: 400; opacity: 0.75; }
+.app-dialog textarea { width: 100%; padding: 9px 11px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--field); color: var(--text); font: 0.76rem/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; resize: vertical; }
+.app-dialog a { color: var(--accent); font-weight: 700; }
+.app-dialog ol { display: grid; gap: 9px; padding-left: 20px; }
+.app-dialog [data-pane] { display: grid; gap: 12px; }
+.app-dialog [data-pane][hidden] { display: none; }
+.app-dialog .command { display: flex; align-items: center; gap: 8px; margin-top: 6px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--field); }
+.app-dialog .command code { flex: 1; overflow-wrap: anywhere; }
+.debug-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.debug-tabs button { justify-content: center; padding: 8px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: transparent; color: var(--muted); font: inherit; font-weight: 700; cursor: pointer; }
 .app-dialog .guide-item { padding: 11px 13px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--well); }
 
 /* GitHub 파일 링크 (codeLinkHtml) */

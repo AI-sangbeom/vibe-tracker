@@ -83,6 +83,9 @@ tracker/              server code (module list in tracker/__init__.py)
   repo_sync.py        syncing and the sync schedule
   git_analyzer.py     repository analysis, issue linking
   code_flow.py        reads Python code into the workflow map
+  run_trace.py        places error logs and run recordings on the map
+  work_folder.py      finds a step in your own folder for VS Code
+  tools/              vibe_record.py, the recorder people download
   github_client.py    reads GitHub pull requests (read-only)
   ai_client.py        Gemini, OpenAI and Claude calls
   doc_kit.py, kit/    templates for the doc bundle added to repositories

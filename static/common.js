@@ -25,14 +25,20 @@ function writeStore(key, value) {
   } catch (_) { /* 저장하지 못해도 이번 화면에서는 그대로 동작합니다. */ }
 }
 
-/* GitHub 에서 파일을 여는 링크. 지금 보는 브랜치의 파일이 새 탭으로 열립니다. GitHub 저장소가 아니면 글자만 돌려줍니다.
-   line 을 주면 그 줄에서 열립니다. */
-function codeLinkHtml(repo, path, line = 0) {
+// 지금 보는 브랜치의 파일을 GitHub 에서 여는 주소. GitHub 저장소가 아니면 빈 글
+function codeUrl(repo, path, line = 0) {
   // 서버를 다시 켜기 전이면 github_name 이 없어 등록한 주소에서 찾습니다.
   const name = repo.github_name ?? (String(repo.git_url).match(/^https:\/\/github\.com\/([^/]+\/[^/]+?)(?:\.git)?\/?$/) || [])[1];
-  if (!name) return esc(path);
+  if (!name) return '';
   const encode = (text) => text.split('/').map(encodeURIComponent).join('/');
-  const url = `https://github.com/${encode(name)}/blob/${encode(repo.branch || 'HEAD')}/${encode(path)}${line ? `#L${line}` : ''}`;
+  return `https://github.com/${encode(name)}/blob/${encode(repo.branch || 'HEAD')}/${encode(path)}${line ? `#L${line}` : ''}`;
+}
+
+/* GitHub 에서 파일을 여는 링크. 새 탭으로 열립니다. GitHub 저장소가 아니면 글자만 돌려줍니다.
+   line 을 주면 그 줄에서 열립니다. */
+function codeLinkHtml(repo, path, line = 0) {
+  const url = codeUrl(repo, path, line);
+  if (!url) return esc(path);
   // 화살표만 다음 줄로 떨어지지 않게 파일 이름과 묶습니다.
   const cut = path.lastIndexOf('/') + 1;
   return `<a class="code-link" href="${esc(url)}" target="_blank" rel="noopener" title="GitHub에서 열기">${esc(path.slice(0, cut))}<span class="file">${esc(path.slice(cut))}<span aria-hidden="true"> ↗</span></span></a>`;

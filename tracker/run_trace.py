@@ -1,0 +1,214 @@
+"""오류 로그(Traceback)와 실행 기록을 읽어 워크플로 맵의 단계와 맞춥니다.
+
+실행 기록은 tools/vibe_record.py 가 만든 파일입니다. 로그 · 기록은 읽어서 돌려주기만 하고 저장하지 않습니다.
+장비의 코드가 이 앱이 받아 둔 코드와 조금 달라도 맞도록, 줄 번호보다 함수 이름을 먼저 봅니다.
+"""
+
+from __future__ import annotations
+
+import re
+from collections import defaultdict
+from typing import Any, Dict, List, Set, Tuple
+
+from .code_flow import MAIN_NAME
+
+Flow = Dict[str, Any]
+
+MAX_ERRORS = 50
+HEADER = "Traceback (most recent call last)"
+COLOR = re.compile(r"\x1b\[[0-9;]*m")
+FRAME = re.compile(r'File "([^"]+)", line (\d+)(?:, in (.+?))?\s*$')
+STANDARD_LIB = re.compile(r"/(lib|lib64|Lib)/python\d[\d.]*/(?!(site|dist)-packages/)|^<")
+PACKAGES = re.compile(r"/(?:site|dist)-packages/")
+
+
+class BadRecording(ValueError):
+    """기록 파일의 모양이 맞지 않습니다."""
+
+
+# ── 파일 · 함수 맞추기 ───────────────────────────────────────────────────────
+
+def match_path(raw: str, functions: Dict[str, Any]) -> str:
+    """로그에 적힌 경로(장비의 절대 경로 등) → 저장소의 파일. 외부 코드면 빈 글."""
+    path = raw.replace("\\", "/")
+    if STANDARD_LIB.search(path):
+        return ""
+    parts = [p for p in path.split("/") if p not in ("", ".")]
+    installed = bool(PACKAGES.search(path))
+    for start in range(len(parts)):      # 가장 길게 맞는 것
+        candidate = "/".join(parts[start:])
+        if candidate in functions and not (installed and "/" not in candidate):
+            return candidate
+    if not path.startswith("/") and ":" not in path:     # 폴더 안에서 실행해 앞이 잘린 경로
+        tail = "/" + "/".join(parts)
+        found = [p for p in functions if p.endswith(tail)]
+        if len(found) == 1:
+            return found[0]
+    return ""
+
+
+def last_name(function_id: str) -> str:
+    return function_id.split("::", 1)[1].split("#")[0].rsplit(".", 1)[-1]
+
+
+def match_function(path: str, name: str, line: int, functions: Dict[str, List[Tuple[int, int, str]]]) -> str:
+    """그 파일의 함수 id. name 은 'read' 도 'Camera.read' 도 됩니다. 모듈 본문이면 '파일::'."""
+    if name == "<module>":
+        return f"{path}::"
+    rows = functions.get(path, [])
+    inside = [r for r in rows if r[0] <= line <= r[1]]
+    if name.startswith("<"):      # 람다 · 컴프리헨션은 감싼 함수로 봅니다.
+        return max(inside, key=lambda r: r[0])[2] if inside else f"{path}::"
+    full = [r for r in rows if r[2].split("::", 1)[1].split("#")[0] == name]
+    same = full or [r for r in rows if last_name(r[2]) == name.rsplit(".", 1)[-1]]
+    if not same:
+        return ""
+    return min(same, key=lambda r: (not r[0] <= line <= r[1], abs(r[0] - line)))[2]
+
+
+def map_ids(function_id: str, flow: Flow, classes: Dict[str, List[str]]) -> List[str]:
+    """맵에서 이 함수를 나타내는 단계들. __init__ 은 클래스 단계로 나옵니다."""
+    own = [function_id] if function_id in flow["nodes"] else []
+    return own + classes.get(function_id, [])
+
+
+def classes_by_init(flow: Flow) -> Dict[str, List[str]]:
+    found: Dict[str, List[str]] = defaultdict(list)
+    for node_id, node in flow["nodes"].items():
+        if node.get("init"):
+            found[node["init"]].append(node_id)
+    return found
+
+
+# ── 오류 로그 ────────────────────────────────────────────────────────────────
+
+def split_tracebacks(text: str) -> List[Dict[str, Any]]:
+    """[{message, frames: [{file, line, func, code}]}]. 줄마다 시각 · 서비스 이름이 붙은 로그(journalctl 등)도 읽습니다."""
+    lines = [COLOR.sub("", line) for line in text.splitlines()]
+    found: List[Dict[str, Any]] = []
+    i = 0
+    while i < len(lines):
+        at = lines[i].find(HEADER)
+        if at < 0:
+            i += 1
+            continue
+        cut = at      # 로그 앞머리의 길이
+        frames: List[Dict[str, Any]] = []
+        message = ""
+        i += 1
+        while i < len(lines):
+            line = lines[i]
+            frame = FRAME.search(line)
+            body = line[cut:] if len(line) > cut else line.strip()
+            if frame:
+                frames.append({"file": frame[1], "line": int(frame[2]), "func": (frame[3] or "<module>").strip(), "code": ""})
+            elif HEADER in line:
+                break       # 오류 줄 없이 끊긴 로그
+            elif body[:1].isspace() or not body.strip():
+                if body.strip() and frames and not frames[-1]["code"] and not re.fullmatch(r"[\s~^]+", body):
+                    frames[-1]["code"] = body.strip()
+            else:
+                message = body.strip()
+                i += 1
+                break
+            i += 1
+        if frames or message:
+            found.append({"message": message, "frames": frames})
+    return found
+
+
+def read_log(text: str, flow: Flow) -> List[Dict[str, Any]]:
+    """로그의 오류들. 최근 것부터이며, 같은 오류는 하나로 묶어 횟수를 셉니다."""
+    functions, classes = flow["functions"], classes_by_init(flow)
+    grouped: Dict[Any, Dict[str, Any]] = {}
+    for item in reversed(split_tracebacks(text)):
+        kind, _, detail = item["message"].partition(":")
+        key = (kind, tuple((f["file"], f["line"], f["func"]) for f in item["frames"]))
+        if key in grouped:
+            grouped[key]["count"] += 1
+            continue
+        if len(grouped) >= MAX_ERRORS:
+            continue
+        for frame in item["frames"]:
+            frame["path"] = match_path(frame["file"], functions)
+            frame["id"] = match_function(frame["path"], frame["func"], frame["line"], functions) if frame["path"] else ""
+            frame["nodes"] = map_ids(frame["id"], flow, classes)
+        grouped[key] = {"type": kind.strip() or "오류", "message": detail.strip()[:1000], "count": 1, "frames": item["frames"]}
+    return list(grouped.values())
+
+
+# ── 실행 기록 ────────────────────────────────────────────────────────────────
+
+def read_recording(data: Dict[str, Any], flow: Flow) -> Dict[str, Any]:
+    if not isinstance(data, dict) or data.get("format") != "vibe-tracker-run":
+        raise BadRecording("vibe_record.py 가 만든 기록 파일이 아닙니다.")
+    try:
+        return map_recording(data, flow)
+    except (KeyError, TypeError, ValueError, IndexError, AttributeError) as exc:
+        raise BadRecording("기록 파일이 손상되어 읽지 못했습니다.") from exc
+
+
+def map_recording(data: Dict[str, Any], flow: Flow) -> Dict[str, Any]:
+    """{runs: {함수 id: 횟수 · 시간 · 오류}, edges: {부른 것: {불린 것: 횟수}}, extra: 맵에 없는 함수, ...}"""
+    functions, classes = flow["functions"], classes_by_init(flow)
+    ids: List[str] = []
+    for f in data["functions"]:
+        path = str(f["path"])
+        name = str(f["name"])
+        ids.append(match_function(path, name, int(f["line"]), functions) if path in functions else "")
+
+    runs: Dict[str, Dict[str, Any]] = {}
+    extra: List[Dict[str, Any]] = []
+    for s in data["stats"]:
+        n = int(s["f"])
+        source = data["functions"][n]
+        error = s.get("error")
+        run = {
+            "calls": int(s["calls"]), "seconds": float(s["seconds"]), "longest": float(s["longest"]), "errors": int(s["errors"]),
+            "error": {"type": str(error[0]), "message": str(error[1]), "line": int(error[2])} if error else None,
+        }
+        targets = map_ids(ids[n], flow, classes)
+        if ids[n]:
+            runs[ids[n]] = run
+        for target in targets:
+            runs[target] = run
+        if not targets and source["name"] != "<module>" and not MAIN_NAME.match(str(source["name"]).rsplit(".", 1)[-1]):
+            # 파이썬 3.10 까지의 기록에는 클래스 이름이 빠져 있어, 코드에서 찾은 이름을 씁니다.
+            extra.append({"name": ids[n].split("::", 1)[1].split("#")[0] if ids[n] else str(source["name"]), "path": str(source["path"]), "line": int(source["line"]), **run})
+
+    # 맵에 나오지 않는 함수(감싸는 데코레이터 등)와 펼쳐 둔 main 은 건너뛰고, 그것이 부른 것을 부른 쪽에 잇습니다.
+    direct: Dict[int, Dict[int, int]] = defaultdict(dict)
+    for a, b, count in data["edges"]:
+        direct[int(a)][int(b)] = int(count)
+    through = {n for n, fid in enumerate(ids) if not map_ids(fid, flow, classes) or MAIN_NAME.match(last_name(fid))}
+
+    def children(n: int, seen: Set[int]) -> Dict[int, int]:
+        out: Dict[int, int] = defaultdict(int)
+        for b, count in direct.get(n, {}).items():
+            out[b] += count
+            if b in through and b not in seen:
+                for c, inner in children(b, seen | {b}).items():
+                    out[c] += inner
+        return out
+
+    edges: Dict[str, Dict[str, int]] = {}
+    for a in list(direct):
+        for parent in {ids[a], *map_ids(ids[a], flow, classes)} - {""}:
+            row = edges.setdefault(parent, {})
+            for b, count in children(a, {a}).items():
+                for child in map_ids(ids[b], flow, classes):
+                    row[child] = row.get(child, 0) + count
+
+    def place(n: int) -> Dict[str, Any]:
+        f = data["functions"][n]
+        return {"path": str(f["path"]), "func": str(f["name"]), "line": int(f["line"]), "code": "", "file": str(f["path"]),
+                "id": ids[n], "nodes": map_ids(ids[n], flow, classes)}
+
+    extra.sort(key=lambda e: -e["seconds"])
+    return {
+        "command": str(data["command"]), "commit": str(data.get("commit") or ""), "python": str(data["python"]),
+        "started_at": str(data["started_at"]), "seconds": float(data["seconds"]), "ended": bool(data["ended"]),
+        "runs": runs, "edges": edges, "extra": extra[:200], "extra_count": len(extra),
+        "active": [{"thread": str(a["thread"]), "frames": [place(int(n)) for n in a["stack"]]} for a in data["active"]],
+        "errors": read_log("\n".join(str(u) for u in data["uncaught"]), flow),
+    }

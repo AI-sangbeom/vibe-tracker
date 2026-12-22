@@ -48,6 +48,20 @@ Click a feature to see its details:
 
 From top to bottom: what the feature does, whether it is in use and its default value, its issues (**이슈**), related features (**관련 기능**) and its code files (**관련 코드**). Features are related when they share an issue or code.
 
+Clicking a feature also unfolds its code files on the map; click it again to fold them. **코드 모두 보기** (show all code) unfolds the files of every feature. Click a file to see the features that use it, its issues and recent commits. **워크플로 맵에서 보기** (view on the workflow map) opens a Python file on the workflow map.
+
+### Jump from a box
+
+On any of the three maps, right-click a box for a short list of what the right-hand panel shows for it: issues, related features, code, next steps. Click an entry to go there. Dragging with the right button still moves the map.
+
+On the feature map and the workflow map, each file can be opened in three ways, from this list or from the panel:
+
+| Choice | What opens |
+|---|---|
+| **파일 직접 열기** (open the file here) | The committed file in a window on this page, at the feature's heading or the function |
+| **VS Code로 열기** (open in VS Code) | The file in your own folder. The first time, enter the folder you work in. Works only in a browser on the PC that runs the app. |
+| **GitHub에서 열기** (open on GitHub) | The file on GitHub in a new tab |
+
 ### Follow what the code runs
 
 Open **워크플로 맵** (workflow map) at the top left. The boxes around the repository are its entry points: scripts, commands and files with HTTP routes. Outward from there are the functions they call, numbered in the order they appear in the code. The largest flow is open at first.
@@ -57,8 +71,34 @@ Open **워크플로 맵** (workflow map) at the top left. The boxes around the r
 - The panel on the right shows the step's description, condition, code location and next steps, and the features, issues and recent commits of its file.
 - Search finds steps that are still folded. Press Enter to go to the first result.
 - **작은 함수도 보기** adds short helper functions, which are hidden at first.
+- Boxes have the colour of their feature area, the same as on the feature map. Grey means the feature docs do not list that file.
+- Click an area in the panel on the right to unfold only its steps and fold the rest. Ctrl+click picks several areas. A number such as **+5** on a box is how many of its steps are hidden; click the box to see them.
+- **자동으로 펼치기** (unfold automatically), next to the area list title, turns this unfolding on or off. When off, nothing unfolds: the area's boxes and the boxes that lead to them stand out, and a coloured dot on a folded box means the area is inside it. The choice is kept in this browser.
+- Press Esc to cancel everything you picked. Boxes go back to how they were unfolded before you picked an area.
 
 The names come from docstrings, or from the comment above a function. The app reads the code without running it and uses no AI. It reads Python only, and leaves out calls inside external packages and functions looked up by name at run time.
+
+### Debug on the workflow map
+
+Press **디버깅** (debugging) on the workflow map.
+
+| Tab | What to do | What you see |
+|---|---|---|
+| **오류 로그** (error log) | Paste a log with a Python `Traceback`, or choose the log file | The steps the error went through and where it broke. Repeats of the same error are counted together. |
+| **실행 기록** (run recording) | Record a run as below, then choose the file | The steps that ran, how often and for how long. Steps that did not run are faded. |
+| **VS Code 폴더** (VS Code folder) | Enter the folder you work in, once per repository | **VS Code로 열기** (open in VS Code) on a step opens that function in your folder. |
+
+**표시 지우기** (clear) removes the marks. Logs and recordings stay in this browser tab; the app does not save them. Opening VS Code works only in a browser on the PC that runs the app.
+
+To record a run, download `vibe_record.py` from the **실행 기록** tab, put it in the repository folder, and run your program through it:
+
+```bash
+python vibe_record.py scripts/run.py --your --options
+```
+
+It needs Python 3.8 or newer and no packages. When the program ends, a `vibe_run_….json` file is in the folder you ran it from. The file holds function names, call counts, times and error messages, not the values passed to functions.
+
+> The program runs slower while it is recorded: code that makes very many small calls took up to about 30 times longer on Python 3.10. On 3.12 a heavy case took about 3 times longer. **Do not record while a robot or other machine is moving.** Child processes are not recorded.
 
 ## 3. Add feature docs if the map is empty
 
@@ -102,7 +142,7 @@ Drag the **+** on one issue onto another. Then write why they are related under 
 
 ## 5. Work through an issue
 
-Press **작업 상세** (work details) at the top right, or click an issue on the feature map.
+Open **작업 상세** (work details) at the top left, or click an issue on the feature map.
 
 ![Work details page: issue list on the left, the content of the selected issue on the right](images/workspace-issues.webp)
 

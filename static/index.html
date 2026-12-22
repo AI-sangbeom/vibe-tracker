@@ -5,70 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Vibe Coding Control Center</title>
   <link rel="stylesheet" href="/static/common.css" />
+  <link rel="stylesheet" href="/static/topbar.css" />
   <link rel="stylesheet" href="/static/sidebar.css" />
   <link rel="stylesheet" href="/static/commit_view.css" />
   <style>
-    body { display: grid; grid-template-columns: var(--sidebar-col) 1fr; }
-    .topbar-left { display: flex; align-items: center; gap: 8px; }
-    #sidebarToggleBtn { padding: 7px 11px; font-size: 0.95rem; line-height: 1.2; }
-
     main {
       padding: 22px 28px;
       overflow-y: auto;
       overflow-anchor: none;   /* 본문이 늦게 채워질 때 브라우저가 화면을 아래로 밀지 않게 */
     }
-
-    .topbar {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 10px;
-      margin-bottom: 14px;
-      padding-bottom: 12px;
-      border-bottom: 1px solid var(--border);
-    }
-
-    /* 맵 화면 위쪽의 탭과 같은 모양 */
-    .map-links { display: flex; flex-wrap: wrap; gap: 4px; }
-    .map-links a { padding: 6px 12px; border-radius: var(--radius-sm); color: var(--muted); font-size: 0.9rem; font-weight: 600; text-decoration: none; }
-    .map-links a:hover, .map-links a:focus-visible { background: var(--accent-soft); color: var(--text); outline: none; }
-
-    /* 누르면 아래로 펼쳐지는 메뉴 (테마 변경) */
-    .theme-menu { position: relative; margin-left: auto; }
-    #themeBtn { padding: 7px 11px; }
-    #themeList {
-      position: absolute;
-      top: calc(100% + 6px);
-      right: 0;
-      z-index: 30;
-      display: grid;
-      gap: 2px;
-      min-width: 150px;
-      padding: 5px;
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      background: var(--panel);
-      box-shadow: 0 12px 30px var(--shadow-strong);
-    }
-    #themeList[hidden] { display: none; }
-    .style-btn {
-      justify-content: flex-start;
-      gap: 9px;
-      padding: 7px 10px;
-      border-radius: 7px;
-      border: none;
-      background: transparent;
-      color: var(--muted);
-      font-size: 0.78rem;
-      font-weight: 700;
-      white-space: nowrap;
-    }
-    .style-btn:hover, .style-btn:focus-visible { background: var(--accent-soft); color: var(--text); outline: none; }
-    .style-btn.active { color: var(--text); }
-    .style-btn.active::after { content: '✓'; margin-left: auto; color: var(--accent); }
-    /* 그 테마의 바탕색과 강조색 견본 */
-    .style-btn i { width: 16px; height: 16px; border: 4px solid currentColor; border-radius: 50%; box-shadow: 0 0 0 1px var(--border); }
 
     .main-tabs {
       display: grid;
@@ -448,7 +393,6 @@
     }
 
     @media (max-width: 980px) {
-      body { grid-template-columns: 1fr; height: auto; overflow: auto; }
       .kpi-grid, .tab-split, .main-tabs { grid-template-columns: 1fr; }
       .nav-scroll, .tab-split > .card:first-child > .nav-scroll { max-height: 280px; }
       .sticky-detail, .tab-split > .card:first-child { position: static; max-height: none; }
@@ -457,30 +401,12 @@
 </head>
 <body>
   <script src="/static/theme.js"></script>
-  <aside id="sidebar"></aside>
-
-  <main id="mainScroll">
-    <div class="topbar">
-      <div class="topbar-left">
-        <button id="sidebarToggleBtn" class="sec" type="button" aria-controls="sidebar">☰</button>
-        <nav class="map-links" aria-label="마인드 맵 종류">
-          <a id="featuremapNavLink" href="/">기능 맵</a>
-          <a id="workflowNavLink" href="/workflow">워크플로 맵</a>
-          <a id="mindmapNavLink" href="/mindmap">이슈 맵</a>
-        </nav>
-      </div>
-      <div class="theme-menu">
-        <button id="themeBtn" class="sec sm" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="themeList">테마 변경 <span aria-hidden="true">▾</span></button>
-        <div id="themeList" role="menu" aria-label="테마" hidden>
-          <button class="style-btn" data-style-choice="linear" role="menuitemradio" type="button"><i style="background:#141722; color:#818cf8;"></i>Linear 톤</button>
-          <button class="style-btn" data-style-choice="github" role="menuitemradio" type="button"><i style="background:#161b22; color:#58a6ff;"></i>GitHub 톤</button>
-          <button class="style-btn" data-style-choice="sentry" role="menuitemradio" type="button"><i style="background:#19152b; color:#ec4899;"></i>Sentry 톤</button>
-          <button class="style-btn" data-style-choice="light" role="menuitemradio" type="button"><i style="background:#ffffff; color:#2563eb;"></i>밝은 톤</button>
-        </div>
-      </div>
-    </div>
-    <div id="mainView"></div>
-  </main>
+  <header id="topbar" data-page="/workspace"></header>
+  <script src="/static/topbar.js"></script>
+  <div class="workspace">
+    <aside id="sidebar"></aside>
+    <main id="mainScroll"><div id="mainView"></div></main>
+  </div>
   <button id="toTopBtn" class="to-top" type="button" title="맨 위로" aria-label="맨 위로" hidden>
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
   </button>
@@ -564,21 +490,6 @@
       });
     }
 
-    function applyStyle(styleName) {
-      const style = STYLES.includes(styleName) ? styleName : 'linear';
-      document.body.dataset.style = style;
-      try { localStorage.setItem(STYLE_STORAGE_KEY, style); } catch (_) { /* 저장이 막힌 브라우저에서는 이번 화면에만 적용 */ }
-      document.querySelectorAll('.style-btn').forEach(btn => {
-        btn.classList.toggle('active', btn.dataset.styleChoice === style);
-        btn.setAttribute('aria-checked', btn.dataset.styleChoice === style);
-      });
-    }
-
-    function showThemeList(open) {
-      document.getElementById('themeList').hidden = !open;
-      document.getElementById('themeBtn').setAttribute('aria-expanded', open);
-    }
-
     const sidebar = createSidebar({
       storeKey: 'vibe_tracker_sidebar_open',
       getCurrentId: () => currentRepoId,
@@ -586,13 +497,6 @@
     });
 
     function closeRepoSettingsModal() { document.getElementById('repoSettingsModal').classList.remove('open'); }
-
-    function updateMindmapLink() {
-      const query = currentRepoId ? `?repo_id=${currentRepoId}` : '';
-      document.getElementById('mindmapNavLink').href = `/mindmap${query}`;
-      document.getElementById('featuremapNavLink').href = `/${query}`;
-      document.getElementById('workflowNavLink').href = `/workflow${query}`;
-    }
 
     function openRepoSettingsModal() {
       if (!currentRepoMeta) return;
@@ -713,7 +617,7 @@
       if (id !== currentRepoId) selectedIssueId = '';
       currentRepoId = id;
       writeStore(LAST_REPO_KEY, id);
-      updateMindmapLink();
+      linkPagesTo(currentRepoId);
       loadRepos();
       let repo;
       try {
@@ -1763,7 +1667,7 @@
     const mainScroll = document.getElementById('mainScroll');
     function fitNavCard() {
       const card = mainScroll.querySelector('.tab-split > .card:first-child');
-      if (card) card.style.setProperty('--nav-height', `${Math.max(320, window.innerHeight - Math.max(22, card.getBoundingClientRect().top) - 38)}px`);
+      if (card) card.style.setProperty('--nav-height', `${Math.max(320, window.innerHeight - Math.max(mainScroll.getBoundingClientRect().top + 22, card.getBoundingClientRect().top) - 38)}px`);
     }
     // 아래까지 읽다가 다른 항목을 고르면 그 항목의 처음부터 보여 줍니다.
     function showDetailTop() {
@@ -1785,31 +1689,6 @@
     new MutationObserver(fitNavCard).observe(mainScroll, { childList: true, subtree: true });
     mainScroll.addEventListener('click', (e) => { if (e.target.closest('.tab-split .nav-scroll .row')) showDetailTop(); });
 
-    document.querySelectorAll('.style-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        applyStyle(btn.dataset.styleChoice);
-        showThemeList(false);
-        document.getElementById('themeBtn').focus();
-      });
-    });
-    document.getElementById('themeBtn').addEventListener('click', () => {
-      const open = document.getElementById('themeList').hidden;
-      showThemeList(open);
-      if (open) document.querySelector('.style-btn.active').focus();
-    });
-    document.addEventListener('pointerdown', (e) => { if (!e.target.closest('.theme-menu')) showThemeList(false); });
-    document.querySelector('.theme-menu').addEventListener('keydown', (e) => {
-      const list = [...document.querySelectorAll('.style-btn')];
-      const at = list.indexOf(document.activeElement);
-      const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
-      if (e.key === 'Escape') {
-        showThemeList(false);
-        document.getElementById('themeBtn').focus();
-      } else if (step && at >= 0) {
-        e.preventDefault();
-        list[(at + step + list.length) % list.length].focus();
-      }
-    });
     // 적던 내용이 날아가지 않게, 이해 정리 팝업은 바깥을 눌러도 닫히지 않습니다.
     document.getElementById('closeUnderstandingBtn').addEventListener('click', closeUnderstandingModal);
     document.getElementById('closeRepoSettingsBtn').addEventListener('click', closeRepoSettingsModal);
@@ -1817,8 +1696,8 @@
       if (e.target.id === 'repoSettingsModal') closeRepoSettingsModal();
     });
 
-    updateMindmapLink();
-    applyStyle(currentStyle());
+    slidePageTabs();
+    linkPagesTo(currentRepoId);
     loadRepos();
   </script>
 </body>
