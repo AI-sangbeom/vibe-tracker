@@ -58,8 +58,8 @@ function createWorkflowDebug(map) {
   }
 
   // ── 상자에 붙는 표시 ──
-  const time = (s) => s < 0.001 ? `${(s * 1000).toFixed(2)}ms` : s < 1 ? `${(s * 1000).toFixed(s < 0.1 ? 1 : 0)}ms` : s < 120 ? `${s.toFixed(1)}초` : `${Math.round(s / 60)}분`;
-  const times = (n) => `${n.toLocaleString()}회`;
+  const time = (s) => s < 0.001 ? `${(s * 1000).toFixed(2)}ms` : s < 1 ? `${(s * 1000).toFixed(s < 0.1 ? 1 : 0)}ms` : s < 120 ? t`${s.toFixed(1)}초` : t`${Math.round(s / 60)}분`;
+  const times = (n) => t`${n.toLocaleString()}회`;
 
   // 이 상자의 길로 실제로 지나갔는지. 같은 함수를 다른 곳에서만 불렀으면 elsewhere 입니다.
   function passedAt(item) {
@@ -88,13 +88,13 @@ function createWorkflowDebug(map) {
   function boxMark(item) {
     const at = routeKeys.indexOf(item.key);
     let cls = at < 0 ? '' : at === routeKeys.length - 1 ? ' broke' : ' hit';
-    let tag = at >= 0 && at === routeKeys.length - 1 ? '<span class="tag fail">여기서 오류</span>' : '';
+    let tag = at >= 0 && at === routeKeys.length - 1 ? `<span class="tag fail">${t`여기서 오류`}</span>` : '';
     let bar = '';
     if (run) {
       const { passed, calls, total, unknown } = passedAt(item);
       if (!passed && !unknown) cls += ' idle';
       if (item.node && passed) {
-        tag += `<span class="tag ran">${times(calls)}</span>${total?.errors ? `<span class="tag fail">오류 ${total.errors}</span>` : ''}`;
+        tag += `<span class="tag ran">${times(calls)}</span>${total?.errors ? `<span class="tag fail">${t`오류`} ${total.errors}</span>` : ''}`;
         const share = total ? Math.min(100, total.seconds / Math.max(run.seconds, 0.001) * 100) : 0;
         if (share >= 1) bar = `<i class="share" style="width:${share.toFixed(1)}%"></i>`;
       }
@@ -113,7 +113,7 @@ function createWorkflowDebug(map) {
     const rows = [];
     let outside = [];
     const flush = () => {
-      if (outside.length) rows.push(`<div class="muted">외부 코드 ${outside.length}단계 · ${esc([...new Set(outside.map(f => f.file.split(/[\\/]/).pop()))].slice(0, 3).join(', '))}</div>`);
+      if (outside.length) rows.push(`<div class="muted">${t`외부 코드 ${outside.length}단계`} · ${esc([...new Set(outside.map(f => f.file.split(/[\\/]/).pop()))].slice(0, 3).join(', '))}</div>`);
       outside = [];
     };
     const last = frames.findLastIndex(f => f.path);
@@ -122,7 +122,7 @@ function createWorkflowDebug(map) {
       flush();
       const onMap = f.nodes.length || f.func === '<module>';
       rows.push(`<div class="frame${i === last && isError ? ' last' : ''}">
-        <button type="button" class="card" data-frame="${name}:${i}" ${onMap ? '' : 'disabled title="맵에 없는 함수입니다"'}><b>${esc(frameTitle(f))}</b>
+        <button type="button" class="card" data-frame="${name}:${i}" ${onMap ? '' : `disabled title="${t`맵에 없는 함수입니다`}"`}><b>${esc(frameTitle(f))}</b>
           <div class="muted">${esc(f.func)} · ${esc(f.path)}:${f.line}</div>${f.code ? `<code>${esc(f.code)}</code>` : ''}</button>
         ${map.files.editorButton({ path: f.path, name: frameName(f), line: f.line, code: f.code }, 'VS Code')}</div>`);
     });
@@ -133,19 +133,19 @@ function createWorkflowDebug(map) {
   function errorsHtml() {
     if (!errors) return '';
     if (!errors.length) {
-      return `<div class="box">붙여 넣은 글에서 파이썬 오류(<code>Traceback</code>)를 찾지 못했습니다. <code>Traceback (most recent call last):</code> 줄부터 오류 이름이 적힌 마지막 줄까지 함께 넣어 주세요.</div>`;
+      return `<div class="box">${t`붙여 넣은 글에서 파이썬 오류(<code>Traceback</code>)를 찾지 못했습니다. <code>Traceback (most recent call last):</code> 줄부터 오류 이름이 적힌 마지막 줄까지 함께 넣어 주세요.`}</div>`;
     }
     const at = errors[picked];
     const own = at.frames.filter(f => f.path);
     const inside = own.length && at.frames[at.frames.length - 1].path;
     return `
-      <div class="sec-title">오류 (${errors.length}가지, 최근 것부터)</div>
+      <div class="sec-title">${t`오류 (${errors.length}가지, 최근 것부터)`}</div>
       <div>${errors.map((e, i) => `
-        <button type="button" class="card error${i === picked ? ' picked' : ''}" data-error="${i}" aria-pressed="${i === picked}"><b>${esc(e.type)}</b> ${e.count > 1 ? `<span class="tag fail">${e.count}번</span>` : ''}<div class="muted">${esc(e.message || '메시지 없음')}</div></button>`).join('')}</div>
-      <div class="sec-title">지나온 단계</div>
+        <button type="button" class="card error${i === picked ? ' picked' : ''}" data-error="${i}" aria-pressed="${i === picked}"><b>${esc(e.type)}</b> ${e.count > 1 ? `<span class="tag fail">${t`${e.count}번`}</span>` : ''}<div class="muted">${esc(e.message || t`메시지 없음`)}</div></button>`).join('')}</div>
+      <div class="sec-title">${t`지나온 단계`}</div>
       <div class="frames">${framesHtml(at.frames, 'error', true)}</div>
-      ${!own.length ? '<div class="box muted">이 오류가 지나온 곳에 이 저장소의 코드가 없습니다.</div>'
-        : `${inside ? '' : '<div class="muted">오류는 외부 코드 안에서 났습니다. 표시한 곳이 이 저장소에서 마지막으로 지나간 단계입니다.</div>'}${map.fileHistory(own[own.length - 1].path)}`}`;
+      ${!own.length ? `<div class="box muted">${t`이 오류가 지나온 곳에 이 저장소의 코드가 없습니다.`}</div>`
+        : `${inside ? '' : `<div class="muted">${t`오류는 외부 코드 안에서 났습니다. 표시한 곳이 이 저장소에서 마지막으로 지나간 단계입니다.`}</div>`}${map.fileHistory(own[own.length - 1].path)}`}`;
   }
 
   function runHtml() {
@@ -155,38 +155,38 @@ function createWorkflowDebug(map) {
     const head = map.repo().last_commit_hash || '';
     const other = run.commit && head && !run.commit.startsWith(head);
     return `
-      <div class="box"><b>실행 기록</b> · <code>${esc(run.command)}</code>
-        <div class="muted" style="margin-top:4px;">${esc(run.started_at)} · ${time(run.seconds)} 동안 · 파이썬 ${esc(run.python)}<br>맵의 함수 ${Object.keys(nodes).length}개 가운데 ${ran.length}개를 지나갔습니다. 흐린 상자는 지나가지 않은 단계이고, 상자 아래 막대는 전체 시간에서 차지한 몫입니다.</div></div>
-      ${other ? `<div class="box" style="color:var(--warn-text);">기록한 코드(${esc(run.commit.slice(0, 7))})와 맵의 코드(${esc(head)})가 다른 커밋입니다. 이름이 바뀐 함수는 맞지 않을 수 있습니다.</div>` : ''}
-      ${run.ended ? '' : '<div class="box" style="color:var(--warn-text);">프로그램이 끝나기 전에 저장된 기록입니다. 마지막 몇 초가 빠졌을 수 있습니다.</div>'}
+      <div class="box"><b>${t`실행 기록`}</b> · <code>${esc(run.command)}</code>
+        <div class="muted" style="margin-top:4px;">${t`${esc(run.started_at)} · ${time(run.seconds)} 동안 · 파이썬 ${esc(run.python)}<br>맵의 함수 ${Object.keys(nodes).length}개 가운데 ${ran.length}개를 지나갔습니다. 흐린 상자는 지나가지 않은 단계이고, 상자 아래 막대는 전체 시간에서 차지한 몫입니다.`}</div></div>
+      ${other ? `<div class="box" style="color:var(--warn-text);">${t`기록한 코드(${esc(run.commit.slice(0, 7))})와 맵의 코드(${esc(head)})가 다른 커밋입니다. 이름이 바뀐 함수는 맞지 않을 수 있습니다.`}</div>` : ''}
+      ${run.ended ? '' : `<div class="box" style="color:var(--warn-text);">${t`프로그램이 끝나기 전에 저장된 기록입니다. 마지막 몇 초가 빠졌을 수 있습니다.`}</div>`}
       ${errorsHtml()}
-      ${run.active.length ? `<div class="sec-title">저장할 때 있던 자리</div>
+      ${run.active.length ? `<div class="sec-title">${t`저장할 때 있던 자리`}</div>
         <div>${run.active.map((a, i) => `<details class="box"><summary>${esc(a.thread)} · <b>${esc(frameTitle(a.frames[a.frames.length - 1]))}</b></summary><div class="frames">${framesHtml(a.frames, `active${i}`, false)}</div></details>`).join('')}</div>` : ''}
-      <div class="sec-title">오래 걸린 단계</div>
-      <div>${slow.map(([id, n]) => `<button type="button" class="card" data-find="${esc(id)}"><b>${esc(n.title || n.name)}</b> <span class="tag ran">${time(run.runs[id].seconds)}</span><div class="muted">${esc(n.name)} · ${times(run.runs[id].calls)}</div></button>`).join('') || '<div class="box muted">맵의 단계를 지나간 기록이 없습니다. 실행한 파일이 이 저장소의 것인지 확인해 주세요.</div>'}</div>
-      ${run.extra_count ? `<div class="sec-title">맵에 없지만 실행된 함수 (${run.extra_count}개)</div>
-        <div class="muted">실행할 때 이름으로 찾아 부르거나 데코레이터가 만든 함수입니다. 코드만 읽어서는 찾지 못했습니다.</div>
+      <div class="sec-title">${t`오래 걸린 단계`}</div>
+      <div>${slow.map(([id, n]) => `<button type="button" class="card" data-find="${esc(id)}"><b>${esc(n.title || n.name)}</b> <span class="tag ran">${time(run.runs[id].seconds)}</span><div class="muted">${esc(n.name)} · ${times(run.runs[id].calls)}</div></button>`).join('') || `<div class="box muted">${t`맵의 단계를 지나간 기록이 없습니다. 실행한 파일이 이 저장소의 것인지 확인해 주세요.`}</div>`}</div>
+      ${run.extra_count ? `<div class="sec-title">${t`맵에 없지만 실행된 함수 (${run.extra_count}개)`}</div>
+        <div class="muted">${t`실행할 때 이름으로 찾아 부르거나 데코레이터가 만든 함수입니다. 코드만 읽어서는 찾지 못했습니다.`}</div>
         <div class="frames">${run.extra.slice(0, 15).map(e => `<div class="frame"><div class="card"><b>${esc(e.name)}</b> <span class="tag ran">${times(e.calls)}</span><div class="muted">${esc(e.path)}:${e.line} · ${time(e.seconds)}</div></div>${map.files.editorButton({ path: e.path, name: e.name, line: e.line }, 'VS Code')}</div>`).join('')}</div>` : ''}`;
   }
 
   // 가운데 저장소를 골랐을 때 맨 위에 나오는 것
   function panelHtml() {
     if (!run && !errors) return '';
-    return `<div style="display:flex; justify-content:space-between; align-items:center;"><h2 style="font-size:1rem; color:var(--accent);">디버깅</h2><button type="button" data-clear>표시 지우기</button></div>${run ? runHtml() : errorsHtml()}`;
+    return `<div style="display:flex; justify-content:space-between; align-items:center;"><h2 style="font-size:1rem; color:var(--accent);">${t`디버깅`}</h2><button type="button" data-clear>${t`표시 지우기`}</button></div>${run ? runHtml() : errorsHtml()}`;
   }
 
   // 상자를 골랐을 때 그 단계의 기록
   function itemHtml(item) {
-    const back = run || errors ? '<button type="button" data-goto="">← 디버깅 결과로</button>' : '';
+    const back = run || errors ? `<button type="button" data-goto="">${t`← 디버깅 결과로`}</button>` : '';
     if (!run || !item.node) return back;
     const { passed, calls, total, unknown, elsewhere } = passedAt(item);
-    const text = unknown ? '이 클래스는 만들 때 도는 코드가 저장소에 없어 기록되지 않습니다.'
-      : passed ? `이 길로 <b>${times(calls)}</b> 지나갔습니다.`
-        : elsewhere ? '이 길로는 지나가지 않았고, 다른 곳에서만 불렀습니다.' : '이번 실행에서 지나가지 않았습니다.';
+    const text = unknown ? t`이 클래스는 만들 때 도는 코드가 저장소에 없어 기록되지 않습니다.`
+      : passed ? t`이 길로 <b>${times(calls)}</b> 지나갔습니다.`
+        : elsewhere ? t`이 길로는 지나가지 않았고, 다른 곳에서만 불렀습니다.` : t`이번 실행에서 지나가지 않았습니다.`;
     const e = total && total.error;
-    return `${back}<div class="box"><b>실행 기록</b><div>${text}</div>${total ? `
-      <div class="muted" style="margin-top:4px;">모두 ${times(total.calls)} · 합계 ${time(total.seconds)} · 평균 ${time(total.seconds / Math.max(1, total.calls))} · 가장 긴 한 번 ${time(total.longest)}</div>
-      ${total.errors ? `<div style="margin-top:4px; color:var(--danger-text);">오류로 빠져나감 ${times(total.errors)}${e && e.type ? ` · 마지막: ${esc(e.type)} ${esc(e.message)}` : ''}${e && e.line ? ` (${e.line}줄)` : ''}</div>` : ''}` : ''}</div>`;
+    return `${back}<div class="box"><b>${t`실행 기록`}</b><div>${text}</div>${total ? `
+      <div class="muted" style="margin-top:4px;">${t`모두 ${times(total.calls)} · 합계 ${time(total.seconds)} · 평균 ${time(total.seconds / Math.max(1, total.calls))} · 가장 긴 한 번`} ${time(total.longest)}</div>
+      ${total.errors ? `<div style="margin-top:4px; color:var(--danger-text);">${t`오류로 빠져나감`} ${times(total.errors)}${e && e.type ? ` · ${t`마지막:`} ${esc(e.type)} ${esc(e.message)}` : ''}${e && e.line ? ` ${t`(${e.line}줄)`}` : ''}</div>` : ''}` : ''}</div>`;
   }
 
   function onInspectorClick(e) {
@@ -213,32 +213,32 @@ function createWorkflowDebug(map) {
   // ── 팝업 ──
   function commandText() {
     const { entries } = map.flow();
-    const entry = entries.find(x => x.kind === 'script') || { path: '실행할파일.py' };
+    const entry = entries.find(x => x.kind === 'script') || { path: t`실행할파일.py` };
     return `python vibe_record.py ${entry.path}`;
   }
 
   function openDialog(tab = 'log') {
-    const dialog = openAppDialog('디버깅', `
+    const dialog = openAppDialog(t`디버깅`, `
       <div class="debug-tabs">
-        <button type="button" data-tab="log">오류 로그</button>
-        <button type="button" data-tab="run">실행 기록</button>
-        <button type="button" data-tab="folder">VS Code 폴더</button>
+        <button type="button" data-tab="log">${t`오류 로그`}</button>
+        <button type="button" data-tab="run">${t`실행 기록`}</button>
+        <button type="button" data-tab="folder">${t`VS Code 폴더`}</button>
       </div>
       <div data-pane="log">
-        <p>오류가 난 로그를 붙여 넣으면 지나온 단계와 터진 곳을 맵에 표시합니다. 장비에서 가져온 로그도 됩니다. 로그는 저장하지 않습니다.</p>
-        <textarea rows="11" aria-label="오류 로그" spellcheck="false" placeholder="Traceback (most recent call last):&#10;  File &quot;...&quot;, line 12, in ...&#10;..."></textarea>
-        <div class="confirm-buttons"><button type="button" data-file="log">로그 파일 고르기</button><button type="button" class="main" data-show>맵에 표시</button></div>
+        <p>${t`오류가 난 로그를 붙여 넣으면 지나온 단계와 터진 곳을 맵에 표시합니다. 장비에서 가져온 로그도 됩니다. 로그는 저장하지 않습니다.`}</p>
+        <textarea rows="11" aria-label="${t`오류 로그`}" spellcheck="false" placeholder="Traceback (most recent call last):&#10;  File &quot;...&quot;, line 12, in ...&#10;..."></textarea>
+        <div class="confirm-buttons"><button type="button" data-file="log">${t`로그 파일 고르기`}</button><button type="button" class="main" data-show>${t`맵에 표시`}</button></div>
       </div>
       <div data-pane="run">
-        <p>프로그램을 기록 도구와 함께 실행하면, 실제로 지나간 단계와 횟수 · 걸린 시간 · 오류가 맵에 표시됩니다.</p>
+        <p>${t`프로그램을 기록 도구와 함께 실행하면, 실제로 지나간 단계와 횟수 · 걸린 시간 · 오류가 맵에 표시됩니다.`}</p>
         <ol>
-          <li>기록 도구를 받아 저장소 폴더에 둡니다. 파일 하나뿐이고 설치할 것은 없습니다. <a href="/api/tools/vibe_record.py" download>vibe_record.py 받기</a></li>
-          <li>평소 실행하던 명령에서 <code>python</code> 뒤에 <code>vibe_record.py</code>만 끼워 실행합니다.
-            <div class="command"><code>${esc(commandText())}</code><button type="button" data-copy>복사</button></div></li>
-          <li>끝나거나 Ctrl+C로 멈추면 <code>vibe_run_….json</code>이 생깁니다. 그 파일을 아래에서 고릅니다.</li>
+          <li>${t`기록 도구를 받아 저장소 폴더에 둡니다. 파일 하나뿐이고 설치할 것은 없습니다.`} <a href="/api/tools/vibe_record.py" download>${t`vibe_record.py 받기`}</a></li>
+          <li>${t`평소 실행하던 명령에서 <code>python</code> 뒤에 <code>vibe_record.py</code>만 끼워 실행합니다.`}
+            <div class="command"><code>${esc(commandText())}</code><button type="button" data-copy>${t`복사`}</button></div></li>
+          <li>${t`끝나거나 Ctrl+C로 멈추면 <code>vibe_run_….json</code>이 생깁니다. 그 파일을 아래에서 고릅니다.`}</li>
         </ol>
-        <div class="box" style="color:var(--warn-text);">기록하는 동안 프로그램이 느려집니다. 파이썬 3.11까지는 수십 배 느려질 수도 있으니, 로봇이 실제로 움직이는 중에는 쓰지 말고 녹화 재생처럼 안전한 상황에서 쓰세요.</div>
-        <div class="confirm-buttons"><button type="button" class="main" data-file="run">기록 파일 고르기</button></div>
+        <div class="box" style="color:var(--warn-text);">${t`기록하는 동안 프로그램이 느려집니다. 파이썬 3.11까지는 수십 배 느려질 수도 있으니, 로봇이 실제로 움직이는 중에는 쓰지 말고 녹화 재생처럼 안전한 상황에서 쓰세요.`}</div>
+        <div class="confirm-buttons"><button type="button" class="main" data-file="run">${t`기록 파일 고르기`}</button></div>
       </div>
       <div data-pane="folder">${map.files.folderHtml()}</div>
       <input type="file" hidden />`, true);
@@ -263,7 +263,7 @@ function createWorkflowDebug(map) {
       const text = q('textarea').value;
       if (!text.trim()) {
         q('textarea').focus();
-        return showToast('오류 로그를 붙여 넣어 주세요.', 'warn');
+        return showToast(t`오류 로그를 붙여 넣어 주세요.`, 'warn');
       }
       await show({ kind: 'log', text });
     });
@@ -284,7 +284,7 @@ function createWorkflowDebug(map) {
         if (wanted === 'log') await show({ kind: 'log', text: await file.slice(Math.max(0, file.size - LOG_LIMIT)).text() });
         else {
           let data;
-          try { data = JSON.parse(await file.text()); } catch (_) { throw new Error('기록 파일이 아닙니다. vibe_run_ 으로 시작하는 .json 파일을 골라 주세요.'); }
+          try { data = JSON.parse(await file.text()); } catch (_) { throw new Error(t`기록 파일이 아닙니다. vibe_run_ 으로 시작하는 .json 파일을 골라 주세요.`); }
           await show({ kind: 'run', data });
         }
       } catch (err) {

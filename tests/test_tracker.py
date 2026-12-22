@@ -9,6 +9,7 @@ import io
 import json
 import logging
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -376,6 +377,16 @@ class BriefingTest(TrackerTestCase):
         self.assertTrue(result["why_summary"] and result["quiz_question"])
         self.assertNotIn(TOKEN, str(result))
 
+    def test_english_screen_gets_an_english_briefing(self):
+        draft = briefing_service.create_briefing("Title", "abc1234", "+++ b/app.py\n+x\n", "", "", "en")
+        self.assertNotRegex(str(draft), r"[가-힣]")
+        with mock.patch.object(config, "ENV_GEMINI_API_KEY", TOKEN), \
+                mock.patch.object(ai_client, "call_gemini", return_value="[WHY] a\n[HOW] b\n[TRADEOFF] c\n[QUIZ] d") as call:
+            briefing_service.create_briefing("Title", "abc1234", "+x\n", "", "", "en")
+            self.assertIn("영어로 작성", call.call_args[0][0])
+            briefing_service.create_briefing("제목", "abc1234", "+x\n", "", "")
+            self.assertNotIn("영어로 작성", call.call_args[0][0])
+
 
 class AiClientTest(TrackerTestCase):
     def test_http_error_message_has_a_hint_and_no_key(self):
@@ -506,6 +517,14 @@ class FeatureDocGeneratorTest(TrackerTestCase):
     def snapshot(self):
         return json.loads(database.find_repo(self.repo_id)["snapshot_json"])
 
+    def test_english_screen_asks_for_english_docs(self):
+        with mock.patch.object(ai_client, "call_gemini", return_value=self.ANSWER) as call:
+            for lang in ("en", "ko"):
+                feature_doc_generator.claim_job(self.repo_id)
+                feature_doc_generator.run_job(self.repo_id, lang)
+        english, korean = [c[0][0] for c in call.call_args_list]
+        self.assertEqual(english, korean + feature_doc_generator.IN_ENGLISH)
+
     def test_draft_draws_the_map_without_touching_the_repository(self):
         self.generate(f"```json\n{self.ANSWER}\n```")
         snap = self.snapshot()
@@ -562,7 +581,7 @@ class FeatureDocGeneratorTest(TrackerTestCase):
 
     def test_example_in_the_guide_is_valid(self):
         text = (config.STATIC_DIR / "feature_setup.js").read_text(encoding="utf-8")
-        example = text.split("const FEATURE_DOC_EXAMPLE = `", 1)[1].split("`;\n", 1)[0].replace("\\`", "`")
+        example = text.split("const FEATURE_DOC_EXAMPLE = t`", 1)[1].split("`;\n", 1)[0].replace("\\`", "`")
         self.unzip(routes.download_starter_docs(self.repo_id), self.repo)
         (self.repo / "docs/features/account.md").write_text(example)
         readme = self.repo / "docs/features/README.md"
@@ -572,6 +591,12 @@ class FeatureDocGeneratorTest(TrackerTestCase):
         self.assertEqual(self.run_tool("index", "--check").returncode, 0)
         made = repo_sync.refresh_snapshot_only(self.repo_id)["feature_docs"]
         self.assertEqual([(f["key"], f["usage"]) for f in made], [("로그인 · 계정 / 이메일 로그인", "사용 중")])
+        # 영어 화면의 예시도 같은 형식으로 읽혀야 합니다.
+        english = json.loads(re.search(r"^const EN = (\{.*?^\});", (config.STATIC_DIR / "lang_en.js").read_text(encoding="utf-8"), re.S | re.M).group(1))
+        (self.repo / "docs/features/account.md").write_text(english[example])
+        self.assertEqual(self.run_tool("index").returncode, 0)
+        made = repo_sync.refresh_snapshot_only(self.repo_id)["feature_docs"]
+        self.assertEqual([(f["key"], f["usage"]) for f in made], [("Login and accounts / Email login", "사용 중")])
 
     def test_documents_in_the_repository_come_first(self):
         self.generate(self.ANSWER)

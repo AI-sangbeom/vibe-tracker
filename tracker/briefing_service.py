@@ -7,6 +7,9 @@ from typing import Any, Dict
 
 from .ai_client import AiError, ask_ai
 
+# lang 이 en 일 때 질문 끝에 덧붙입니다. [WHY] 같은 표시는 같으므로 나누는 방법은 그대로입니다.
+IN_ENGLISH = "\n\n중요: 위의 언어 지시 대신, 브리핑을 쉬운 영어로 작성하세요. [WHY] 같은 표시 옆에 제목을 되풀이하지 마세요."
+
 TUTOR = "당신은 바이브 코딩 개발자가 코드 변경의 원인과 트레이드오프를 쉽게 이해하도록 돕는 기술 튜터입니다."
 
 # 브리핑의 [표시] → 응답 키. 이해 정리 화면의 칸 이름과 같습니다.
@@ -55,12 +58,32 @@ def build_prompt(subject: str, commit_hash: str, diff_text: str, why: str, how: 
     )
 
 
-def build_fallback_briefing(title: str, diff_text: str, why_existing: str, how_existing: str) -> Dict[str, str]:
+def build_fallback_briefing(title: str, diff_text: str, why_existing: str, how_existing: str, lang: str = "ko") -> Dict[str, str]:
     """AI 키가 없을 때 Diff 의 줄 수만 보고 만드는 초안."""
     lines = diff_text.splitlines()
     added_lines = [l[1:].strip() for l in lines if l.startswith("+") and not l.startswith("+++") and l[1:].strip()]
     removed_lines = [l[1:].strip() for l in lines if l.startswith("-") and not l.startswith("---") and l[1:].strip()]
     changed_files = [l[6:].strip() for l in lines if l.startswith("+++ b/")]
+    if lang == "en":
+        return {
+            "why_summary": why_existing.strip() or (
+                f"'{title}' probably needed a change because the conditions or state handling in the old code "
+                f"(lines removed: {len(removed_lines)}) no longer matched the current flow. "
+                f"Check in the diff how {', '.join(changed_files[:3]) or 'the code'} is really called."
+            ),
+            "how_summary": how_existing.strip() or (
+                f"Lines added: {len(added_lines)}, lines changed or removed: {len(removed_lines)}. "
+                f"First added line: {added_lines[0][:100] if added_lines else '(none)'}"
+            ),
+            "tradeoff_summary": (
+                "Check that the changed branches and state values do not conflict with existing callers or edge cases, "
+                "and keep the same assumptions in the next change."
+            ),
+            "quiz_question": (
+                f"After this change ({changed_files[0] if changed_files else title}), does the existing feature still work "
+                f"as intended, with no unexpected side effects on other screens or APIs?"
+            ),
+        }
     return {
         "why_summary": why_existing.strip() or (
             f"'{title}' 맥락에서 기존 로직({len(removed_lines)}줄 제거)의 조건·상태 처리가 현재 흐름과 맞지 않아 변경이 필요했을 가능성이 큽니다. "
@@ -81,11 +104,11 @@ def build_fallback_briefing(title: str, diff_text: str, why_existing: str, how_e
     }
 
 
-def create_briefing(subject: str, commit_hash: str, diff_text: str, why: str, how: str) -> Dict[str, Any]:
+def create_briefing(subject: str, commit_hash: str, diff_text: str, why: str, how: str, lang: str = "ko") -> Dict[str, Any]:
     """설정된 AI 로 브리핑을 만들고, 키가 없거나 호출에 실패하면 로컬 초안을 돌려줍니다."""
     notice = ""
     try:
-        provider, text = ask_ai(build_prompt(subject, commit_hash, diff_text, why, how), TUTOR)
+        provider, text = ask_ai(build_prompt(subject, commit_hash, diff_text, why, how) + (IN_ENGLISH if lang == "en" else ""), TUTOR)
     except AiError as exc:
         provider, text, notice = "", "", str(exc)
     if text:
@@ -94,7 +117,7 @@ def create_briefing(subject: str, commit_hash: str, diff_text: str, why: str, ho
             **parse_briefing(text),
         }
 
-    draft = build_fallback_briefing(subject or "코드 변경", diff_text, why, how)
+    draft = build_fallback_briefing(subject or ("Code change" if lang == "en" else "코드 변경"), diff_text, why, how, lang)
     return {
         "mode": "local_draft",
         "commit_hash": commit_hash,

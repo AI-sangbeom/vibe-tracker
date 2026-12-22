@@ -2,7 +2,9 @@
 
 This guide goes through the app screen by screen. To install and start it, see the [README](../README.md#install-and-run).
 
-The app's screens are in Korean, so this guide gives each button's Korean label next to its meaning. The screenshots use made-up demo repositories (`example/shop-demo` and `example/notes-api`).
+The app starts in Korean. Press **English** at the top right to switch, and **한국어** to go back. The choice applies to every page and is kept in this browser. This guide uses the English labels. The screenshots use made-up demo repositories (`example/shop-demo` and `example/notes-api`).
+
+The app translates its own text, not yours: issues, commits and feature docs appear in the language they were written in.
 
 1. [Connect a repository](#1-connect-a-repository)
 2. [Read the feature map](#2-read-the-feature-map)
@@ -16,18 +18,18 @@ The app's screens are in Korean, so this guide gives each button's Korean label 
 
 <img src="images/sidebar.webp" width="300" alt="Sidebar with the current repository, the form for connecting a repository, and the list of tracked repositories">
 
-Use the **저장소 연결** (connect a repository) form in the sidebar. If the sidebar is closed, open it with **☰**.
+Use the **Connect a repository** form in the sidebar. If the sidebar is closed, open it with **☰**.
 
 1. Enter a Git URL, or the path of a folder on the PC that runs the app.
 2. Enter a branch if you don't want the default one.
 3. For a private repository, enter a GitHub token with read access to Contents, Issues and Pull requests.
-4. Press **저장 및 추적 시작** (save and start tracking).
+4. Press **Save and start tracking**.
 
 The first sync can take a minute or two for a large repository. After that, the app syncs every 5 minutes.
 
-To switch branches, pick one at the top of the sidebar and press **바꾸기** (change). If you connected a local folder, this also switches the branch in that folder.
+To switch branches, pick one at the top of the sidebar and press **Change**. If you connected a local folder, this also switches the branch in that folder.
 
-**삭제** (delete) removes a repository from the app, along with the notes, sign-offs and links you saved for it. The repository on GitHub, or your local folder, is not touched.
+**Delete** removes a repository from the app, along with the notes, sign-offs and links you saved for it. The repository on GitHub, or your local folder, is not touched.
 
 ## 2. Read the feature map
 
@@ -35,62 +37,68 @@ The main page (`/`) shows the repository in the middle, its areas around it, and
 
 ![Feature map of the demo shop, with five areas and issue counts on the features](images/feature-map.webp)
 
-- An **orange** number counts open issues, and a **grey** number counts closed ones.
+- An **orange** number counts open issues, and a **gray** number counts closed ones.
 - Click an area to fold or unfold it.
-- **이슈 있는 기능만** shows only the features that have issues.
+- **Only features with issues** shows only the features that have issues.
 - The panel on the right lists the features with open issues.
 
-On all three maps, hold **Ctrl** and turn the mouse wheel to zoom, and drag with the right mouse button to move around. **전체 보기** fits the whole map in the window again.
+On all three maps, hold **Ctrl** and turn the mouse wheel to zoom, and drag with the right mouse button to move around. **Fit all** fits the whole map in the window again.
 
 Click a feature to see its details:
 
 <img src="images/feature-detail.webp" width="380" alt="Details of the Coupon codes feature: summary, settings, issues, related features and code">
 
-From top to bottom: what the feature does, whether it is in use and its default value, its issues (**이슈**), related features (**관련 기능**) and its code files (**관련 코드**). Features are related when they share an issue or code.
+From top to bottom: what the feature does, whether it is in use and its default value, its issues, related features and code files. Features are related when they share an issue or code.
 
-Clicking a feature also unfolds its code files on the map; click it again to fold them. **코드 모두 보기** (show all code) unfolds the files of every feature. Click a file to see the features that use it, its issues and recent commits. **워크플로 맵에서 보기** (view on the workflow map) opens a Python file on the workflow map.
+Clicking a feature also unfolds its code files on the map; click it again to fold them. **Show all code** unfolds the files of every feature. Click a file to see the features that use it, its issues and recent commits. **View on the workflow map** opens a Python file on the workflow map.
 
 ### Jump from a box
 
 On any of the three maps, right-click a box for a short list of what the right-hand panel shows for it: issues, related features, code, next steps. Click an entry to go there. Dragging with the right button still moves the map.
 
+![Right-click list for the Coupon codes feature: ways to open its document, its issues, related features and code](images/box-menu.webp)
+
 On the feature map and the workflow map, each file can be opened in three ways, from this list or from the panel:
 
 | Choice | What opens |
 |---|---|
-| **파일 직접 열기** (open the file here) | The committed file in a window on this page, at the feature's heading or the function |
-| **VS Code로 열기** (open in VS Code) | The file in your own folder. The first time, enter the folder you work in. Works only in a browser on the PC that runs the app. |
-| **GitHub에서 열기** (open on GitHub) | The file on GitHub in a new tab |
+| **Open the file here** | The committed file in a window on this page, at the feature's heading or the function |
+| **Open in VS Code** | The file in your own folder. The first time, enter the folder you work in. Works only in a browser on the PC that runs the app. |
+| **Open on GitHub** | The file on GitHub in a new tab |
 
 ### Follow what the code runs
 
-Open **워크플로 맵** (workflow map) at the top left. The boxes around the repository are its entry points: scripts, commands and files with HTTP routes. Outward from there are the functions they call, numbered in the order they appear in the code. The largest flow is open at first.
+Open **Workflow map** at the top left. The boxes around the repository are its entry points: scripts, commands and files with HTTP routes. Outward from there are the functions they call, numbered in the order they appear in the code. The largest flow is open at first.
+
+![Workflow map of the demo shop's nightly job, with numbered steps in the colors of their feature areas](images/workflow-map.webp)
 
 - Click a box to unfold its steps. Click the selected box again to fold it.
-- Labels show when a step runs: **반복** in a loop, **조건** only under a condition, **택1** one of several candidates, **별도** in another thread or task, **콜백** passed on to be called later, **마침** always at the end, **오류** after an error.
+- Labels show when a step runs: **Loop** in a loop, **If** only under a condition, **One of** one of several candidates, **Separate** in another thread or task, **Callback** passed on to be called later, **Finally** always at the end, **Error** after an error.
 - The panel on the right shows the step's description, condition, code location and next steps, and the features, issues and recent commits of its file.
 - Search finds steps that are still folded. Press Enter to go to the first result.
-- **작은 함수도 보기** adds short helper functions, which are hidden at first.
-- Boxes have the colour of their feature area, the same as on the feature map. Grey means the feature docs do not list that file.
+- **Show small functions** adds short helper functions, which are hidden at first.
+- Boxes have the color of their feature area, the same as on the feature map. Gray means the feature docs do not list that file.
 - Click an area in the panel on the right to unfold only its steps and fold the rest. Ctrl+click picks several areas. A number such as **+5** on a box is how many of its steps are hidden; click the box to see them.
-- **자동으로 펼치기** (unfold automatically), next to the area list title, turns this unfolding on or off. When off, nothing unfolds: the area's boxes and the boxes that lead to them stand out, and a coloured dot on a folded box means the area is inside it. The choice is kept in this browser.
+- **Unfold automatically**, next to the area list title, turns this unfolding on or off. When off, nothing unfolds: the area's boxes and the boxes that lead to them stand out, and a colored dot on a folded box means the area is inside it. The choice is kept in this browser.
 - Press Esc to cancel everything you picked. Boxes go back to how they were unfolded before you picked an area.
 
 The names come from docstrings, or from the comment above a function. The app reads the code without running it and uses no AI. It reads Python only, and leaves out calls inside external packages and functions looked up by name at run time.
 
 ### Debug on the workflow map
 
-Press **디버깅** (debugging) on the workflow map.
+Press **Debug** on the workflow map.
+
+![Workflow map with an error log on it: the steps the error went through are outlined and the step where it broke is red](images/workflow-error.webp)
 
 | Tab | What to do | What you see |
 |---|---|---|
-| **오류 로그** (error log) | Paste a log with a Python `Traceback`, or choose the log file | The steps the error went through and where it broke. Repeats of the same error are counted together. |
-| **실행 기록** (run recording) | Record a run as below, then choose the file | The steps that ran, how often and for how long. Steps that did not run are faded. |
-| **VS Code 폴더** (VS Code folder) | Enter the folder you work in, once per repository | **VS Code로 열기** (open in VS Code) on a step opens that function in your folder. |
+| **Error log** | Paste a log with a Python `Traceback`, or choose the log file | The steps the error went through and where it broke. Repeats of the same error are counted together. |
+| **Run recording** | Record a run as below, then choose the file | The steps that ran, how often and for how long. Steps that did not run are faded. |
+| **VS Code folder** | Enter the folder you work in, once per repository | **Open in VS Code** on a step opens that function in your folder. |
 
-**표시 지우기** (clear) removes the marks. Logs and recordings stay in this browser tab; the app does not save them. Opening VS Code works only in a browser on the PC that runs the app.
+**Clear marks** removes the marks. Logs and recordings stay in this browser tab; the app does not save them. Opening VS Code works only in a browser on the PC that runs the app.
 
-To record a run, download `vibe_record.py` from the **실행 기록** tab, put it in the repository folder, and run your program through it:
+To record a run, download `vibe_record.py` from the **Run recording** tab, put it in the repository folder, and run your program through it:
 
 ```bash
 python vibe_record.py scripts/run.py --your --options
@@ -106,74 +114,76 @@ The map is drawn from the files in the repository's `docs/features/` folder. A r
 
 ![Empty feature map with a button for creating feature docs](images/no-feature-docs.webp)
 
-Press **생성하기** (create) and choose one:
+Press **Create** and choose one:
 
 | Choice | What happens |
 |---|---|
-| **자동 생성** (automatic) | AI writes a draft and the map is drawn from it. Needs a Gemini, OpenAI or Claude API key. The draft stays in the app until you download it and commit it to the repository. |
-| **메뉴얼 가이드 보기** (manual guide) | Gives you a starter bundle to download and a request to paste into an AI coding tool. No API key needed. |
+| **Automatic** | AI writes a draft and the map is drawn from it. Needs a Gemini, OpenAI or Claude API key. The draft stays in the app until you download it and commit it to the repository. |
+| **Manual guide** | Gives you a starter bundle to download and a request to paste into an AI coding tool. No API key needed. |
+
+The files keep Korean headings and field names (such as `분류` and `기본값`) in both languages, because the app reads the docs by them. When the app is in English, the rest of an automatic draft is written in English.
 
 > Automatic creation sends the README, file names, document headings, config files and code declarations (functions, classes, constants) to the AI provider. Code inside functions, secret files such as `.env`, and lines with keys or passwords are not sent.
 
 ## 4. See how issues relate
 
-Open **이슈 맵** (issue map) at the top left. Each box is an issue or a pull request.
+Open **Issue map** at the top left. Each box is an issue or a pull request.
 
 ![Issue map with issue ISS-007 selected, showing its linked issue and pull request](images/issue-map.webp)
 
 | Line | Meaning |
 |---|---|
-| Grey, dashed | Link between issues, found by the app: one mentions the other, or they share a feature or code |
+| Gray, dashed | Link between issues, found by the app: one mentions the other, or they share a feature or code |
 | Green, solid | Link between issues, added by a person |
 | Solid, to a PR box | The pull request mentions the issue or contains its commits |
 | Dotted, to a PR box | An open pull request changes the same code as the issue |
 
-The lines of the selected box are highlighted in the accent colour.
+The lines of the selected box are highlighted in the accent color.
 
-- **미해결만** shows only open issues, and **미검증만** only issues nobody has signed off yet.
+- **Open only** shows only open issues, and **Not signed off only** only issues nobody has signed off yet.
 - The **PR** menu sets which pull requests appear.
-- Drag a box to move it. **자동 정렬** puts everything back in order.
+- Drag a box to move it. **Tidy up** puts everything back in order.
 
 ### Link two issues yourself
 
-Drag the **+** on one issue onto another. Then write why they are related under **연결 이유** and press **이유 저장** (save reason). **연결 끊기** removes a link, including one the app found.
+Drag the **+** on one issue onto another. Then write why they are related under **Why they are linked** and press **Save reason**. **Remove link** removes a link, including one the app found.
 
 <img src="images/issue-link.webp" width="380" alt="Panel for a link between two issues, with the reason and buttons to save or remove it">
 
 ## 5. Work through an issue
 
-Open **작업 상세** (work details) at the top left, or click an issue on the feature map.
+Open **Work details** at the top left, or click an issue on the feature map.
 
 ![Work details page: issue list on the left, the content of the selected issue on the right](images/workspace-issues.webp)
 
 The numbers at the top are all issues, the share signed off, the issues not signed off yet, and hotspot files (files touched by two or more issues, Markdown files not counted).
 
-**테마 변경** (change theme) at the top right switches between three dark themes and a light one (**밝은 톤**). The choice applies to every page and is kept in this browser.
+**Theme** at the top right switches between three dark themes and a light one (**Light**). The choice applies to every page and is kept in this browser.
 
 Pick an issue on the left to read it. The details have three tabs:
 
-- **내용** (content) opens first: symptoms, cause, fix, checks and the other sections of the issue.
-- **연결된 커밋** (linked commits) lists its commits. The code change of the latest commit that touched code opens by itself.
-- **연결된 이슈** (linked issues) lists related issues. Click one to open it.
+- **Content** opens first: symptoms, cause, fix, checks and the other sections of the issue.
+- **Linked commits** lists its commits. The code change of the latest commit that touched code opens by itself.
+- **Linked issues** lists related issues. Click one to open it.
 
 A commit belongs to an issue when its title contains the issue number, its message has an `Issue: ISS-<number>` line, or the issue document lists its hash under `commits:`.
 
 ### Write down what you learned and sign off
 
-Press **이해 정리** (understanding notes) on an issue.
+Press **Understanding notes** on an issue.
 
 <img src="images/understanding.webp" width="640" alt="Understanding notes for an issue, with a briefing above the form">
 
-1. Press **AI 브리핑·확인 질문** for a briefing: the root cause, the fix, trade-offs, and a question to check yourself.
-2. Copy the parts you agree with using **이 칸에 넣기** (put in this field), and correct them.
-3. Save with **저장 및 반영** at the bottom.
-4. When you understand the cause and the fix, press **이해완료 서명** (sign off).
+1. Press **AI briefing & question** for a briefing: the root cause, the fix, trade-offs, and a question to check yourself.
+2. Copy the parts you agree with using **Put in this field**, and correct them.
+3. Press **Save** at the bottom.
+4. When you understand the cause and the fix, press **Sign off**.
 
-With an API key set under **AI 키 설정** (AI key) at the bottom of the sidebar, the briefing sends the commit's diff and your notes to the provider you chose: Gemini, OpenAI or Claude. The button shows which one is in use, for example **AI 키 설정 · Claude**. Without a key you get a simple draft made from the diff's line counts, as in the screenshot.
+With an API key set under **AI keys** at the bottom of the sidebar, the briefing sends the commit's diff and your notes to the provider you chose: Gemini, OpenAI or Claude. The button shows which one is in use, for example **AI keys · Claude**. Without a key you get a simple draft made from the diff's line counts, as in the screenshot. The briefing is written in the language of the screen.
 
 Notes are saved in the app. For a connected local folder, they are also written to `docs/issues/` in that folder.
 
-**+ 새 이슈 기록** at the top of the page records a new issue with the same form.
+**+ New issue** at the top of the page records a new issue with the same form.
 
 ## 6. Check commits, files and pull requests
 
@@ -181,20 +191,20 @@ The other tabs on the work details page cover the rest.
 
 ### Issues by file (tab 2)
 
-Files ranked by how many issues touched them, without Markdown files (`.md`). For each file, the app writes instructions for an AI coding agent: the file's past issues, their causes and fixes, and rules to follow. Copy them with **안전 지시서 복사** and paste them in before you ask the agent to change that file.
+Files ranked by how many issues touched them, without Markdown files (`.md`). For each file, the app writes instructions for an AI coding agent: the file's past issues, their causes and fixes, and rules to follow. Copy them with **Copy safety instructions** and paste them in before you ask the agent to change that file.
 
 ![File list on the left, past issues and rules for the selected file on the right](images/workspace-hotspots.webp)
 
 ### Commits (tab 3)
 
-Recent commits with their code changes. **이슈로 기록** turns a commit into an issue.
+Recent commits with their code changes. **Record as an issue** turns a commit into an issue.
 
 ![Commit list with the code change of the selected commit](images/workspace-commits.webp)
 
 ### Statistics (tab 4)
 
-- **Top left:** how often each file changed in the last 7, 14 or 30 days, or overall (**전체**). Click a file to see its history.
-- **동시 변경 결합도** (co-change): files that tend to change together.
+- **Top left:** how often each file changed in the last 7, 14 or 30 days, or overall (**All**). Click a file to see its history.
+- **Files that change together (co-change)**: files that tend to change together.
 
 Markdown files (`.md`) are left out of this tab.
 
@@ -210,9 +220,9 @@ Pull requests from GitHub with their description, reviews, commits and changed f
 
 | Problem | What to do |
 |---|---|
-| New commits don't show up | Wait for the next sync (every 5 minutes), then press **새로고침** (refresh). That button only reloads what is already synced. To sync now, open **브랜치·Token 설정** and press **브랜치 전환 & 동기화**. |
-| A repository shows **오류** (error) | Open it on the work details page to read the message, fix the branch or token, and press **다시 동기화** (sync again). |
+| New commits don't show up | Wait for the next sync (every 5 minutes), then press **Refresh**. That button only reloads what is already synced. To sync now, open **Branch & token settings** and press **Switch branch & sync**. |
+| A repository shows **Error** | Open it on the work details page to read the message, fix the branch or token, and press **Sync again**. |
 | An issue made on another branch doesn't show up | Check that the issue is on GitHub with the `이슈 기록` label and an `[ISS-<number>]` title, and that the token has read access to Issues. If GitHub can't be read, the sidebar says why and the app shows only the synced branch's issue files. |
-| Pull requests can't be read | Check under **브랜치·Token 설정** that the token has read access to Pull requests. Only GitHub repositories are supported. |
+| Pull requests can't be read | Check under **Branch & token settings** that the token has read access to Pull requests. Only GitHub repositories are supported. |
 | An issue is missing from the feature map | The `features:` value in the issue document must match the feature docs exactly, as `Area / Feature`. |
 | Another PC can't connect | Make sure the app was not started with `--local`. The address and password are printed in the terminal when it starts. |

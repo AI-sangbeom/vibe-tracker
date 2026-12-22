@@ -167,7 +167,7 @@ function openBoxMenu(x, y) {
       const isLink = from.tagName === 'A';
       const row = put(isLink ? 'a' : 'button', 'box-menu-row', '', part);
       row.setAttribute('role', 'menuitem');
-      const text = own && isGithub(from) ? 'GitHub에서 열기' : textOf(from);
+      const text = own && isGithub(from) ? t`GitHub에서 열기` : textOf(from);
       put('span', 'text', from.dataset.ways ? text.split('/').pop() : text, row);   // 긴 경로는 파일 이름이 잘리므로 이름만
       row.title = text;
       if (from.target === '_blank') put('span', 'where', own ? '↗' : 'GitHub ↗', row);
@@ -186,7 +186,7 @@ function openBoxMenu(x, y) {
       row.hidden = false;
       line.append(row);
       from.dataset.ways.split(' ').forEach(way => {
-        const [label, hint] = { view: ['열기', '파일 직접 열기'], editor: ['VS Code', 'VS Code로 열기'] }[way];
+        const [label, hint] = { view: [t`열기`, t`파일 직접 열기`], editor: ['VS Code', t`VS Code로 열기`] }[way];
         const small = put('button', 'box-menu-way', label, line);
         small.type = 'button';
         small.title = hint;
@@ -199,7 +199,7 @@ function openBoxMenu(x, y) {
     });
     const rest = [...part.children].filter(row => row.hidden);
     if (!rest.length) return;
-    const more = put('button', 'box-menu-row more', `${rest.length}개 더 보기`, part);
+    const more = put('button', 'box-menu-row more', t`${rest.length}개 더 보기`, part);
     more.type = 'button';
     more.addEventListener('click', () => {
       rest.forEach(row => { row.hidden = false; });
@@ -208,7 +208,7 @@ function openBoxMenu(x, y) {
       place();
     });
   });
-  if (!shown.length) put('div', 'box-menu-title', '이어지는 항목이 없습니다.');
+  if (!shown.length) put('div', 'box-menu-title', t`이어지는 항목이 없습니다.`);
 
   const place = () => {
     menu.style.left = `${Math.max(8, Math.min(x + 2, innerWidth - menu.offsetWidth - 8))}px`;
@@ -256,14 +256,14 @@ function fileHistoryHtml(repo, path) {
   const file = fileRecord(repo, path);
   const ids = [...file.issue_ids].sort((a, b) => isClosedIssue(issues[a]) - isClosedIssue(issues[b]) || a.localeCompare(b));
   return `
-    <div class="sec-title">이 파일의 이슈 (${ids.length}건)</div>
+    <div class="sec-title">${t`이 파일의 이슈 (${ids.length}건)`}</div>
     <div>${ids.map(id => {
       const iss = issues[id] || { title: '', status: '' };
       return `<a class="card" href="/workspace?repo_id=${repo.id}&issue_id=${encodeURIComponent(id)}"><b>[${esc(id)}]</b> ${esc(iss.title)} <span class="pill ${isClosedIssue(iss) ? 'pill-ok' : 'pill-warn'}">${esc(statusLabel(iss))}</span></a>`;
-    }).join('') || '<div class="box muted">이 파일에 연결된 이슈가 없습니다.</div>'}</div>
-    <div class="sec-title">이 파일을 고친 최근 커밋</div>
+    }).join('') || `<div class="box muted">${t`이 파일에 연결된 이슈가 없습니다.`}</div>`}</div>
+    <div class="sec-title">${t`이 파일을 고친 최근 커밋`}</div>
     <div>${file.recent_commits.map(c => `<div class="box" style="margin-bottom:8px;"><code>${esc(c.hash)}</code> <span class="muted">${esc(c.date)}</span><div>${esc(c.message)}</div></div>`).join('')
-      || '<div class="box muted">최근 커밋에서 고친 기록이 없습니다.</div>'}</div>`;
+      || `<div class="box muted">${t`최근 커밋에서 고친 기록이 없습니다.`}</div>`}</div>`;
 }
 
 // 주소의 ?repo_id= → 마지막으로 본 저장소 → 이슈와 기능이 가장 많이 기록된 저장소 순으로 고릅니다.
@@ -283,7 +283,7 @@ function createMapPage({ view, load }) {
 
   function fillSelect(repos) {
     $('repoSelect').innerHTML = repos.map(r =>
-      `<option value="${r.id}" ${r.id === currentId ? 'selected' : ''}>${esc(r.name)} (${esc(r.branch || '기본')})</option>`).join('');
+      `<option value="${r.id}" ${r.id === currentId ? 'selected' : ''}>${esc(r.name)} (${esc(r.branch || t`기본`)})</option>`).join('');
   }
 
   async function open(id) {
@@ -331,11 +331,11 @@ function createMapPage({ view, load }) {
           const changed = contentKey(state) !== contentKey(repo);
           if (changed || stage) await reopen(repo.id);
           else await sidebar.load();
-          if (state.status === 'error') showToast(`동기화하지 못했습니다. ${state.error_message}`, 'error');
-          else if (changed) showToast(`'${state.branch}' 브랜치의 새 내용으로 지도를 바꿨습니다.`, 'ok');
+          if (state.status === 'error') showToast(`${t`동기화하지 못했습니다.`} ${state.error_message}`, 'error');
+          else if (changed) showToast(t`'${state.branch}' 브랜치의 새 내용으로 지도를 바꿨습니다.`, 'ok');
           return;
         }
-        if (stage) stage.textContent = state.stage || '기다리는 중';
+        if (stage) stage.textContent = state.stage || t`기다리는 중`;
       } catch (err) {
         if (stage) stage.textContent = err.message;
       }
@@ -346,11 +346,11 @@ function createMapPage({ view, load }) {
 
   function showEmpty(repo, noneHtml) {
     const reason = isSyncing(repo)
-      ? `<div class="box" role="status">동기화 중 · <span id="syncStage">기다리는 중</span></div>
-         <div class="muted">처음 받는 저장소는 1~2분 걸릴 수 있습니다. 끝나면 자동으로 나타납니다.</div>`
+      ? `<div class="box" role="status">${t`동기화 중`} · <span id="syncStage">${t`기다리는 중`}</span></div>
+         <div class="muted">${t`처음 받는 저장소는 1~2분 걸릴 수 있습니다. 끝나면 자동으로 나타납니다.`}</div>`
       : repo.status === 'error'
-        ? `<div class="box" style="color:var(--danger-text);">동기화 오류: ${esc(repo.error_message)}</div>
-           <div class="muted">브랜치는 왼쪽에서, Token 은 '작업 상세' 화면에서 고칠 수 있습니다.</div>`
+        ? `<div class="box" style="color:var(--danger-text);">${t`동기화 오류:`} ${esc(repo.error_message)}</div>
+           <div class="muted">${t`브랜치는 왼쪽에서, Token 은 '작업 상세' 화면에서 고칠 수 있습니다.`}</div>`
         : noneHtml;
     $('inspector').innerHTML = `<h2 style="font-size:1rem; color:var(--accent);">${esc(repo.name)}</h2>${reason}`;
   }
@@ -366,8 +366,8 @@ function createMapPage({ view, load }) {
     }
     if (repos) sidebar.show(true);
     $('inspector').innerHTML = `<div class="box">${repos
-      ? '등록된 저장소가 없습니다. 왼쪽에서 저장소를 연결하면 지도가 나타납니다.'
-      : '저장소 목록을 불러오지 못했습니다. 서버가 켜져 있는지 확인해 주세요.'}</div>`;
+      ? t`등록된 저장소가 없습니다. 왼쪽에서 저장소를 연결하면 지도가 나타납니다.`
+      : t`저장소 목록을 불러오지 못했습니다. 서버가 켜져 있는지 확인해 주세요.`}</div>`;
   }
 
   return { start, open: reopen, watchSync, showEmpty };

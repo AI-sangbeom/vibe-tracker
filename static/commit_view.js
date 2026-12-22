@@ -1,6 +1,6 @@
 /* 커밋 한 건을 읽기 좋게 그립니다. `git show --stat --patch` 글을 메시지 · 바뀐 파일 · Diff 로 나눕니다. */
 
-const FILE_STATE_LABELS = { added: '새 파일', removed: '삭제', renamed: '이름 변경', binary: '이미지 등' };
+const FILE_STATE_LABELS = { added: t`새 파일`, removed: t`삭제`, renamed: t`이름 변경`, binary: t`이미지 등` };
 
 // ── 나누기 ──
 
@@ -21,7 +21,7 @@ function parseCommitText(text) {
   const message = [];
   for (i++; i < lines.length && (!lines[i] || lines[i].startsWith('    ')); i++) message.push(lines[i].slice(4));
   while (message.length && !message[message.length - 1].trim()) message.pop();
-  commit.title = message.shift() || '(메시지 없음)';
+  commit.title = message.shift() || t`(메시지 없음)`;
   commit.body = message.filter(line => {
     const co = line.match(/^Co-Authored-By:\s*([^<]+)/i);
     if (co) commit.coAuthors.push(co[1].trim());
@@ -97,7 +97,7 @@ function diffLinesHtml(patch) {
     if (line.startsWith('@@')) {
       const at = line.match(/^@+ -(\d+).* \+(\d+)(?:,\d+)? @+ ?(.*)$/);
       if (at) [oldNo, newNo] = [Number(at[1]), Number(at[2])];
-      return `<div class="dl hunk"><span>${at ? `${newNo}번째 줄부터${at[3] ? ` · ${esc(at[3].replace(/\uFFFD+$/, ''))}` : ''}` : esc(line)}</span></div>`;
+      return `<div class="dl hunk"><span>${at ? `${t`${newNo}번째 줄부터`}${at[3] ? ` · ${esc(at[3].replace(/\uFFFD+$/, ''))}` : ''}` : esc(line)}</span></div>`;
     }
     if (line.startsWith('\\')) return '';   // '\ No newline at end of file'
     const sign = line.slice(0, width);
@@ -230,7 +230,7 @@ function timelineHtml(lines, knownIssues) {
   if (!items.length) return null;
   return `<ol class="ib-timeline">${items.map(({ date, text }) => {
     const step = text.match(/^(발생 기록|발생|원인 조사|해결 중|확인 필요|해결 완료|해결|보류)(?:\s+—\s+(.*))?$/);
-    return `<li><time>${date}</time><div>${step ? `<b>${step[1]}</b>${step[2] ? ` ${inlineHtml(step[2], knownIssues)}` : ''}` : inlineHtml(text, knownIssues)}</div></li>`;
+    return `<li><time>${date}</time><div>${step ? `<b>${tMsg(step[1])}</b>${step[2] ? ` ${inlineHtml(step[2], knownIssues)}` : ''}` : inlineHtml(text, knownIssues)}</div></li>`;
   }).join('')}</ol>`;
 }
 
@@ -254,9 +254,9 @@ function issueBodyHtml(body, knownIssues) {
       return '';
     }
     const timeline = title === '경과' && timelineHtml(lines, knownIssues);
-    return `<section${SECTION_TONES[title] ? ` class="tone-${SECTION_TONES[title]}"` : ''}>${title ? `<h3>${inlineHtml(title, knownIssues)}</h3>` : ''}<div class="cm-body">${timeline || messageHtml(lines, knownIssues)}</div></section>`;
+    return `<section${SECTION_TONES[title] ? ` class="tone-${SECTION_TONES[title]}"` : ''}>${title ? `<h3>${inlineHtml(tMsg(title), knownIssues)}</h3>` : ''}<div class="cm-body">${timeline || messageHtml(lines, knownIssues)}</div></section>`;
   }).join('');
-  return html + (blank.length ? `<div class="ib-blank">아직 적지 않은 절: ${blank.map(esc).join(' · ')}</div>` : '');
+  return html + (blank.length ? `<div class="ib-blank">${t`아직 적지 않은 절:`} ${blank.map(title => esc(tMsg(title))).join(' · ')}</div>` : '');
 }
 
 function commitDate(raw) {
@@ -293,15 +293,15 @@ function renderCommitView(box, text, { showTitle = true, issues = {}, onIssue = 
       <div class="cm-meta">
         <span title="${esc(commit.author)}">${esc(commit.author.replace(/\s*<.*$/, ''))}</span>
         <span>${esc(commitDate(commit.date))}</span>
-        ${commit.isMerge ? '<span>브랜치를 합친 커밋</span>' : ''}
-        ${commit.coAuthors.length ? `<span>함께 작성: ${esc([...new Set(commit.coAuthors)].join(', '))}</span>` : ''}
-        <button type="button" data-copy-hash title="커밋 해시 복사">${esc(commit.hash.slice(0, 7))} 복사</button>
+        ${commit.isMerge ? `<span>${t`브랜치를 합친 커밋`}</span>` : ''}
+        ${commit.coAuthors.length ? `<span>${t`함께 작성:`} ${esc([...new Set(commit.coAuthors)].join(', '))}</span>` : ''}
+        <button type="button" data-copy-hash title="${t`커밋 해시 복사`}">${t`${esc(commit.hash.slice(0, 7))} 복사`}</button>
       </div>
       ${body ? `<div class="cm-body">${body}</div>` : ''}
     </section>
     <section>
       <div class="cf-head">
-        <span>바뀐 파일 ${files.length}개 ${countsHtml({ added: count('insertion'), deleted: count('deletion') })}</span>
+        <span>${t`바뀐 파일 ${files.length}개`} ${countsHtml({ added: count('insertion'), deleted: count('deletion') })}</span>
         ${files.filter(f => f.patch.length).length > 1 ? '<button type="button" class="sec sm" data-toggle-all></button>' : ''}
       </div>
       ${files.map((f, i) => f.patch.length ? `
@@ -309,15 +309,14 @@ function renderCommitView(box, text, { showTitle = true, issues = {}, onIssue = 
           <summary>${pathHtml(f.path)}${FILE_STATE_LABELS[f.state] ? `<span class="cf-note">${FILE_STATE_LABELS[f.state]}</span>` : ''}${countsHtml(f)}</summary>
           <div class="diff-lines"></div>
         </details>` : `
-        <div class="cf-file"><div class="cf-row">${pathHtml(f.path)}<span class="cf-note">${
-          FILE_STATE_LABELS[f.state] || (commit.truncated ? '길어서 생략' : commit.isMerge ? `합친 브랜치에서 온 변경${f.changed ? ` ${f.changed}줄` : ''}` : '내용 변경 없음')}</span></div></div>`).join('')}
-      ${commit.truncated ? '<div class="repo-meta" style="margin-top:8px;">변경이 많아 앞부분만 보여 줍니다.</div>' : ''}
+        <div class="cf-file"><div class="cf-row">${pathHtml(f.path)}<span class="cf-note">${FILE_STATE_LABELS[f.state] || (commit.truncated ? t`길어서 생략` : commit.isMerge ? `${t`합친 브랜치에서 온 변경`}${f.changed ? ` ${t`${f.changed}줄`}` : ''}` : t`내용 변경 없음`)}</span></div></div>`).join('')}
+      ${commit.truncated ? `<div class="repo-meta" style="margin-top:8px;">${t`변경이 많아 앞부분만 보여 줍니다.`}</div>` : ''}
     </section>`;
 
   // Diff 는 펼칠 때 그립니다 (파일이 많은 커밋에서 느려지지 않게).
   const details = [...box.querySelectorAll('details')];
   const toggle = box.querySelector('[data-toggle-all]');
-  const refreshToggle = () => { if (toggle) toggle.textContent = details.every(d => d.open) ? '모두 접기' : '모두 펼치기'; };
+  const refreshToggle = () => { if (toggle) toggle.textContent = details.every(d => d.open) ? t`모두 접기` : t`모두 펼치기`; };
   details.forEach(d => {
     d.addEventListener('toggle', () => {
       const lines = d.querySelector('.diff-lines');

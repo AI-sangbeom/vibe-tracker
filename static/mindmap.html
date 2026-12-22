@@ -121,6 +121,8 @@
 </head>
 <body>
   <script src="/static/theme.js"></script>
+  <script src="/static/lang_en.js"></script>
+  <script src="/static/i18n.js"></script>
   <header id="topbar" data-page="/mindmap"></header>
   <script src="/static/topbar.js"></script>
 
@@ -156,7 +158,7 @@
     </aside>
   </div>
 
-  <script src="/static/common.js" onerror="document.write('<p style=&quot;padding:20px&quot;>화면 파일을 불러오지 못했습니다. 서버를 다시 실행해 주세요 (python vibe_tracker_app.py).</p>')"></script>
+  <script src="/static/common.js" onerror="document.write('<p style=&quot;padding:20px&quot;>화면 파일을 불러오지 못했습니다. 서버를 다시 실행해 주세요 (python vibe_tracker_app.py).<br>The app files did not load. Start the server again.</p>')"></script>
   <script src="/static/map.js"></script>
   <script src="/static/app_dialogs.js"></script>
   <script src="/static/sidebar.js"></script>
@@ -177,13 +179,13 @@
     // ── 표시할 PR 고르기 ──
     const RECENT_DAYS = 7;
     const PULL_MODES = {
-      recent: `PR: 열림+최근 ${RECENT_DAYS}일`,
-      open: 'PR: 열린 것만',
-      linked: 'PR: 이슈와 이어진 것',
-      none: 'PR 숨기기'
+      recent: t`PR: 열림+최근 ${RECENT_DAYS}일`,
+      open: t`PR: 열린 것만`,
+      linked: t`PR: 이슈와 이어진 것`,
+      none: t`PR 숨기기`
     };
     const PULL_STATES = {
-      open: ['열림', 'pill-open'], draft: ['초안', 'pill-info'], merged: ['머지됨', 'pill-ai'], closed: ['닫힘', 'pill-hot']
+      open: [t`열림`, 'pill-open'], draft: [t`초안`, 'pill-info'], merged: [t`머지됨`, 'pill-ai'], closed: [t`닫힘`, 'pill-hot']
     };
     const PULL_MODE_KEY = 'vibe_tracker_map_pull_mode';
     let pullMode = readStore(PULL_MODE_KEY, 'recent');
@@ -445,7 +447,7 @@
         el.classList.toggle('dim', !matchesSearch(id));
       });
       const total = nodeIds().length;
-      $('matchCount').textContent = searchText() || filters.open || filters.unverified ? `${matchingIds().length} / ${total}건` : '';
+      $('matchCount').textContent = searchText() || filters.open || filters.unverified ? t`${matchingIds().length} / ${total}건` : '';
       drawEdges();
     }
 
@@ -474,11 +476,11 @@
       el.innerHTML = `
         <div style="display:flex; justify-content:space-between; align-items:center;">
           <span class="node-id">${esc(id)}</span>
-          ${rec.verified ? '<span class="pill pill-ok">이해완료</span>' : '<span class="pill pill-warn">미검증</span>'}
+          ${rec.verified ? `<span class="pill pill-ok">${t`이해완료`}</span>` : `<span class="pill pill-warn">${t`미검증`}</span>`}
         </div>
         <div class="node-title" title="${esc(title)}">${shortTitle(title)}</div>
-        <div class="node-meta">${esc(statusLabel(rec))} · 연결 ${(rec.connections || []).length}건${pullCount ? ` · PR ${pullCount}건` : ''}</div>
-        <div class="port" title="다른 이슈로 끌어다 놓으면 연결됩니다">+</div>
+        <div class="node-meta">${t`${esc(statusLabel(rec))} · 연결 ${(rec.connections || []).length}건`}${pullCount ? ` · ${t`PR ${pullCount}건`}` : ''}</div>
+        <div class="port" title="${t`다른 이슈로 끌어다 놓으면 연결됩니다`}">+</div>
       `;
     }
 
@@ -492,11 +494,11 @@
         <div style="display:flex; justify-content:space-between; align-items:center; gap:4px;">
           <span class="node-id" style="flex:1;">PR #${pr.number}</span>
           ${isNewPull(pr) ? '<span class="pill pill-warn">NEW</span>' : ''}
-          ${isOpenPull(pr) && pr.mergeable === false ? '<span class="pill pill-hot">충돌</span>' : ''}
+          ${isOpenPull(pr) && pr.mergeable === false ? `<span class="pill pill-hot">${t`충돌`}</span>` : ''}
           <span class="pill ${pill}">${label}</span>
         </div>
         <div class="node-title" title="${esc(pr.title)}">${shortTitle(pr.title)}</div>
-        <div class="node-meta">${esc(pr.author)} · → ${esc(pr.base)} · ${links ? `이슈 ${links}건` : '이어진 이슈 없음'}</div>
+        <div class="node-meta">${esc(pr.author)} · → ${esc(pr.base)} · ${links ? t`이슈 ${links}건` : t`이어진 이슈 없음`}</div>
       `;
     }
 
@@ -622,7 +624,7 @@
     async function connectIssues(a, b) {
       stopLinking();
       if (isPull(a) || isPull(b)) {
-        showToast('PR은 직접 연결하지 않습니다. PR 제목이나 설명에 ISS-번호를 적으면 저절로 이어집니다.', 'warn');
+        showToast(t`PR은 직접 연결하지 않습니다. PR 제목이나 설명에 ISS-번호를 적으면 저절로 이어집니다.`, 'warn');
         return;
       }
       const exists = findConn(a, b);
@@ -672,24 +674,24 @@
       const day = (iso) => new Date(iso).toLocaleString('sv-SE').slice(0, 16);
       const links = linksOf(pr);
       const facts = [
-        `<b>브랜치:</b> ${esc(pr.head)} → ${esc(pr.base)}`,
-        `<b>작성:</b> ${esc(pr.author)} · ${day(pr.created_at)}`,
-        pr.merged_at ? `<b>머지:</b> ${day(pr.merged_at)}` : pr.closed_at ? `<b>닫음:</b> ${day(pr.closed_at)}` : '',
-        isOpenPull(pr) ? `<b>커밋</b> ${pr.commit_count}건 · <b>파일</b> ${pr.file_count}개` : '',
-        isOpenPull(pr) && pr.mergeable === false ? '<b style="color:var(--danger-text);">충돌 있음 — 머지 전에 해결 필요</b>' : ''
+        `<b>${t`브랜치`}:</b> ${esc(pr.head)} → ${esc(pr.base)}`,
+        `<b>${t`작성`}:</b> ${esc(pr.author)} · ${day(pr.created_at)}`,
+        pr.merged_at ? `<b>${t`머지`}:</b> ${day(pr.merged_at)}` : pr.closed_at ? `<b>${t`닫음`}:</b> ${day(pr.closed_at)}` : '',
+        isOpenPull(pr) ? t`<b>커밋</b> ${pr.commit_count}건 · <b>파일</b> ${pr.file_count}개` : '',
+        isOpenPull(pr) && pr.mergeable === false ? `<b style="color:var(--danger-text);">${t`충돌 있음 — 머지 전에 해결 필요`}</b>` : ''
       ].filter(Boolean);
       $('inspector').innerHTML = `
         <h2 style="font-size:1rem;"><span class="pill ${pill}">${label}</span> <span style="color:var(--accent);">PR #${pr.number}</span> ${esc(pr.title)}</h2>
         <div class="btn-row">
-          <a class="btn" href="/workspace?repo_id=${currentRepoId}&pull=${pr.number}">변경 내용 보기</a>
-          <a class="btn" href="${esc(pr.url)}" target="_blank" rel="noopener">GitHub에서 열기</a>
+          <a class="btn" href="/workspace?repo_id=${currentRepoId}&pull=${pr.number}">${t`변경 내용 보기`}</a>
+          <a class="btn" href="${esc(pr.url)}" target="_blank" rel="noopener">${t`GitHub에서 열기`}</a>
         </div>
         <div class="box">${facts.join('\n')}</div>
         ${pr.body ? `<div class="box" style="max-height:260px; overflow-y:auto; flex-shrink:0;">${esc(pr.body)}</div>` : ''}
-        <div class="sec-title">이어진 이슈 (${links.length}건)</div>
+        <div class="sec-title">${t`이어진 이슈 (${links.length}건)`}</div>
         <div>${links.map(l => issueCard(l.issue_id, l.reasons.join(' · '))).join('')
-          || '<div class="box muted">언급한 이슈도, 같은 코드를 고친 이슈도 없습니다. PR 제목이나 설명에 ISS-번호를 적으면 이어집니다.</div>'}</div>
-        ${pr.unknown_issues.length ? `<div class="box muted">이 브랜치에 아직 없는 이슈: ${esc(pr.unknown_issues.join(', '))}</div>` : ''}
+          || `<div class="box muted">${t`언급한 이슈도, 같은 코드를 고친 이슈도 없습니다. PR 제목이나 설명에 ISS-번호를 적으면 이어집니다.`}</div>`}</div>
+        ${pr.unknown_issues.length ? `<div class="box muted">${t`이 브랜치에 아직 없는 이슈:`} ${esc(pr.unknown_issues.join(', '))}</div>` : ''}
       `;
       bindNodeCards();
     }
@@ -704,19 +706,19 @@
       insp.innerHTML = `
         <h2 style="font-size:1rem; color:var(--accent);">[${esc(id)}] ${esc(rec.title)}</h2>
         <div class="btn-row">
-          <button type="button" id="linkBtn" class="${waiting ? 'on' : ''}">${waiting ? '연결할 이슈를 클릭하세요 (취소: Esc)' : '+ 다른 이슈와 연결'}</button>
-          <a class="btn" href="/workspace?repo_id=${currentRepoId}&issue_id=${encodeURIComponent(id)}">작업 상세에서 열기</a>
+          <button type="button" id="linkBtn" class="${waiting ? 'on' : ''}">${waiting ? t`연결할 이슈를 클릭하세요 (취소: Esc)` : t`+ 다른 이슈와 연결`}</button>
+          <a class="btn" href="/workspace?repo_id=${currentRepoId}&issue_id=${encodeURIComponent(id)}">${t`작업 상세에서 열기`}</a>
         </div>
-        <div class="box"><b>기능:</b> ${esc(rec.feature || 'unassigned')}\n<b>상태:</b> ${esc(statusLabel(rec))} · <b>이해 서명:</b> ${rec.verified ? '완료' : '미검증'}</div>
-        ${rec.why_summary ? `<div class="box"><b>근본 원인 (Why)</b>\n${esc(rec.why_summary)}</div>` : ''}
-        <div class="sec-title">연결된 이슈 (${conns.length}건)</div>
+        <div class="box">${t`<b>기능:</b> ${esc(rec.feature || 'unassigned')}\n<b>상태:</b> ${esc(statusLabel(rec))} · <b>이해 서명:</b>`} ${rec.verified ? t`완료` : t`미검증`}</div>
+        ${rec.why_summary ? `<div class="box"><b>${t`근본 원인 (Why)`}</b>\n${esc(tMsg(rec.why_summary))}</div>` : ''}
+        <div class="sec-title">${t`연결된 이슈 (${conns.length}건)`}</div>
         ${conns.length ? conns.map(c => `
           <div class="link-card" data-peer="${esc(c.target_id)}">
             <div style="font-weight:700; color:var(--accent);">↔ [${esc(c.target_id)}] ${esc((issuesMap[c.target_id] || {}).title)}</div>
             <div style="font-size:0.74rem; color:var(--muted); margin-top:3px;">${esc(c.reasons.join(' · '))}</div>
           </div>
-        `).join('') : '<div class="box" style="color:var(--muted);">아직 연결된 이슈가 없습니다. 이슈 오른쪽의 + 를 다른 이슈로 끌어다 놓으면 연결됩니다.</div>'}
-        ${pulls.length ? `<div class="sec-title">관련 PR (${pulls.length}건)</div>
+        `).join('') : `<div class="box" style="color:var(--muted);">${t`아직 연결된 이슈가 없습니다. 이슈 오른쪽의 + 를 다른 이슈로 끌어다 놓으면 연결됩니다.`}</div>`}
+        ${pulls.length ? `<div class="sec-title">${t`관련 PR (${pulls.length}건)`}</div>
           <div>${pulls.map(key => pullCard(key, pullsMap[key].links.find(l => l.issue_id === id).reasons.join(' · '))).join('')}</div>` : ''}
       `;
       $('linkBtn').addEventListener('click', () => waiting ? selectNode(id) : startLinking(id));
@@ -737,30 +739,30 @@
       if (!conn) return;
       selectedEdge = [a, b];
       paintSelection();
-      const autoReasons = conn.reasons.filter(r => !r.startsWith('직접 연결'));
+      const autoReasons = conn.reasons.filter(r => !r.startsWith(t`직접 연결`));
       const insp = $('inspector');
       insp.innerHTML = `
         <h2 style="font-size:1rem; color:var(--accent);">${esc(a)} ↔ ${esc(b)}</h2>
         ${[a, b].map(id => `
           <div class="link-card" data-issue="${esc(id)}" style="margin-top:0;"><b style="color:var(--accent);">[${esc(id)}]</b> ${esc(issuesMap[id].title)}</div>
         `).join('')}
-        <div class="box"><b>자동으로 찾은 근거</b>\n${autoReasons.length ? autoReasons.map(r => '· ' + esc(r)).join('\n') : '없음 (직접 연결한 이슈)'}</div>
-        <label for="linkNote" style="font-size:0.84rem; font-weight:700;">연결 이유</label>
-        <textarea id="linkNote" placeholder="예: 같은 원인에서 나온 문제">${esc(conn.note)}</textarea>
+        <div class="box"><b>${t`자동으로 찾은 근거`}</b>\n${autoReasons.length ? autoReasons.map(r => '· ' + esc(r)).join('\n') : t`없음 (직접 연결한 이슈)`}</div>
+        <label for="linkNote" style="font-size:0.84rem; font-weight:700;">${t`연결 이유`}</label>
+        <textarea id="linkNote" placeholder="${t`예: 같은 원인에서 나온 문제`}">${esc(conn.note)}</textarea>
         <div class="btn-row">
-          <button type="button" id="saveLinkBtn" class="primary">${conn.manual ? '이유 저장' : '직접 연결로 저장'}</button>
-          <button type="button" id="unlinkBtn" class="danger">연결 끊기</button>
+          <button type="button" id="saveLinkBtn" class="primary">${conn.manual ? t`이유 저장` : t`직접 연결로 저장`}</button>
+          <button type="button" id="unlinkBtn" class="danger">${t`연결 끊기`}</button>
         </div>
       `;
       insp.querySelectorAll('[data-issue]').forEach(card => card.addEventListener('click', () => selectNode(card.dataset.issue)));
       onClick($('saveLinkBtn'), async () => {
         if (!(await saveLink(a, b, $('linkNote').value))) return;
         selectEdge(a, b);
-        showToast(`${a} ↔ ${b} 연결을 저장했습니다.`, 'ok');
+        showToast(t`${a} ↔ ${b} 연결을 저장했습니다.`, 'ok');
       });
       onClick($('unlinkBtn'), async () => {
         if (await callLinkApi(`/${encodeURIComponent(a)}/${encodeURIComponent(b)}`, { method: 'DELETE' })) {
-          showToast(`${a} ↔ ${b} 연결을 끊었습니다.`, 'ok');
+          showToast(t`${a} ↔ ${b} 연결을 끊었습니다.`, 'ok');
           selectNode(selectedIssueId && [a, b].includes(selectedIssueId) ? selectedIssueId : a);
         }
       });
@@ -817,7 +819,7 @@
       writeStore(seenKey(), { last: Math.max(last, seen.last || 0), unread });
       fresh.sort((a, b) => a.number - b.number).forEach(pr => {
         const ids = linksOf(pr).map(l => l.issue_id);
-        showToast(`새 PR #${pr.number} ${pr.title}\n${ids.length ? `이어진 이슈: ${ids.join(', ')}` : '이어진 이슈 없음'}`, 'ok');
+        showToast(`${t`새 PR`} #${pr.number} ${pr.title}\n${ids.length ? `${t`이어진 이슈:`} ${ids.join(', ')}` : t`이어진 이슈 없음`}`, 'ok');
       });
     }
 
@@ -829,7 +831,7 @@
       } catch (err) {
         if (repoId !== currentRepoId) return;
         // GitHub 저장소가 아니면(400) 조용히 넘어가고, 같은 오류를 주기마다 되풀이해 알리지 않습니다.
-        if (err.status !== 400 && pullError !== err.message) showToast(`PR을 표시하지 못했습니다. ${err.message}`, 'warn');
+        if (err.status !== 400 && pullError !== err.message) showToast(`${t`PR을 표시하지 못했습니다.`} ${err.message}`, 'warn');
         pullError = err.message;
         return;
       }
@@ -875,7 +877,7 @@
       const first = Object.keys(issuesMap).sort((a, b) =>
         (issuesMap[b].connections || []).length - (issuesMap[a].connections || []).length)[0];
       if (first) selectNode(issuesMap[keepIssue] ? keepIssue : first);
-      else page.showEmpty(repo, '<div class="box">이 저장소에는 기록된 이슈가 없습니다.</div>');
+      else page.showEmpty(repo, `<div class="box">${t`이 저장소에는 기록된 이슈가 없습니다.`}</div>`);
       addPulls(repoId);
     }
 

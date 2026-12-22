@@ -98,6 +98,11 @@ PROMPT = """아래는 '{name}' 저장소의 README, 파일 목록, 문서 목차
 </outline>
 """
 
+IN_ENGLISH = """
+중요: 위의 언어 규칙 대신, JSON 의 모든 값은 짧은 영어로 씁니다. 분야와 기능 이름도 영어로 씁니다 (4단어 안팎).
+usage 만 '사용 중', '필요할 때 켬 (…)', '사용 안 함' 가운데 하나를 한국어 그대로 씁니다. 도구가 읽는 값입니다.
+"""
+
 # 저장소마다 만들기 상태 하나: state(running · error), stage, error, started. 다 만들면 지웁니다.
 # 서버가 꺼지면 함께 사라지므로, 켠 뒤에는 '만드는 중'으로 남지 않습니다.
 _jobs: Dict[int, Dict[str, Any]] = {}
@@ -128,11 +133,11 @@ def claim_job(repo_id: int) -> bool:
         return True
 
 
-def run_job(repo_id: int) -> None:
-    """claim_job 뒤에 배경에서 돌립니다."""
+def run_job(repo_id: int, lang: str = "ko") -> None:
+    """claim_job 뒤에 배경에서 돌립니다. lang 이 en 이면 문서의 내용을 영어로 씁니다 (형식을 이루는 제목은 그대로)."""
     job = _jobs[repo_id]
     try:
-        _generate(repo_id, job)
+        _generate(repo_id, job, lang)
     except AiError as exc:
         job.update(state="error", error=mask_secrets(exc))
     except Exception as exc:
@@ -142,7 +147,7 @@ def run_job(repo_id: int) -> None:
         _jobs.pop(repo_id, None)
 
 
-def _generate(repo_id: int, job: Dict[str, Any]) -> None:
+def _generate(repo_id: int, job: Dict[str, Any], lang: str) -> None:
     repo = find_repo(repo_id)
     if not repo:
         return
@@ -151,7 +156,7 @@ def _generate(repo_id: int, job: Dict[str, Any]) -> None:
     prompt = build_prompt(repo["name"], repo_dir, files)
 
     job["stage"] = "AI가 기능을 정리하는 중"
-    _, answer = ask_ai(prompt, SYSTEM, as_json=True, timeout=AI_TIMEOUT)
+    _, answer = ask_ai(prompt + (IN_ENGLISH if lang == "en" else ""), SYSTEM, as_json=True, timeout=AI_TIMEOUT)
     if not answer:
         raise AiError("AI 키가 없습니다.")
 

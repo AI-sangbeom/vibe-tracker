@@ -72,6 +72,8 @@
 </head>
 <body>
   <script src="/static/theme.js"></script>
+  <script src="/static/lang_en.js"></script>
+  <script src="/static/i18n.js"></script>
   <header id="topbar" data-page="/"></header>
   <script src="/static/topbar.js"></script>
 
@@ -102,7 +104,7 @@
     <aside class="inspector" id="inspector"></aside>
   </div>
 
-  <script src="/static/common.js" onerror="document.write('<p style=&quot;padding:20px&quot;>화면 파일을 불러오지 못했습니다. 서버를 다시 실행해 주세요 (python vibe_tracker_app.py).</p>')"></script>
+  <script src="/static/common.js" onerror="document.write('<p style=&quot;padding:20px&quot;>화면 파일을 불러오지 못했습니다. 서버를 다시 실행해 주세요 (python vibe_tracker_app.py).<br>The app files did not load. Start the server again.</p>')"></script>
   <script src="/static/map.js"></script>
   <script src="/static/app_dialogs.js"></script>
   <script src="/static/sidebar.js"></script>
@@ -147,8 +149,8 @@
       return { open: ids.length - done, done };
     };
     const countBadges = ({ open, done }) =>
-      (open ? `<span class="cnt open" title="미해결 이슈 ${open}건">${open}</span>` : '') +
-      (done ? `<span class="cnt done" title="닫힌 이슈 ${done}건">${done}</span>` : '');
+      (open ? `<span class="cnt open" title="${t`미해결 이슈 ${open}건`}">${open}</span>` : '') +
+      (done ? `<span class="cnt done" title="${t`닫힌 이슈 ${done}건`}">${done}</span>` : '');
     const shownFeats = (cat) => cat.feats.filter(f => !issueOnly || f.issues.length);
     const matches = (f) => {
       const q = $('searchInput').value.trim().toLowerCase();
@@ -263,7 +265,7 @@
           style="left:${b.x}px; top:${b.y}px; width:${b.w}px; height:${b.h}px; ${style}">${inner}</button>`);
       };
 
-      node('root', '', '', `<span class="label">${esc(repoName.split('/').pop())}</span>`, `${repoName} — 기능 ${feats.length}개`);
+      node('root', '', '', `<span class="label">${esc(repoName.split('/').pop())}</span>`, t`${repoName} — 기능 ${feats.length}개`);
       cats.forEach(cat => {
         const cb = boxes[`cat:${cat.name}`];
         if (!cb) return;
@@ -273,7 +275,7 @@
         addPath(branch(boxes['root:'], cb), `edge${catDim ? ' dim' : ''}`, cat.color);
         node('cat', cat.name, catDim ? 'dim' : '',
           `<span class="label">${esc(cat.name)}</span>${isFolded ? countBadges(countIssues(list)) : ''}<span class="fold">${isFolded ? `+${list.length}` : list.length}</span>`,
-          `${cat.name} — 기능 ${list.length}개`, `border-color:${cat.color};`);
+          t`${cat.name} — 기능 ${list.length}개`, `border-color:${cat.color};`);
         if (isFolded) return;
         list.forEach(f => {
           const dim = !matches(f);
@@ -310,7 +312,7 @@
     // ── 오른쪽 상세 ──
     const issueCards = (ids) => ids.map(id => {
       const iss = issuesMap[id] || { title: '', status: '' };
-      return `<a class="card" href="/workspace?repo_id=${repoId}&issue_id=${encodeURIComponent(id)}"><b>[${esc(id)}]</b> ${esc(iss.title)} <span class="pill ${isDone(id) ? 'pill-ok' : 'pill-warn'}">${esc(iss.status)}</span></a>`;
+      return `<a class="card" href="/workspace?repo_id=${repoId}&issue_id=${encodeURIComponent(id)}"><b>[${esc(id)}]</b> ${esc(iss.title)} <span class="pill ${isDone(id) ? 'pill-ok' : 'pill-warn'}">${esc(tMsg(iss.status))}</span></a>`;
     }).join('');
     const sortIssues = (ids) => [...ids].sort((a, b) => isDone(a) - isDone(b) || a.localeCompare(b));
 
@@ -320,26 +322,26 @@
         .sort((a, b) => countIssues([b]).open - countIssues([a]).open);
       return `
         <h2 style="font-size:1rem; color:var(--accent);">${esc(repoName)}</h2>
-        ${isDraft ? `<div class="box">AI가 만든 초안입니다. 파일을 받아 저장소 맨 위에서 풀고 커밋하면, 그때부터 저장소의 문서로 그립니다. naviEYE와 같은 형식의 기능 문서와 이슈 기록 틀(작업 규칙 · 도구)이 함께 들어 있습니다.
-          <div style="display:flex; gap:6px; margin-top:8px;"><a class="btn" href="/api/repos/${repoId}/feature-docs/download">파일로 받기</a><button id="remakeBtn" type="button">다시 만들기</button></div></div>` : ''}
-        <div class="box">분야 ${cats.length}개 · 기능 ${feats.length}개<br>기능에 걸린 이슈: 미해결 ${c.open}건 · 닫힘 ${c.done}건</div>
-        <div class="muted">분야를 누르면 접거나 펼치고, 기능을 누르면 관련 코드가 펼쳐지고 설명 · 이슈 · 관련 기능이 여기에 나옵니다. 상자를 마우스 오른쪽 버튼으로 누르면 갈 수 있는 곳이 목록으로 나옵니다.</div>
-        <div class="sec-title">미해결 이슈가 있는 기능 (${busy.length}개)</div>
-        <div>${busy.map(f => featCard(f, f.category)).join('') || '<div class="box muted">없습니다.</div>'}</div>
-        <div class="sec-title">분야 (${cats.length}개)</div>
-        <div>${cats.map(c => `<button type="button" class="card" data-cat="${esc(c.name)}"><b style="color:${c.color};">${esc(c.name)}</b> ${countBadges(countIssues(c.feats))}<div class="muted" style="margin-top:2px;">기능 ${c.feats.length}개</div></button>`).join('')}</div>`;
+        ${isDraft ? `<div class="box">${t`AI가 만든 초안입니다. 파일을 받아 저장소 맨 위에서 풀고 커밋하면, 그때부터 저장소의 문서로 그립니다. naviEYE와 같은 형식의 기능 문서와 이슈 기록 틀(작업 규칙 · 도구)이 함께 들어 있습니다.`}
+          <div style="display:flex; gap:6px; margin-top:8px;"><a class="btn" href="/api/repos/${repoId}/feature-docs/download">${t`파일로 받기`}</a><button id="remakeBtn" type="button">${t`다시 만들기`}</button></div></div>` : ''}
+        <div class="box">${t`분야 ${cats.length}개 · 기능 ${feats.length}개<br>기능에 걸린 이슈: 미해결 ${c.open}건 · 닫힘 ${c.done}건`}</div>
+        <div class="muted">${t`분야를 누르면 접거나 펼치고, 기능을 누르면 관련 코드가 펼쳐지고 설명 · 이슈 · 관련 기능이 여기에 나옵니다. 상자를 마우스 오른쪽 버튼으로 누르면 갈 수 있는 곳이 목록으로 나옵니다.`}</div>
+        <div class="sec-title">${t`미해결 이슈가 있는 기능 (${busy.length}개)`}</div>
+        <div>${busy.map(f => featCard(f, f.category)).join('') || `<div class="box muted">${t`없습니다.`}</div>`}</div>
+        <div class="sec-title">${t`분야 (${cats.length}개)`}</div>
+        <div>${cats.map(c => `<button type="button" class="card" data-cat="${esc(c.name)}"><b style="color:${c.color};">${esc(c.name)}</b> ${countBadges(countIssues(c.feats))}<div class="muted" style="margin-top:2px;">${t`기능 ${c.feats.length}개`}</div></button>`).join('')}</div>`;
     }
 
     const featCard = (f, sub) => `<button type="button" class="card" data-goto="${esc(f.key)}"><b>${esc(f.name)}</b> ${countBadges(countIssues([f]))}<div class="muted" style="margin-top:2px;">${esc(sub)}</div></button>`;
 
-    const docLabel = (f, name = '') => isDraft ? `${esc(f.doc_path)} (초안, 저장소에는 아직 없음)` : files.fileHtml({ path: f.doc_path, name });
+    const docLabel = (f, name = '') => isDraft ? t`${esc(f.doc_path)} (초안, 저장소에는 아직 없음)` : files.fileHtml({ path: f.doc_path, name });
 
     function inspectCat(name) {
       const cat = cats.find(c => c.name === name);
       return `
         <h2 style="font-size:1rem; color:${cat.color};">${esc(name)}</h2>
         <div class="muted">${docLabel(cat.feats[0])}</div>
-        <div class="sec-title">기능 (${cat.feats.length}개)</div>
+        <div class="sec-title">${t`기능 (${cat.feats.length}개)`}</div>
         <div>${cat.feats.map(f => featCard(f, f.summary)).join('')}</div>`;
     }
 
@@ -348,16 +350,16 @@
       return `
         <div><div class="muted">${esc(f.category)}</div><h2 style="font-size:1.05rem; color:var(--accent);">${esc(f.name)}</h2></div>
         ${f.summary ? `<div class="box">${esc(f.summary)}</div>` : ''}
-        <div class="box">${row('사용 여부', f.usage)}${row('분류', f.kind)}${row('기본값', f.default)}<div class="muted" style="margin-top:4px;">${docLabel(f, f.name)}</div></div>
-        <div class="sec-title">이슈 (${f.issues.length}건)</div>
-        <div>${f.issues.length ? issueCards(sortIssues(f.issues)) : '<div class="box muted">이 기능에 기록된 이슈가 없습니다.</div>'}</div>
-        <div class="sec-title">관련 기능 (${f.related.length}개)</div>
+        <div class="box">${row(t`사용 여부`, tMsg(f.usage))}${row(t`분류`, f.kind)}${row(t`기본값`, f.default)}<div class="muted" style="margin-top:4px;">${docLabel(f, f.name)}</div></div>
+        <div class="sec-title">${t`이슈 (${f.issues.length}건)`}</div>
+        <div>${f.issues.length ? issueCards(sortIssues(f.issues)) : `<div class="box muted">${t`이 기능에 기록된 이슈가 없습니다.`}</div>`}</div>
+        <div class="sec-title">${t`관련 기능 (${f.related.length}개)`}</div>
         <div>${f.related.length
           ? f.related.map(r => featCard(featByKey(r.key), r.reasons.join(' · '))).join('')
-          : '<div class="box muted">같은 이슈나 코드를 공유하는 기능이 없습니다.</div>'}</div>
-        <div class="sec-title">관련 코드 (${f.files.length}개)</div>
-        <div>${f.files.map(p => `<div class="code-row"><button type="button" class="card" data-code="${esc(codeKey(f, p))}" ${files.cardAttrs({ path: p })}><code>${esc(p)}</code></button>${codeUrl(repo, p) ? `<a class="btn" data-no-menu href="${esc(codeUrl(repo, p))}" target="_blank" rel="noopener" title="GitHub에서 열기" aria-label="${esc(p)} GitHub에서 열기">↗</a>` : ''}</div>`).join('')
-          || '<div class="box muted">문서에 적힌 파일이 없습니다.</div>'}</div>`;
+          : `<div class="box muted">${t`같은 이슈나 코드를 공유하는 기능이 없습니다.`}</div>`}</div>
+        <div class="sec-title">${t`관련 코드 (${f.files.length}개)`}</div>
+        <div>${f.files.map(p => `<div class="code-row"><button type="button" class="card" data-code="${esc(codeKey(f, p))}" ${files.cardAttrs({ path: p })}><code>${esc(p)}</code></button>${codeUrl(repo, p) ? `<a class="btn" data-no-menu href="${esc(codeUrl(repo, p))}" target="_blank" rel="noopener" title="${t`GitHub에서 열기`}" aria-label="${t`${esc(p)} GitHub에서 열기`}">↗</a>` : ''}</div>`).join('')
+          || `<div class="box muted">${t`문서에 적힌 파일이 없습니다.`}</div>`}</div>`;
     }
 
     function inspectCode({ f, path }) {
@@ -366,8 +368,8 @@
         <div class="muted">${esc(f.category)} › ${esc(f.name)}</div>
         <h2 style="font-size:1.05rem; color:var(--accent); overflow-wrap:anywhere;">${esc(path.split('/').pop())}</h2>
         <div class="box">${files.fileHtml({ path })}
-          ${path.endsWith('.py') ? `<div style="margin-top:8px;"><a class="btn" href="/workflow?repo_id=${repoId}&file=${encodeURIComponent(path)}">워크플로 맵에서 보기</a></div>` : ''}</div>
-        <div class="sec-title">이 코드를 쓰는 기능 (${users.length}개)</div>
+          ${path.endsWith('.py') ? `<div style="margin-top:8px;"><a class="btn" href="/workflow?repo_id=${repoId}&file=${encodeURIComponent(path)}">${t`워크플로 맵에서 보기`}</a></div>` : ''}</div>
+        <div class="sec-title">${t`이 코드를 쓰는 기능 (${users.length}개)`}</div>
         <div>${users.map(x => featCard(x, x.category)).join('')}</div>
         ${fileHistoryHtml(repo, path)}`;
     }
@@ -471,7 +473,7 @@
         name, color: MAP_COLORS[i % MAP_COLORS.length], feats: feats.filter(f => f.category === name)
       }));
       folded = new Set();
-      $('foldAllBtn').textContent = '모두 접기';
+      $('foldAllBtn').textContent = t`모두 접기`;
       $('searchInput').value = '';
       setIssueOnly(false);
       if (making.state === 'running') {
@@ -481,7 +483,7 @@
       }
       if (!feats.length) {
         clearMap();
-        page.showEmpty(repo, `<div class="box">이 저장소에는 기능 문서가 없어 지도를 그릴 수 없습니다. '생성하기'를 누르면 자동으로 만들거나 직접 만드는 방법을 볼 수 있습니다.</div>`);
+        page.showEmpty(repo, `<div class="box">${t`이 저장소에는 기능 문서가 없어 지도를 그릴 수 없습니다. '생성하기'를 누르면 자동으로 만들거나 직접 만드는 방법을 볼 수 있습니다.`}</div>`);
         if (repo.status === 'ready') setup.showStart(repo, making.error);
         return;
       }
@@ -492,7 +494,7 @@
 
     function showMaking() {
       clearMap();
-      $('inspector').innerHTML = `<h2 style="font-size:1rem; color:var(--accent);">${esc(repoName)}</h2><div class="box">기능 문서를 만들고 있습니다. 끝나면 지도가 자동으로 나타납니다.</div>`;
+      $('inspector').innerHTML = `<h2 style="font-size:1rem; color:var(--accent);">${esc(repoName)}</h2><div class="box">${t`기능 문서를 만들고 있습니다. 끝나면 지도가 자동으로 나타납니다.`}</div>`;
     }
 
     $('searchInput').addEventListener('input', () => { if (feats.length) render(); });
@@ -517,7 +519,7 @@
       if (!feats.length) return;
       const fold = folded.size < cats.length;
       folded = new Set(fold ? cats.map(c => c.name) : []);
-      $('foldAllBtn').textContent = fold ? '모두 펼치기' : '모두 접기';
+      $('foldAllBtn').textContent = fold ? t`모두 펼치기` : t`모두 접기`;
       render();
       view.fit();
     });
@@ -527,7 +529,7 @@
       const { type, key } = n.dataset;
       if (type === 'cat') {
         folded.has(key) ? folded.delete(key) : folded.add(key);
-        $('foldAllBtn').textContent = folded.size < cats.length ? '모두 접기' : '모두 펼치기';
+        $('foldAllBtn').textContent = folded.size < cats.length ? t`모두 접기` : t`모두 펼치기`;
       }
       if (type === 'feat') {   // 고른 기능을 한 번 더 누르면 코드를 접습니다.
         const close = opened.has(key) && selected.type === type && selected.key === key;

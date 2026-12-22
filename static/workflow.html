@@ -99,6 +99,8 @@
 </head>
 <body>
   <script src="/static/theme.js"></script>
+  <script src="/static/lang_en.js"></script>
+  <script src="/static/i18n.js"></script>
   <header id="topbar" data-page="/workflow"></header>
   <script src="/static/topbar.js"></script>
 
@@ -128,7 +130,7 @@
     <aside class="inspector" id="inspector"></aside>
   </div>
 
-  <script src="/static/common.js" onerror="document.write('<p style=&quot;padding:20px&quot;>화면 파일을 불러오지 못했습니다. 서버를 다시 실행해 주세요 (python vibe_tracker_app.py).</p>')"></script>
+  <script src="/static/common.js" onerror="document.write('<p style=&quot;padding:20px&quot;>화면 파일을 불러오지 못했습니다. 서버를 다시 실행해 주세요 (python vibe_tracker_app.py).<br>The app files did not load. Start the server again.</p>')"></script>
   <script src="/static/map.js"></script>
   <script src="/static/app_dialogs.js"></script>
   <script src="/static/sidebar.js"></script>
@@ -141,7 +143,7 @@
     const COL_ENTRY = 80;    // 가운데 → 진입점 간격
     const COL_STEP = 54;     // 단계 사이 간격
     const MAX_BOXES = 500;
-    const ENTRY_KINDS = { script: '실행 파일', http: 'HTTP 요청', command: '명령' };
+    const ENTRY_KINDS = { script: t`실행 파일`, http: t`HTTP 요청`, command: t`명령` };
 
     let repoId = null;
     let repo = null;
@@ -270,15 +272,15 @@
     function marks(item) {
       const s = item.step || {};
       return [
-        s.loop && ['loop', '반복', '반복문 안에서 되풀이해 실행'],
-        s.when && ['cond', '조건', `조건이 맞을 때만: <code>${esc(s.when)}</code>`],
-        s.unless && ['cond', '조건', `다음이 <b>아닐</b> 때만: <code>${esc(s.unless)}</code>`],
-        s.alt && ['cond', '택1', `같은 자리의 후보 ${s.alt}개 가운데 설정이나 상태에 맞는 것이 실행됨`],
-        s.how === 'background' && ['aside', '별도', '별도 스레드 · 작업에서 동시에 실행'],
-        s.how === 'callback' && ['aside', '콜백', '함수를 넘겨 두고, 받은 쪽이 필요할 때 부름'],
-        s.phase === 'error' && ['fail', '오류', '오류가 났을 때 실행'],
-        s.phase === 'finally' && ['aside', '마침', '끝날 때 언제나 실행'],
-        item.again && ['aside', '재귀', '위쪽 단계로 다시 돌아가므로 더 펼치지 않음']
+        s.loop && ['loop', t`반복`, t`반복문 안에서 되풀이해 실행`],
+        s.when && ['cond', t`조건`, t`조건이 맞을 때만: <code>${esc(s.when)}</code>`],
+        s.unless && ['cond', t`조건`, t`다음이 <b>아닐</b> 때만: <code>${esc(s.unless)}</code>`],
+        s.alt && ['cond', t`택1`, t`같은 자리의 후보 ${s.alt}개 가운데 설정이나 상태에 맞는 것이 실행됨`],
+        s.how === 'background' && ['aside', t`별도`, t`별도 스레드 · 작업에서 동시에 실행`],
+        s.how === 'callback' && ['aside', t`콜백`, t`함수를 넘겨 두고, 받은 쪽이 필요할 때 부름`],
+        s.phase === 'error' && ['fail', t`오류`, t`오류가 났을 때 실행`],
+        s.phase === 'finally' && ['aside', t`마침`, t`끝날 때 언제나 실행`],
+        item.again && ['aside', t`재귀`, t`위쪽 단계로 다시 돌아가므로 더 펼치지 않음`]
       ].filter(Boolean);
     }
     const tags = (item) => marks(item).map(([cls, text]) => `<span class="tag ${cls}">${text}</span>`).join('');
@@ -447,11 +449,11 @@
       const count = {};
       Object.values(flow.nodes).forEach(n => { const { name } = areaFor(n.path); count[name] = (count[name] || 0) + 1; });
       const shown = [...areas, NO_AREA].filter(a => count[a.name]);
-      return `<div class="sec-title areas-hd">색 · 기능 분야
-          <button type="button" id="autoOpenBtn" class="${autoOpen ? 'on' : ''}" aria-pressed="${autoOpen}" title="켜면 고른 분야의 단계만 펼치고 나머지는 접습니다. 끄면 펼친 상자는 그대로 두고 고른 분야와 그 상위 단계만 또렷하게 보입니다">자동으로 펼치기</button></div>
+      return `<div class="sec-title areas-hd">${t`색 · 기능 분야`}
+          <button type="button" id="autoOpenBtn" class="${autoOpen ? 'on' : ''}" aria-pressed="${autoOpen}" title="${t`켜면 고른 분야의 단계만 펼치고 나머지는 접습니다. 끄면 펼친 상자는 그대로 두고 고른 분야와 그 상위 단계만 또렷하게 보입니다`}">${t`자동으로 펼치기`}</button></div>
         <div class="areas">${shown.map(a => `<button type="button" data-area="${esc(a.name)}" class="${pickedAreas.has(a.name) ? 'on' : ''}" aria-pressed="${pickedAreas.has(a.name)}">
-          <i style="background:${a.color}"></i>${esc(a.name || '분류 없음')}<span class="muted">${count[a.name]}개</span></button>`).join('')}</div>
-        <div class="muted">${areas.length ? '기능 맵과 같은 색입니다. 기능 문서에 적히지 않은 파일은 회색입니다. ' + (autoOpen ? '누르면 그 분야의 단계만 펼쳐집니다.' : '누르면 그 분야와, 그 분야가 안에 있는 상위 단계만 또렷하게 보입니다. 접힌 상자의 색 점은 안에 그 분야가 있다는 뜻입니다.') + ' Ctrl + 클릭으로 여러 개를 고르고, ESC로 취소합니다.' : '기능 문서가 없는 저장소라 모두 회색입니다. 기능 맵에서 문서를 만들면 색이 나뉩니다.'}</div>`;
+          <i style="background:${a.color}"></i>${esc(a.name || t`분류 없음`)}<span class="muted">${t`${count[a.name]}개`}</span></button>`).join('')}</div>
+        <div class="muted">${areas.length ? `${t`기능 맵과 같은 색입니다. 기능 문서에 적히지 않은 파일은 회색입니다.`} ` + (autoOpen ? t`누르면 그 분야의 단계만 펼쳐집니다.` : t`누르면 그 분야와, 그 분야가 안에 있는 상위 단계만 또렷하게 보입니다. 접힌 상자의 색 점은 안에 그 분야가 있다는 뜻입니다.`) + ` ${t`Ctrl + 클릭으로 여러 개를 고르고, ESC로 취소합니다.`}` : t`기능 문서가 없는 저장소라 모두 회색입니다. 기능 맵에서 문서를 만들면 색이 나뉩니다.`}</div>`;
     }
 
     function inspectRoot() {
@@ -459,28 +461,28 @@
       return `
         ${debug.panelHtml()}
         <h2 style="font-size:1rem; color:var(--accent);">${esc(repo.name)}</h2>
-        <div class="box">진입점 ${entries.length}개 · 이어지는 함수와 클래스 ${Object.keys(flow.nodes).length}개<br>읽은 파이썬 파일 ${files}개</div>
-        <div class="muted">진입점(실행을 시작하는 파일)에서 바깥으로 갈수록 안쪽 단계입니다. 번호는 코드에 적힌 순서입니다. 상자를 누르면 펼쳐지고, 고른 상자를 한 번 더 누르면 접힙니다. 마우스 오른쪽 버튼으로 누르면 갈 수 있는 곳이 목록으로 나옵니다.</div>
+        <div class="box">${t`진입점 ${entries.length}개 · 이어지는 함수와 클래스 ${Object.keys(flow.nodes).length}개<br>읽은 파이썬 파일 ${files}개`}</div>
+        <div class="muted">${t`진입점(실행을 시작하는 파일)에서 바깥으로 갈수록 안쪽 단계입니다. 번호는 코드에 적힌 순서입니다. 상자를 누르면 펼쳐지고, 고른 상자를 한 번 더 누르면 접힙니다. 마우스 오른쪽 버튼으로 누르면 갈 수 있는 곳이 목록으로 나옵니다.`}</div>
         ${areasHtml()}
         <div class="box" style="display:grid; grid-template-columns:auto 1fr; gap:5px 9px; align-items:center;">
-          <span class="tag loop">반복</span><span>반복문 안에서 되풀이</span>
-          <span class="tag cond">조건</span><span>조건이 맞을 때만 (점선)</span>
-          <span class="tag cond">택1</span><span>여러 후보 가운데 하나</span>
-          <span class="tag aside">별도</span><span>다른 스레드 · 작업에서 동시에</span>
-          <span class="tag aside">콜백</span><span>넘겨 둔 함수를 나중에 부름</span>
-          <span class="tag aside">마침</span><span>끝날 때 언제나</span>
-          <span class="tag fail">오류</span><span>오류가 났을 때</span>
+          <span class="tag loop">${t`반복`}</span><span>${t`반복문 안에서 되풀이`}</span>
+          <span class="tag cond">${t`조건`}</span><span>${t`조건이 맞을 때만 (점선)`}</span>
+          <span class="tag cond">${t`택1`}</span><span>${t`여러 후보 가운데 하나`}</span>
+          <span class="tag aside">${t`별도`}</span><span>${t`다른 스레드 · 작업에서 동시에`}</span>
+          <span class="tag aside">${t`콜백`}</span><span>${t`넘겨 둔 함수를 나중에 부름`}</span>
+          <span class="tag aside">${t`마침`}</span><span>${t`끝날 때 언제나`}</span>
+          <span class="tag fail">${t`오류`}</span><span>${t`오류가 났을 때`}</span>
         </div>
-        <div class="muted">코드를 실행하지 않고 읽어서 찾은 흐름입니다. 외부 패키지 안의 동작과, 실행할 때 이름으로 찾아 부르는 함수는 나오지 않습니다.</div>
-        ${failed.length ? `<div class="box" style="color:var(--warn-text);">문법 오류로 읽지 못한 파일: ${failed.map(esc).join(', ')}</div>` : ''}
-        <div class="sec-title">진입점 (${entries.length}개)</div>
-        <div>${entries.map(e => card(e.key, e.title || e.name, `${ENTRY_KINDS[e.kind]} · ${e.name} · 이어지는 함수 ${e.reach}개`)).join('')}</div>`;
+        <div class="muted">${t`코드를 실행하지 않고 읽어서 찾은 흐름입니다. 외부 패키지 안의 동작과, 실행할 때 이름으로 찾아 부르는 함수는 나오지 않습니다.`}</div>
+        ${failed.length ? `<div class="box" style="color:var(--warn-text);">${t`문법 오류로 읽지 못한 파일:`} ${failed.map(esc).join(', ')}</div>` : ''}
+        <div class="sec-title">${t`진입점 (${entries.length}개)`}</div>
+        <div>${entries.map(e => card(e.key, e.title || e.name, t`${ENTRY_KINDS[e.kind]} · ${e.name} · 이어지는 함수 ${e.reach}개`)).join('')}</div>`;
     }
 
     function crumbs(item) {
       const keys = [];
       for (let key = item.key; key.includes(SEP);) keys.unshift(key = parentKey(key));
-      return `<div class="crumbs" data-menu-title="상위 단계">${keys.map(k => {
+      return `<div class="crumbs" data-menu-title="${t`상위 단계`}">${keys.map(k => {
         const at = resolve(k);
         return `<button type="button" data-goto="${esc(k)}">${esc(captions(at)[0])}</button><span>›</span>`;
       }).join('')}</div>`;
@@ -490,8 +492,8 @@
     function fileHistory(path) {
       const feats = ((repo.data || {}).feature_docs || []).filter(f => f.files.includes(path));
       return `
-        <div class="sec-title">이 파일의 기능 (${feats.length}개)</div>
-        <div>${feats.map(f => `<a class="card" href="/?repo_id=${repoId}&feature=${encodeURIComponent(f.key)}"><b>${esc(f.name)}</b><div class="muted">${esc(f.category)}</div></a>`).join('') || none('기능 문서에 이 파일이 적혀 있지 않습니다.')}</div>
+        <div class="sec-title">${t`이 파일의 기능 (${feats.length}개)`}</div>
+        <div>${feats.map(f => `<a class="card" href="/?repo_id=${repoId}&feature=${encodeURIComponent(f.key)}"><b>${esc(f.name)}</b><div class="muted">${esc(f.category)}</div></a>`).join('') || none(t`기능 문서에 이 파일이 적혀 있지 않습니다.`)}</div>
         ${fileHistoryHtml(repo, path)}`;
     }
 
@@ -510,17 +512,17 @@
         ${node ? crumbs(item) : `<div class="muted">${ENTRY_KINDS[entry.kind]}</div>`}
         <h2 style="font-size:1.05rem; color:${node ? 'var(--accent)' : item.color}; overflow-wrap:anywhere;">${esc(first)}</h2>
         <div class="box"><code>${esc(nodeName(at))}</code>
-          <div class="muted" style="margin-top:4px;"><i style="display:inline-block; width:10px; height:10px; margin-right:5px; border-radius:3px; background:${item.color};"></i>${esc(areaFor(at.path).name || '기능 분류 없음')}</div>
-          ${files.fileHtml(place, node ? ` · ${node.line}~${node.end}줄` : '')}</div>
+          <div class="muted" style="margin-top:4px;"><i style="display:inline-block; width:10px; height:10px; margin-right:5px; border-radius:3px; background:${item.color};"></i>${esc(areaFor(at.path).name || t`기능 분류 없음`)}</div>
+          ${files.fileHtml(place, node ? ` · ${t`${node.line}~${node.end}줄`}` : '')}</div>
         ${how.length ? `<div class="box" style="display:grid; grid-template-columns:auto 1fr; gap:6px 9px; align-items:start;">${how.map(([cls, text, desc]) => `<span class="tag ${cls}">${text}</span><span>${desc}</span>`).join('')}</div>` : ''}
         ${at.doc ? `<div class="box doc">${esc(at.doc)}</div>` : ''}
-        <div class="sec-title">이어지는 단계 (${list.length}개)</div>
+        <div class="sec-title">${t`이어지는 단계 (${list.length}개)`}</div>
         <div>${list.map(c => { const [a, b] = captions(c); return card(c.key, `${c.no ? `${c.no}. ` : ''}${a}`, b, tags(c)); }).join('')
-          || none(item.again ? '위쪽에 이미 나온 단계입니다.' : '이 저장소의 다른 함수를 부르지 않습니다.')}</div>
-        ${hidden ? `<div class="muted">작은 함수 ${hidden}개는 숨겼습니다. 위의 '작은 함수도 보기'를 누르면 나옵니다.</div>` : ''}
-        ${others.length ? `<div class="sec-title">다른 곳에서도 부름 (${others.length}곳)</div>
+          || none(item.again ? t`위쪽에 이미 나온 단계입니다.` : t`이 저장소의 다른 함수를 부르지 않습니다.`)}</div>
+        ${hidden ? `<div class="muted">${t`작은 함수 ${hidden}개는 숨겼습니다. 위의 '작은 함수도 보기'를 누르면 나옵니다.`}</div>` : ''}
+        ${others.length ? `<div class="sec-title">${t`다른 곳에서도 부름 (${others.length}곳)`}</div>
           <div>${others.slice(0, 12).map(id => `<button type="button" class="card" data-find="${esc(id)}"><b>${esc(flow.nodes[id].title || flow.nodes[id].name)}</b><div class="muted">${esc(flow.nodes[id].name)}</div></button>`).join('')}</div>
-          ${others.length > 12 ? `<div class="muted">외 ${others.length - 12}곳</div>` : ''}` : ''}
+          ${others.length > 12 ? `<div class="muted">${t`외 ${others.length - 12}곳`}</div>` : ''}` : ''}
         ${fileHistory(at.path)}`;
     }
 
@@ -530,10 +532,10 @@
       const inName = ([, n]) => `${n.title}\n${n.name}`.toLowerCase().includes(q);
       found.sort((a, b) => inName(b) - inName(a) || a[1].small - b[1].small);
       return `
-        <div class="sec-title">검색 결과 (${found.length}개)</div>
+        <div class="sec-title">${t`검색 결과 (${found.length}개)`}</div>
         <div>${found.slice(0, 40).map(([id, n]) => `<button type="button" class="card" data-find="${esc(id)}"><b>${esc(n.title || n.name)}</b><div class="muted">${esc(n.name)} · ${esc(n.path)}</div></button>`).join('')
-          || none('맞는 단계가 없습니다.')}</div>
-        ${found.length > 40 ? '<div class="muted">40개까지만 보여 줍니다. 검색어를 더 적어 주세요.</div>' : ''}`;
+          || none(t`맞는 단계가 없습니다.`)}</div>
+        ${found.length > 40 ? `<div class="muted">${t`40개까지만 보여 줍니다. 검색어를 더 적어 주세요.`}</div>` : ''}`;
     }
 
     function inspect() {
@@ -565,7 +567,7 @@
       if (entry) goTo(entry.key);
       else if (found) goTo(found.key);
       else if (ids.length) goToFunction(ids[0]);
-      else showToast(`실행 흐름에서 ${path} 의 함수를 찾지 못했습니다. 설정값만 있거나, 이름으로 찾아 부르는 코드일 수 있습니다.`, 'warn');
+      else showToast(t`실행 흐름에서 ${path} 의 함수를 찾지 못했습니다. 설정값만 있거나, 이름으로 찾아 부르는 코드일 수 있습니다.`, 'warn');
     }
 
     // 이 상자 아래의 단계를 모두 보이게 합니다.
@@ -725,7 +727,7 @@
         dropAreas();
         debug.reset();
         $('debugBtn').classList.remove('on');
-        $('inspector').innerHTML = '<div class="box" role="status">코드를 읽어 흐름을 찾는 중입니다. 큰 저장소는 몇 초 걸립니다.</div>';
+        $('inspector').innerHTML = `<div class="box" role="status">${t`코드를 읽어 흐름을 찾는 중입니다. 큰 저장소는 몇 초 걸립니다.`}</div>`;
       }
       repoId = id;
       const loaded = await api(`/api/repos/${id}`);
@@ -734,7 +736,7 @@
       page.watchSync(repo);
       if (!(repo.data || {}).version) {
         clearMap();
-        page.showEmpty(repo, none('아직 분석한 내용이 없습니다. 동기화가 끝나면 나타납니다.'));
+        page.showEmpty(repo, none(t`아직 분석한 내용이 없습니다. 동기화가 끝나면 나타납니다.`));
         return;
       }
       const found = await api(`/api/repos/${id}/workflow`);
@@ -745,8 +747,8 @@
       if (!flow.entries.length) {
         clearMap();
         page.showEmpty(repo, `<div class="box">${found.file_count
-          ? `파이썬 파일 ${found.file_count}개를 읽었지만, 실행을 시작하는 곳(<code>if __name__ == '__main__'</code>, HTTP 경로, 명령)을 찾지 못했습니다.`
-          : '이 저장소에는 파이썬 코드가 없습니다. 워크플로 맵은 지금 파이썬 코드만 읽습니다.'}</div>`);
+          ? t`파이썬 파일 ${found.file_count}개를 읽었지만, 실행을 시작하는 곳(<code>if __name__ == '__main__'</code>, HTTP 경로, 명령)을 찾지 못했습니다.`
+          : t`이 저장소에는 파이썬 코드가 없습니다. 워크플로 맵은 지금 파이썬 코드만 읽습니다.`}</div>`);
         return;
       }
       readAreas();
@@ -787,16 +789,16 @@
       if (!flow.entries.length) return;
       const inside = (key) => !selected || key === selected || key.startsWith(selected + SEP);
       const next = items.filter(i => inside(i.key) && (!expanded.has(i.key) || partial.has(i.key)) && childItems(i).length > i.children.length);
-      if (!next.length) return showToast('더 펼칠 단계가 없습니다.');
+      if (!next.length) return showToast(t`더 펼칠 단계가 없습니다.`);
       if (items.length + next.reduce((n, i) => n + childItems(i).length, 0) > MAX_BOXES) {
-        return showToast('한꺼번에 펼치기에는 단계가 너무 많습니다. 상자 하나를 고른 뒤 눌러 주세요.', 'warn');
+        return showToast(t`한꺼번에 펼치기에는 단계가 너무 많습니다. 상자 하나를 고른 뒤 눌러 주세요.`, 'warn');
       }
       next.forEach(i => unfold(i.key));
       renderAround(selected);
       if (!selected) view.fit();
     });
     $('debugBtn').addEventListener('click', () => {
-      if (!flow.entries.length) return showToast('맵이 그려진 뒤에 쓸 수 있습니다.');
+      if (!flow.entries.length) return showToast(t`맵이 그려진 뒤에 쓸 수 있습니다.`);
       debug.openDialog();
     });
     $('foldAllBtn').addEventListener('click', () => {

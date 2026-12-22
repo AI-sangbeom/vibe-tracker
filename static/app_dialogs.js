@@ -9,7 +9,7 @@ function openAppDialog(title, bodyHtml, wide = false) {
   dialog.setAttribute('aria-labelledby', 'appDialogTitle');
   dialog.innerHTML = `
     <div class="app-dialog-in">
-      <div class="app-dialog-hd"><h2 id="appDialogTitle">${esc(title)}</h2><div class="confirm-buttons"><button type="button" data-close>닫기</button></div></div>
+      <div class="app-dialog-hd"><h2 id="appDialogTitle">${esc(title)}</h2><div class="confirm-buttons"><button type="button" data-close>${t`닫기`}</button></div></div>
       ${bodyHtml}
     </div>`;
   dialog.querySelector('[data-close]').addEventListener('click', () => dialog.close());
@@ -33,26 +33,26 @@ function setupAiSettings(button) {
   function paint(settings) {
     const chosen = settings.ai_provider;
     const active = (AI_NAMES[chosen] ? [chosen] : Object.keys(AI_NAMES)).find(p => settings[`has_${p}_key`]);
-    button.textContent = active ? `AI 키 설정 · ${AI_NAMES[active]}` : 'AI 키 설정';
+    button.textContent = active ? `${t`AI 키 설정`} · ${AI_NAMES[active]}` : t`AI 키 설정`;
   }
 
   onClick(button, async () => {
     const settings = await load();
-    const dialog = openAppDialog('AI 키 설정', `
-      <p>키를 넣으면 AI가 커밋을 읽고 원인·주의할 점·확인 질문을 정리합니다. 키가 없으면 바뀐 줄 수만 보고 만든 간단한 초안이 나옵니다.</p>
-      <label>우선 사용할 AI
+    const dialog = openAppDialog(t`AI 키 설정`, `
+      <p>${t`키를 넣으면 AI가 커밋을 읽고 원인·주의할 점·확인 질문을 정리합니다. 키가 없으면 바뀐 줄 수만 보고 만든 간단한 초안이 나옵니다.`}</p>
+      <label>${t`우선 사용할 AI`}
         <select data-provider>
-          <option value="auto">자동 (${Object.values(AI_NAMES).join(' → ')} 순서로, 키가 있는 것)</option>
+          <option value="auto">${t`자동 (${Object.values(AI_NAMES).join(' → ')} 순서로, 키가 있는 것)`}</option>
           ${Object.entries(AI_NAMES).map(([p, name]) => `<option value="${p}">${name}</option>`).join('')}
         </select>
       </label>
       ${Object.entries(AI_NAMES).map(([p, name]) => `
-        <label>${name} API 키 ${settings[`has_${p}_key`] ? '(등록됨)' : '(미등록)'}
-          <input data-key="${p}" type="password" autocomplete="off" placeholder="${AI_KEY_HINTS[p]} (비워 두면 지금 값 유지)" />
+        <label>${t`${name} API 키`} ${settings[`has_${p}_key`] ? t`(등록됨)` : t`(미등록)`}
+          <input data-key="${p}" type="password" autocomplete="off" placeholder="${t`${AI_KEY_HINTS[p]} (비워 두면 지금 값 유지)`}" />
         </label>`).join('')}
       <div class="confirm-buttons">
-        <button type="button" data-clear>저장된 키 비우기</button>
-        <button type="button" class="main" data-save>저장</button>
+        <button type="button" data-clear>${t`저장된 키 비우기`}</button>
+        <button type="button" class="main" data-save>${t`저장`}</button>
       </div>`);
     const provider = dialog.querySelector('[data-provider]');
     provider.value = settings.ai_provider || 'auto';
@@ -65,7 +65,7 @@ function setupAiSettings(button) {
       });
       paint(await api('/api/settings/ai', { method: 'PUT', body }));
       dialog.close();
-      showToast(clearKeys ? '저장된 API 키를 비웠습니다.' : 'AI 설정을 저장했습니다.', 'ok');
+      showToast(clearKeys ? t`저장된 API 키를 비웠습니다.` : t`AI 설정을 저장했습니다.`, 'ok');
     };
     onClick(dialog.querySelector('[data-save]'), () => save(false));
     onClick(dialog.querySelector('[data-clear]'), () => save(true));
@@ -77,10 +77,10 @@ function setupAiSettings(button) {
 }
 
 function openGuide() {
-  openAppDialog('사용 가이드', `
-    <div class="guide-item"><b>1. 이슈 &amp; 연결된 커밋:</b> 이슈를 고르면 그 이슈와 연결된 커밋이 나오고, 커밋을 누르면 아래에 Diff가 표시됩니다. 연결된 이슈 칩을 누르면 연관 이슈로 바로 이동합니다. 원인·해결·주의사항 메모와 이해완료 서명은 '이해 정리' 버튼을 누르면 뜨는 팝업에서 적습니다.</div>
-    <div class="guide-item"><b>2. 파일별 이슈:</b> 파일을 고르면 그 파일에서 있었던 이슈의 원인·해결과 최근 커밋을 모아 봅니다. AI에게 그 파일을 맡기기 전에 붙여 넣을 안전 지시서도 복사할 수 있습니다.</div>
-    <div class="guide-item"><b>3. 커밋 Diff &amp; AI 브리핑:</b> 최근 커밋의 실제 코드 변경 내역(Diff)과 AI 브리핑·확인 질문을 넓은 화면에서 확인합니다.</div>
-    <div class="guide-item"><b>4. 기간별 수정 통계 &amp; 마인드 맵:</b> 기간별 수정 횟수 막대 그래프와 변경 이력을 확인하고, 상단 <b>[이슈 맵]</b>에서 이슈 간 연결 지점을, <b>[기능 맵]</b>에서 분야별 기능과 걸려 있는 이슈를 살펴보세요.</div>
-    <div class="guide-item"><b>5. Pull Request:</b> GitHub에 올라온 PR을 열림·머지됨·닫힘으로 나눠 봅니다. PR을 고르면 설명, 관련 이슈, 커밋, 바뀐 파일의 Diff가 나옵니다. 보기 전용이며 승인·머지는 GitHub에서 합니다.</div>`, true);
+  openAppDialog(t`사용 가이드`, `
+    <div class="guide-item">${t`<b>1. 이슈 &amp; 연결된 커밋:</b> 이슈를 고르면 그 이슈와 연결된 커밋이 나오고, 커밋을 누르면 아래에 Diff가 표시됩니다. 연결된 이슈 칩을 누르면 연관 이슈로 바로 이동합니다. 원인·해결·주의사항 메모와 이해완료 서명은 '이해 정리' 버튼을 누르면 뜨는 팝업에서 적습니다.`}</div>
+    <div class="guide-item">${t`<b>2. 파일별 이슈:</b> 파일을 고르면 그 파일에서 있었던 이슈의 원인·해결과 최근 커밋을 모아 봅니다. AI에게 그 파일을 맡기기 전에 붙여 넣을 안전 지시서도 복사할 수 있습니다.`}</div>
+    <div class="guide-item">${t`<b>3. 커밋 Diff &amp; AI 브리핑:</b> 최근 커밋의 실제 코드 변경 내역(Diff)과 AI 브리핑·확인 질문을 넓은 화면에서 확인합니다.`}</div>
+    <div class="guide-item">${t`<b>4. 기간별 수정 통계 &amp; 마인드 맵:</b> 기간별 수정 횟수 막대 그래프와 변경 이력을 확인하고, 상단 <b>[이슈 맵]</b>에서 이슈 간 연결 지점을, <b>[기능 맵]</b>에서 분야별 기능과 걸려 있는 이슈를 살펴보세요.`}</div>
+    <div class="guide-item">${t`<b>5. Pull Request:</b> GitHub에 올라온 PR을 열림·머지됨·닫힘으로 나눠 봅니다. PR을 고르면 설명, 관련 이슈, 커밋, 바뀐 파일의 Diff가 나옵니다. 보기 전용이며 승인·머지는 GitHub에서 합니다.`}</div>`, true);
 }

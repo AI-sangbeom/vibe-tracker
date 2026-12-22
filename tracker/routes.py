@@ -130,6 +130,7 @@ class AiBriefingRequest(BaseModel):
     title: str = ""
     why_summary: str = ""
     how_summary: str = ""
+    lang: str = "ko"   # 화면 언어. en 이면 브리핑도 영어로 씁니다.
 
 
 # ── AI 설정 ──────────────────────────────────────────────────────────────────
@@ -393,7 +394,7 @@ def generate_ai_briefing(repo_id: int, req: AiBriefingRequest):
             diff_text = git_show(repo["local_path"], target_hash, "-U3")[:12000]
         except HTTPException:
             pass  # Diff 를 못 읽어도 제목과 메모만으로 브리핑합니다.
-    return create_briefing(req.title or req.issue_id or target_hash, target_hash, diff_text, req.why_summary, req.how_summary)
+    return create_briefing(req.title or req.issue_id or target_hash, target_hash, diff_text, req.why_summary, req.how_summary, req.lang)
 
 
 # ── 기능 문서 초안 ───────────────────────────────────────────────────────────
@@ -405,7 +406,7 @@ def get_feature_docs_status(repo_id: int):
 
 
 @router.post("/api/repos/{repo_id}/feature-docs")
-def generate_feature_docs(repo_id: int, bg: BackgroundTasks):
+def generate_feature_docs(repo_id: int, bg: BackgroundTasks, lang: str = "ko"):
     """AI 로 기능 문서 초안을 만들기 시작합니다. 이미 만드는 중이면 그 상태를 그대로 돌려줍니다."""
     repo = require_repo(repo_id)
     snap = json.loads(repo["snapshot_json"] or "{}")
@@ -416,7 +417,7 @@ def generate_feature_docs(repo_id: int, bg: BackgroundTasks):
     if not usable_providers():
         raise HTTPException(status_code=400, detail="자동 생성에는 AI 키가 필요합니다.")
     if feature_doc_generator.claim_job(repo_id):
-        bg.add_task(feature_doc_generator.run_job, repo_id)
+        bg.add_task(feature_doc_generator.run_job, repo_id, lang)
     return feature_doc_generator.get_job_status(repo_id)
 
 

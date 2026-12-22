@@ -401,6 +401,8 @@
 </head>
 <body>
   <script src="/static/theme.js"></script>
+  <script src="/static/lang_en.js"></script>
+  <script src="/static/i18n.js"></script>
   <header id="topbar" data-page="/workspace"></header>
   <script src="/static/topbar.js"></script>
   <div class="workspace">
@@ -433,21 +435,21 @@
     </div>
   </div>
 
-  <script src="/static/common.js" onerror="document.write('<p style=&quot;padding:20px&quot;>화면 파일을 불러오지 못했습니다. 서버를 다시 실행해 주세요 (python vibe_tracker_app.py).</p>')"></script>
+  <script src="/static/common.js" onerror="document.write('<p style=&quot;padding:20px&quot;>화면 파일을 불러오지 못했습니다. 서버를 다시 실행해 주세요 (python vibe_tracker_app.py).<br>The app files did not load. Start the server again.</p>')"></script>
   <script src="/static/app_dialogs.js"></script>
   <script src="/static/sidebar.js"></script>
   <script src="/static/commit_view.js"></script>
   <script>
     const SORT_STORAGE_KEY = 'vibe_tracker_issue_sort';
     const SCOPE_STORAGE_KEY = 'vibe_tracker_issue_scope';
-    const ISSUE_SCOPES = { all: '모든 이슈', open: '미해결 이슈', closed: '닫힌 이슈' };
+    const ISSUE_SCOPES = { all: t`모든 이슈`, open: t`미해결 이슈`, closed: t`닫힌 이슈` };
     let issueSortMode = localStorage.getItem(SORT_STORAGE_KEY) || 'issue_desc';
     let issueScope = localStorage.getItem(SCOPE_STORAGE_KEY);
     if (!ISSUE_SCOPES[issueScope]) issueScope = 'all';
     let activeTab = 'issues';
-    const PULL_SCOPES = { open: '열림', merged: '머지됨', closed: '닫힘', all: '전체' };
+    const PULL_SCOPES = { open: t`열림`, merged: t`머지됨`, closed: t`닫힘`, all: t`전체` };
     const PULL_STATES = {
-      open: ['열림', 'pill-ok'], draft: ['초안', 'pill-warn'], merged: ['머지됨', 'pill-ai'], closed: ['닫힘', 'pill-hot']
+      open: [t`열림`, 'pill-ok'], draft: [t`초안`, 'pill-warn'], merged: [t`머지됨`, 'pill-ai'], closed: [t`닫힘`, 'pill-hot']
     };
     let pullScope = 'open';
     let focusPullNumber = 0;
@@ -501,17 +503,17 @@
     function openRepoSettingsModal() {
       if (!currentRepoMeta) return;
       const repo = currentRepoMeta;
-      document.getElementById('repoSettingsTitle').textContent = `${repo.name} — 브랜치 & Token 설정`;
+      document.getElementById('repoSettingsTitle').textContent = t`${repo.name} — 브랜치 & Token 설정`;
       const body = document.getElementById('repoSettingsBody');
       body.innerHTML = `
-        <div class="repo-meta" style="font-size:0.8rem;">현재 HEAD: <b>${esc(repo.last_commit_hash || '-')}</b> · 마지막 동기화: ${esc(repo.last_synced_at || '-')}</div>
-        <label>브랜치 이름</label>
-        <input id="modalBranchInput" value="${esc(repo.branch)}" placeholder="예: main, dev, feat/login" />
-        <button id="modalSwitchBranchBtn" class="sec full-btn" type="button">브랜치 전환 &amp; 동기화</button>
+        <div class="repo-meta" style="font-size:0.8rem;">${t`현재 HEAD: <b>${esc(repo.last_commit_hash || '-')}</b> · 마지막 동기화:`} ${esc(repo.last_synced_at || '-')}</div>
+        <label>${t`브랜치 이름`}</label>
+        <input id="modalBranchInput" value="${esc(repo.branch)}" placeholder="${t`예: main, dev, feat/login`}" />
+        <button id="modalSwitchBranchBtn" class="sec full-btn" type="button">${t`브랜치 전환 &amp; 동기화`}</button>
         ${repo.is_local_source ? '' : `
-          <label style="margin-top:14px;">GitHub Token (현재: ${repo.has_token ? '저장됨' : '미설정'})</label>
-          <input id="modalTokenInput" type="password" placeholder="새 Personal Access Token 입력" />
-          <button id="modalSaveTokenBtn" class="sec full-btn" type="button">Token 저장 &amp; 동기화</button>
+          <label style="margin-top:14px;">${t`GitHub Token (현재: ${repo.has_token ? t`저장됨` : t`미설정`})`}</label>
+          <input id="modalTokenInput" type="password" placeholder="${t`새 Personal Access Token 입력`}" />
+          <button id="modalSaveTokenBtn" class="sec full-btn" type="button">${t`Token 저장 &amp; 동기화`}</button>
         `}
       `;
 
@@ -523,12 +525,12 @@
       };
       onClick(document.getElementById('modalSwitchBranchBtn'), async () => {
         const branch = document.getElementById('modalBranchInput').value.trim();
-        if (!branch) return showToast('브랜치 이름을 입력해 주세요.', 'warn');
-        await saveSetting('branch', { branch }, `'${branch}' 브랜치로 바꾸고 동기화를 시작했습니다.`);
+        if (!branch) return showToast(t`브랜치 이름을 입력해 주세요.`, 'warn');
+        await saveSetting('branch', { branch }, t`'${branch}' 브랜치로 바꾸고 동기화를 시작했습니다.`);
       });
       const tokBtn = document.getElementById('modalSaveTokenBtn');
       if (tokBtn) onClick(tokBtn, () => saveSetting(
-        'token', { github_token: document.getElementById('modalTokenInput').value.trim() }, 'Token을 저장하고 동기화를 시작했습니다.'
+        'token', { github_token: document.getElementById('modalTokenInput').value.trim() }, t`Token을 저장하고 동기화를 시작했습니다.`
       ));
 
       document.getElementById('repoSettingsModal').classList.add('open');
@@ -538,10 +540,10 @@
       sidebar.show(true);   // 저장소 연결 칸이 사이드바에 있으므로, 닫아 두었어도 보여 줍니다.
       document.getElementById('mainView').innerHTML = `
         <div class="card">
-          <span class="pill pill-info">온보딩</span>
-          <h2 style="font-size:1.18rem; margin-top:8px;">풀-와이드 탭과 이슈 마인드 맵으로 개발 맥락을 파악하세요</h2>
+          <span class="pill pill-info">${t`온보딩`}</span>
+          <h2 style="font-size:1.18rem; margin-top:8px;">${t`풀-와이드 탭과 이슈 마인드 맵으로 개발 맥락을 파악하세요`}</h2>
           <p class="repo-meta" style="font-size:0.84rem; margin-top:4px;">
-            왼쪽에서 Git 저장소(비공개면 Token 포함) 또는 로컬 저장소 경로를 연결하면 이슈 연결 지점, 마인드 맵, 기간별 수정 그래프와 변경 이력을 확인할 수 있습니다.
+            ${t`왼쪽에서 Git 저장소(비공개면 Token 포함) 또는 로컬 저장소 경로를 연결하면 이슈 연결 지점, 마인드 맵, 기간별 수정 그래프와 변경 이력을 확인할 수 있습니다.`}
           </p>
         </div>
       `;
@@ -566,8 +568,8 @@
     let syncWatch = null;
 
     function syncBannerHtml(stage = '') {
-      const now = stage || '동기화를 기다리는 중';
-      return `<div class="sync-banner" id="syncBanner" role="status"><span class="spinner"></span><span><b>동기화 중</b> · <span id="syncStage">${esc(now)}</span></span></div>`;
+      const now = stage || t`동기화를 기다리는 중`;
+      return `<div class="sync-banner" id="syncBanner" role="status"><span class="spinner"></span><span><b>${t`동기화 중`}</b> · <span id="syncStage">${esc(now)}</span></span></div>`;
     }
 
     // 동기화가 끝날 때까지 상태만 가볍게 물어보고, 끝나면 상세를 한 번 다시 읽습니다.
@@ -598,7 +600,7 @@
           }
           failures += 1;
           delay = Math.min(15000, 1500 * 2 ** failures);
-          paintSyncStage('서버에 연결하지 못해 다시 시도하는 중');
+          paintSyncStage(t`서버에 연결하지 못해 다시 시도하는 중`);
         }
         setTimeout(tick, delay);
       };
@@ -637,7 +639,7 @@
       }
       if (isSyncing(repo)) watchSync(id);
       if (!currentRepoData.summary) {  // 처음 받는 중이라 보여 줄 것이 아직 없음
-        main.innerHTML = `${syncBannerHtml()}<div class="card"><h3>${esc(repo.name)} (${esc(repo.branch || '기본')})</h3><div class="repo-meta">처음 받는 저장소는 크기에 따라 1~2분 걸릴 수 있습니다. 끝나면 자동으로 나타납니다.</div></div>`;
+        main.innerHTML = `${syncBannerHtml()}<div class="card"><h3>${esc(repo.name)} (${esc(repo.branch || t`기본`)})</h3><div class="repo-meta">${t`처음 받는 저장소는 크기에 따라 1~2분 걸릴 수 있습니다. 끝나면 자동으로 나타납니다.`}</div></div>`;
         return;
       }
       const scrollTop = document.getElementById('mainScroll').scrollTop;
@@ -649,10 +651,10 @@
       document.getElementById('mainView').innerHTML = `
         <div class="card">
           <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-            <h3 style="color:var(--danger-text); margin:0;">동기화 오류: ${esc(repo.name)}</h3>
+            <h3 style="color:var(--danger-text); margin:0;">${t`동기화 오류:`} ${esc(repo.name)}</h3>
             <div style="display:flex; gap:8px;">
-              <button id="errSettingsBtn" class="sec sm" type="button">브랜치·Token 설정</button>
-              <button id="errRetryBtn" class="sm" type="button">다시 동기화</button>
+              <button id="errSettingsBtn" class="sec sm" type="button">${t`브랜치·Token 설정`}</button>
+              <button id="errRetryBtn" class="sm" type="button">${t`다시 동기화`}</button>
             </div>
           </div>
           <pre>${esc(repo.error_message)}</pre>
@@ -671,37 +673,37 @@
       const verifyRate = s.total_issues ? Math.round(((s.verified_issues ?? 0) / s.total_issues) * 100) : 0;
 
       main.innerHTML = `
-        ${isSyncing(repo) ? syncBannerHtml('끝나면 새 내용으로 바뀝니다') : ''}
+        ${isSyncing(repo) ? syncBannerHtml(t`끝나면 새 내용으로 바뀝니다`) : ''}
         <div class="card">
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
             <div>
               <h2 style="font-size:1.18rem; font-weight:800;">
                 ${esc(repo.name)}
-                <span class="pill pill-ok" style="margin-left:6px;">${esc(repo.branch || '기본')}</span>
+                <span class="pill pill-ok" style="margin-left:6px;">${esc(repo.branch || t`기본`)}</span>
                 <span class="pill pill-info" style="margin-left:4px;">HEAD ${esc(repo.last_commit_hash || '-')}</span>
               </h2>
-              <div class="repo-meta">${esc(repo.git_url)} · 마지막 동기화 ${esc(repo.last_synced_at || '-')}</div>
+              <div class="repo-meta">${esc(repo.git_url)} · ${t`마지막 동기화`} ${esc(repo.last_synced_at || '-')}</div>
             </div>
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
-              <button id="newIssueBtn" type="button">+ 새 이슈 기록</button>
-              <button id="openRepoSettingsBtn" class="sec" type="button">브랜치·Token 설정</button>
-              <button id="refreshRepoBtn" class="sec" type="button">새로고침</button>
+              <button id="newIssueBtn" type="button">${t`+ 새 이슈 기록`}</button>
+              <button id="openRepoSettingsBtn" class="sec" type="button">${t`브랜치·Token 설정`}</button>
+              <button id="refreshRepoBtn" class="sec" type="button">${t`새로고침`}</button>
             </div>
           </div>
         </div>
 
         <div class="kpi-grid">
-          <div class="kpi"><div class="k-label">전체 이슈</div><div class="k-val">${s.total_issues ?? 0}</div></div>
-          <div class="kpi"><div class="k-label">이해 완료율</div><div class="k-val" style="color:var(--ok-text);">${verifyRate}%</div></div>
-          <div class="kpi"><div class="k-label">미검증 이슈</div><div class="k-val" style="color:var(--warn-text);">${s.unverified_issues ?? 0}</div></div>
-          <div class="kpi"><div class="k-label">핫스팟 파일</div><div class="k-val" style="color:var(--danger-text);">${s.hotspot_files ?? 0}</div></div>
+          <div class="kpi"><div class="k-label">${t`전체 이슈`}</div><div class="k-val">${s.total_issues ?? 0}</div></div>
+          <div class="kpi"><div class="k-label">${t`이해 완료율`}</div><div class="k-val" style="color:var(--ok-text);">${verifyRate}%</div></div>
+          <div class="kpi"><div class="k-label">${t`미검증 이슈`}</div><div class="k-val" style="color:var(--warn-text);">${s.unverified_issues ?? 0}</div></div>
+          <div class="kpi"><div class="k-label">${t`핫스팟 파일`}</div><div class="k-val" style="color:var(--danger-text);">${s.hotspot_files ?? 0}</div></div>
         </div>
 
         <div class="main-tabs">
-          <button class="main-tab ${activeTab === 'issues' ? 'active' : ''}" data-tab="issues" type="button">1. 이슈 &amp; 연결된 커밋</button>
-          <button class="main-tab ${activeTab === 'files' ? 'active' : ''}" data-tab="files" type="button">2. 파일별 이슈</button>
-          <button class="main-tab ${activeTab === 'commits' ? 'active' : ''}" data-tab="commits" type="button">3. 커밋 Diff &amp; AI 브리핑</button>
-          <button class="main-tab ${activeTab === 'analytics' ? 'active' : ''}" data-tab="analytics" type="button">4. 기간별 수정 통계 &amp; 분석</button>
+          <button class="main-tab ${activeTab === 'issues' ? 'active' : ''}" data-tab="issues" type="button">${t`1. 이슈 &amp; 연결된 커밋`}</button>
+          <button class="main-tab ${activeTab === 'files' ? 'active' : ''}" data-tab="files" type="button">${t`2. 파일별 이슈`}</button>
+          <button class="main-tab ${activeTab === 'commits' ? 'active' : ''}" data-tab="commits" type="button">${t`3. 커밋 Diff &amp; AI 브리핑`}</button>
+          <button class="main-tab ${activeTab === 'analytics' ? 'active' : ''}" data-tab="analytics" type="button">${t`4. 기간별 수정 통계 &amp; 분석`}</button>
           <button class="main-tab ${activeTab === 'pulls' ? 'active' : ''}" data-tab="pulls" type="button">5. Pull Request</button>
         </div>
 
@@ -744,19 +746,19 @@
           <div class="tab-split">
             <div class="card" id="issueNavCard">
               <h3>
-                <span>이슈 목록</span>
-                <select id="issueSortSelect" class="compact-select" aria-label="이슈 정렬 기준">
-                  <option value="issue_desc" ${issueSortMode === 'issue_desc' ? 'selected' : ''}>번호 내림차순</option>
-                  <option value="issue_asc" ${issueSortMode === 'issue_asc' ? 'selected' : ''}>번호 오름차순</option>
-                  <option value="unverified" ${issueSortMode === 'unverified' ? 'selected' : ''}>미검증 우선</option>
+                <span>${t`이슈 목록`}</span>
+                <select id="issueSortSelect" class="compact-select" aria-label="${t`이슈 정렬 기준`}">
+                  <option value="issue_desc" ${issueSortMode === 'issue_desc' ? 'selected' : ''}>${t`번호 내림차순`}</option>
+                  <option value="issue_asc" ${issueSortMode === 'issue_asc' ? 'selected' : ''}>${t`번호 오름차순`}</option>
+                  <option value="unverified" ${issueSortMode === 'unverified' ? 'selected' : ''}>${t`미검증 우선`}</option>
                 </select>
               </h3>
-              <div class="scope-tabs" role="group" aria-label="이슈 상태로 나눠 보기">
+              <div class="scope-tabs" role="group" aria-label="${t`이슈 상태로 나눠 보기`}">
                 ${Object.entries(ISSUE_SCOPES).map(([key, label]) => `
                   <button type="button" class="scope-tab ${key === issueScope ? 'active' : ''}" data-scope="${key}" aria-pressed="${key === issueScope}">${label} ${allIssues.filter(i => inIssueScope(i, key)).length}</button>
                 `).join('')}
               </div>
-              <input id="issueFilterInput" placeholder="이슈 번호 또는 제목 검색..." />
+              <input id="issueFilterInput" placeholder="${t`이슈 번호 또는 제목 검색...`}" />
               <div class="nav-scroll" id="issueNavList"></div>
             </div>
             <div class="card sticky-detail" id="issueDetailCard"></div>
@@ -773,7 +775,7 @@
           );
           listEl.innerHTML = '';
           if (!filtered.length) {
-            listEl.innerHTML = '<div class="repo-meta">조건에 맞는 이슈가 없습니다.</div>';
+            listEl.innerHTML = `<div class="repo-meta">${t`조건에 맞는 이슈가 없습니다.`}</div>`;
             return;
           }
           filtered.forEach((iss, idx) => {
@@ -784,7 +786,7 @@
             row.innerHTML = `
               <div>
                 <div style="font-size:0.83rem; font-weight:700;">[${esc(iss.issue_id)}] ${esc(iss.title)}</div>
-                <div class="repo-meta">커밋 ${(iss.commits || []).length}건${connCount ? ` · 연결 이슈 ${connCount}건` : ''}${iss.verified ? ' · 이해완료' : ''}</div>
+                <div class="repo-meta">${t`커밋 ${(iss.commits || []).length}건`}${connCount ? ` · ${t`연결 이슈 ${connCount}건`}` : ''}${iss.verified ? ` · ${t`이해완료`}` : ''}</div>
               </div>
               <span class="pill ${isClosedIssue(iss) ? 'pill-ok' : 'pill-warn'}">${esc(statusLabel(iss))}</span>
             `;
@@ -826,16 +828,16 @@
         wrap.innerHTML = `
           <div class="tab-split">
             <div class="card" id="commitNavCard">
-              <h3><span>최근 커밋</span><span class="card-sub">선택 시 Diff 표시</span></h3>
+              <h3><span>${t`최근 커밋`}</span><span class="card-sub">${t`선택 시 Diff 표시`}</span></h3>
               <div class="nav-scroll" id="commitNavList"></div>
             </div>
-            <div class="card sticky-detail" id="commitDetailCard"><h3><span>코드 Diff &amp; AI 브리핑</span><span class="card-sub">넓은 뷰어</span></h3></div>
+            <div class="card sticky-detail" id="commitDetailCard"><h3><span>${t`코드 Diff &amp; AI 브리핑`}</span><span class="card-sub">${t`넓은 뷰어`}</span></h3></div>
           </div>
         `;
         const listEl = document.getElementById('commitNavList');
         if (!commits.length) {
-          listEl.innerHTML = '<div class="repo-meta">커밋이 없습니다.</div>';
-          document.getElementById('commitDetailCard').innerHTML += '<div class="box warn">표시할 커밋이 없습니다.</div>';
+          listEl.innerHTML = `<div class="repo-meta">${t`커밋이 없습니다.`}</div>`;
+          document.getElementById('commitDetailCard').innerHTML += `<div class="box warn">${t`표시할 커밋이 없습니다.`}</div>`;
         } else {
           commits.forEach((c, idx) => {
             const row = document.createElement('div');
@@ -861,11 +863,11 @@
         wrap.innerHTML = `
           <div class="tab-split">
             <div class="card" id="fileNavCard">
-              <h3><span>파일별 이슈</span><span class="card-sub">이슈·커밋 순</span></h3>
-              <input id="fileFilterInput" placeholder="파일 경로 검색..." />
+              <h3><span>${t`파일별 이슈`}</span><span class="card-sub">${t`이슈·커밋 순`}</span></h3>
+              <input id="fileFilterInput" placeholder="${t`파일 경로 검색...`}" />
               <div class="nav-scroll" id="fileNavList"></div>
             </div>
-            <div class="card sticky-detail" id="fileDetailCard"><h3><span>에이전트 안전 지시서</span><span class="card-sub">과거 맥락 포함</span></h3></div>
+            <div class="card sticky-detail" id="fileDetailCard"><h3><span>${t`에이전트 안전 지시서`}</span><span class="card-sub">${t`과거 맥락 포함`}</span></h3></div>
           </div>
         `;
         const listEl = document.getElementById('fileNavList');
@@ -876,7 +878,7 @@
           const filtered = files.filter(f => !q || f.path.toLowerCase().includes(q));
           listEl.innerHTML = '';
           if (!filtered.length) {
-            listEl.innerHTML = '<div class="repo-meta">조건에 맞는 파일이 없습니다.</div>';
+            listEl.innerHTML = `<div class="repo-meta">${t`조건에 맞는 파일이 없습니다.`}</div>`;
             return;
           }
           filtered.forEach((f, idx) => {
@@ -885,9 +887,9 @@
             row.innerHTML = `
               <div>
                 <div style="font-size:0.82rem; font-weight:700; overflow-wrap:anywhere;">${esc(f.path)}</div>
-                <div class="repo-meta">이슈 ${f.issue_count}건 · 커밋 ${f.commit_count}회</div>
+                <div class="repo-meta">${t`이슈 ${f.issue_count}건 · 커밋 ${f.commit_count}회`}</div>
               </div>
-              <span class="pill ${f.issue_count >= 2 ? 'pill-hot' : 'pill-info'}">이슈 ${f.issue_count}</span>
+              <span class="pill ${f.issue_count >= 2 ? 'pill-hot' : 'pill-info'}">${t`이슈`} ${f.issue_count}</span>
             `;
             row.addEventListener('click', () => {
               document.querySelectorAll('#fileNavList .row').forEach(r => r.classList.remove('selected'));
@@ -903,7 +905,7 @@
         if (files.length) {
           renderFilePrompt(files[0]);
         } else {
-          document.getElementById('fileDetailCard').innerHTML += '<div class="box warn">표시할 파일이 없습니다.</div>';
+          document.getElementById('fileDetailCard').innerHTML += `<div class="box warn">${t`표시할 파일이 없습니다.`}</div>`;
         }
 
       } else if (activeTab === 'pulls') {
@@ -928,35 +930,35 @@
           <div>
             <div class="card">
               <h3>
-                <span>기간별 파일 수정 횟수 막대 그래프</span>
-                <div class="period-pills" role="group" aria-label="기간 선택">
-                  <button class="period-btn ${analyticsPeriod === '7d' ? 'active' : ''}" data-period="7d" type="button">7일</button>
-                  <button class="period-btn ${analyticsPeriod === '14d' ? 'active' : ''}" data-period="14d" type="button">14일</button>
-                  <button class="period-btn ${analyticsPeriod === '30d' ? 'active' : ''}" data-period="30d" type="button">30일</button>
-                  <button class="period-btn ${analyticsPeriod === 'all' ? 'active' : ''}" data-period="all" type="button">전체</button>
+                <span>${t`기간별 파일 수정 횟수 막대 그래프`}</span>
+                <div class="period-pills" role="group" aria-label="${t`기간 선택`}">
+                  <button class="period-btn ${analyticsPeriod === '7d' ? 'active' : ''}" data-period="7d" type="button">${t`7일`}</button>
+                  <button class="period-btn ${analyticsPeriod === '14d' ? 'active' : ''}" data-period="14d" type="button">${t`14일`}</button>
+                  <button class="period-btn ${analyticsPeriod === '30d' ? 'active' : ''}" data-period="30d" type="button">${t`30일`}</button>
+                  <button class="period-btn ${analyticsPeriod === 'all' ? 'active' : ''}" data-period="all" type="button">${t`전체`}</button>
                 </div>
               </h3>
               <div class="repo-meta" style="margin-bottom:10px;">
-                막대 또는 파일을 클릭하면 우측에서 해당 파일의 <b>커밋별 변경 이력</b>과 <b>Diff</b>를 바로 볼 수 있습니다.
+                ${t`막대 또는 파일을 클릭하면 우측에서 해당 파일의 <b>커밋별 변경 이력</b>과 <b>Diff</b>를 바로 볼 수 있습니다.`}
               </div>
               <div id="periodChartList"></div>
             </div>
 
             <div class="card">
-              <h3><span>동시 변경 결합도 (Co-change)</span><span class="card-sub">같이 고쳐지는 파일 쌍</span></h3>
+              <h3><span>${t`동시 변경 결합도 (Co-change)`}</span><span class="card-sub">${t`같이 고쳐지는 파일 쌍`}</span></h3>
               ${couplings.length ? couplings.map(c => `
                 <div class="row" style="cursor:default;">
                   <div style="font-size:0.81rem;"><b>${esc(c.file_a)}</b> ↔ <b>${esc(c.file_b)}</b></div>
-                  <span class="pill pill-info">${c.count}회 동시 수정</span>
+                  <span class="pill pill-info">${t`${c.count}회 동시 수정`}</span>
                 </div>
-              `).join('') : '<div class="repo-meta">이슈 커밋에서 함께 수정된 파일 쌍 데이터가 아직 없습니다.</div>'}
+              `).join('') : `<div class="repo-meta">${t`이슈 커밋에서 함께 수정된 파일 쌍 데이터가 아직 없습니다.`}</div>`}
             </div>
           </div>
 
           <div class="sticky-detail">
             <div class="card" id="periodDetailCard">
-              <h3><span>파일 변경 이력</span><span class="card-sub">클릭 연동</span></h3>
-              <div class="box warn">왼쪽 그래프에서 파일을 클릭하면 해당 파일의 변경 이력 목록과 Diff 보기 버튼이 나타납니다.</div>
+              <h3><span>${t`파일 변경 이력`}</span><span class="card-sub">${t`클릭 연동`}</span></h3>
+              <div class="box warn">${t`왼쪽 그래프에서 파일을 클릭하면 해당 파일의 변경 이력 목록과 Diff 보기 버튼이 나타납니다.`}</div>
             </div>
           </div>
         </div>
@@ -972,7 +974,7 @@
 
       const chartEl = document.getElementById('periodChartList');
       if (!rankings.length) {
-        chartEl.innerHTML = '<div class="box warn">해당 기간에 기록된 파일 수정 이력이 없습니다. 다른 기간(30일 또는 전체)을 선택해 보세요.</div>';
+        chartEl.innerHTML = `<div class="box warn">${t`해당 기간에 기록된 파일 수정 이력이 없습니다. 다른 기간(30일 또는 전체)을 선택해 보세요.`}</div>`;
         return;
       }
 
@@ -983,7 +985,7 @@
         row.innerHTML = `
           <div class="bar-top">
             <span style="font-weight:700; word-break:break-all;">${idx + 1}. ${esc(item.path)}</span>
-            <span class="pill pill-info">${item.commits}회 수정 · +${item.added}/-${item.deleted}</span>
+            <span class="pill pill-info">${t`${item.commits}회 수정`} · +${item.added}/-${item.deleted}</span>
           </div>
           <div class="bar-track">
             <div class="bar-fill" style="width:${pct}%;"></div>
@@ -1001,9 +1003,9 @@
     }
 
     const SAFETY_RULES = [
-      '수정 전 기존 동작과 충돌할 부분 3줄 요약 후 승인 받기',
-      '수정 후 원인·해결·트레이드오프와 확인 질문 1개 제시하기',
-      '커밋 메시지에 [ISS-번호] 포함하기'
+      t`수정 전 기존 동작과 충돌할 부분 3줄 요약 후 승인 받기`,
+      t`수정 후 원인·해결·트레이드오프와 확인 질문 1개 제시하기`,
+      t`커밋 메시지에 [ISS-번호] 포함하기`
     ];
 
     // 에이전트에게 줄 지시서: 이 파일을 고친 이슈들의 원인 · 해결 · 주의사항을 붙입니다.
@@ -1011,11 +1013,11 @@
       const issuesMap = currentRepoData.issues || {};
       const context = (file.issue_ids || []).map(id => {
         const i = issuesMap[id] || { issue_id: id, title: id };
-        return `- [${i.issue_id}] ${i.title}: 원인=${i.why_summary || '미기록'} / 해결=${i.how_summary || '미기록'} / 주의=${i.tradeoff_summary || '미기록'}`;
-      }).join('\n') || '- 과거 기록된 이슈 없음';
-      return `[안전 작업 지시서 — ${file.path}]\n${intro}\n\n` +
-        `## 과거 이슈 맥락\n${context}\n\n` +
-        `## 규칙\n${SAFETY_RULES.map((rule, i) => `${i + 1}. ${rule}`).join('\n')}`;
+        return `${t`- [${i.issue_id}] ${i.title}: 원인=${i.why_summary || t`미기록`} / 해결=${i.how_summary || t`미기록`} / 주의=`}${i.tradeoff_summary || t`미기록`}`;
+      }).join('\n') || t`- 과거 기록된 이슈 없음`;
+      return `${t`[안전 작업 지시서 — ${file.path}]`}\n${intro}\n\n` +
+        `## ${t`과거 이슈 맥락`}\n${context}\n\n` +
+        `## ${t`규칙`}\n${SAFETY_RULES.map((rule, i) => `${i + 1}. ${rule}`).join('\n')}`;
     }
 
     // 같은 지시서를 이슈 탭과 같은 모양으로 그립니다: 과거 이슈마다 원인 · 해결 · 주의 상자 → 규칙.
@@ -1024,12 +1026,12 @@
       const issues = (file.issue_ids || []).map(id => issuesMap[id] || { issue_id: id, title: id });
       return issues.map(i => `
         <div class="guide-issue">
-          <button type="button" data-jump-issue="${esc(i.issue_id)}" title="이슈 열기">[${esc(i.issue_id)}] ${esc(i.title)}</button>
-          <div class="issue-body">${issueBodyHtml([['원인', i.why_summary], ['해결', i.how_summary], ['주의', i.tradeoff_summary]].map(([title, text]) => `## ${title}\n${text || ''}`).join('\n'), issuesMap)}</div>
+          <button type="button" data-jump-issue="${esc(i.issue_id)}" title="${t`이슈 열기`}">[${esc(i.issue_id)}] ${esc(i.title)}</button>
+          <div class="issue-body">${issueBodyHtml([[t`원인`, i.why_summary], [t`해결`, i.how_summary], [t`주의`, i.tradeoff_summary]].map(([title, text]) => `## ${title}\n${text || ''}`).join('\n'), issuesMap)}</div>
         </div>
       `).join('') + `
-        ${issues.length ? '' : '<div class="repo-meta" style="margin-top:14px;">과거 기록된 이슈가 없습니다.</div>'}
-        <div class="issue-body" style="margin-top:28px;">${issueBodyHtml(`## 규칙\n${SAFETY_RULES.map((rule, i) => `${i + 1}. ${rule}`).join('\n')}`, {})}</div>
+        ${issues.length ? '' : `<div class="repo-meta" style="margin-top:14px;">${t`과거 기록된 이슈가 없습니다.`}</div>`}
+        <div class="issue-body" style="margin-top:28px;">${issueBodyHtml(`## ${t`규칙`}\n${SAFETY_RULES.map((rule, i) => `${i + 1}. ${rule}`).join('\n')}`, {})}</div>
       `;
     }
 
@@ -1038,17 +1040,17 @@
       if (!panel) return;
       const historyList = periodItem.history || [];
       panel.innerHTML = `
-        <h3><span>${esc(periodItem.path)}</span><span class="pill pill-ok">${periodItem.commits}회 수정</span></h3>
-        <div class="repo-meta">선택 기간 변동: +${periodItem.added}/-${periodItem.deleted} (${periodItem.churn}줄) · 최근 수정 ${periodItem.last_modified}</div>
+        <h3><span>${esc(periodItem.path)}</span><span class="pill pill-ok">${t`${periodItem.commits}회 수정`}</span></h3>
+        <div class="repo-meta">${t`선택 기간 변동: +${periodItem.added}/-${periodItem.deleted} (${periodItem.churn}줄) · 최근 수정`} ${periodItem.last_modified}</div>
 
-        <div style="margin-top:12px; font-size:0.82rem; font-weight:700;">파일 변경 이력 (${historyList.length}건)</div>
+        <div style="margin-top:12px; font-size:0.82rem; font-weight:700;">${t`파일 변경 이력 (${historyList.length}건)`}</div>
         <div id="fileHistoryBox"></div>
         <div id="fileHistoryDiffBox"></div>
       `;
 
       const histBox = document.getElementById('fileHistoryBox');
       if (!historyList.length) {
-        histBox.innerHTML = '<div class="repo-meta">상세 커밋 이력이 없습니다.</div>';
+        histBox.innerHTML = `<div class="repo-meta">${t`상세 커밋 이력이 없습니다.`}</div>`;
       } else {
         historyList.forEach(h => {
           const div = document.createElement('div');
@@ -1083,7 +1085,7 @@
     async function fetchDiff(hash, filePath = '') {
       const query = filePath ? `?file_path=${encodeURIComponent(filePath)}` : '';
       try {
-        return (await api(`/api/repos/${currentRepoId}/commits/${hash}/diff${query}`)).diff || '변경 내역이 없습니다.';
+        return (await api(`/api/repos/${currentRepoId}/commits/${hash}/diff${query}`)).diff || t`변경 내역이 없습니다.`;
       } catch (err) {
         return err.message;
       }
@@ -1094,7 +1096,7 @@
       box.hidden = false;
       box.dataset.hash = hash;
       if (box.firstChild) box.classList.add('loading');
-      else renderCommitView(box, '커밋을 불러오는 중...');
+      else renderCommitView(box, t`커밋을 불러오는 중...`);
       const text = await fetchDiff(hash, filePath);
       if (box.dataset.hash !== hash) return;  // 그사이 다른 커밋을 눌렀으면 버립니다.
       box.classList.remove('loading');
@@ -1112,8 +1114,8 @@
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
           <h3 style="margin:0;"><span>[${esc(commitObj.hash)}] ${esc(commitObj.message)}</span></h3>
           <div style="display:flex; gap:6px;">
-            <button id="aiCommitBtn" class="ai sm" type="button">AI 브리핑 &amp; 확인 질문</button>
-            <button id="promoteIssueBtn" class="sec sm" type="button">이슈로 기록</button>
+            <button id="aiCommitBtn" class="ai sm" type="button">${t`AI 브리핑 &amp; 확인 질문`}</button>
+            <button id="promoteIssueBtn" class="sec sm" type="button">${t`이슈로 기록`}</button>
           </div>
         </div>
         <div id="aiCommitBox"></div>
@@ -1134,12 +1136,12 @@
 
     // ── AI 브리핑 ──
     const BRIEFING_PARTS = [
-      { key: 'why_summary', label: '근본 원인', field: 'ed_why' },
-      { key: 'how_summary', label: '해결 과정', field: 'ed_how' },
-      { key: 'tradeoff_summary', label: '트레이드오프 · 주의사항', field: 'ed_tradeoff' },
-      { key: 'quiz_question', label: '확인 질문' }
+      { key: 'why_summary', label: t`근본 원인`, field: 'ed_why' },
+      { key: 'how_summary', label: t`해결 과정`, field: 'ed_how' },
+      { key: 'tradeoff_summary', label: t`트레이드오프 · 주의사항`, field: 'ed_tradeoff' },
+      { key: 'quiz_question', label: t`확인 질문` }
     ];
-    const BRIEFING_MODES = { 'llm:gemini': 'Gemini', 'llm:openai': 'OpenAI', 'llm:claude': 'Claude', local_draft: '로컬 초안' };
+    const BRIEFING_MODES = { 'llm:gemini': 'Gemini', 'llm:openai': 'OpenAI', 'llm:claude': 'Claude', local_draft: t`로컬 초안` };
 
     // 굵게 · 코드 표시만 살리고 나머지는 글 그대로 보여 줍니다.
     const formatBriefing = (text) => esc(text)
@@ -1147,9 +1149,9 @@
       .replace(/`([^`\n]+)`/g, '<code>$1</code>');
 
     async function loadBriefing(box, request, editable = false) {
-      box.innerHTML = '<div class="box warn">AI 브리핑 생성 중...</div>';
+      box.innerHTML = `<div class="box warn">${t`AI 브리핑 생성 중...`}</div>`;
       try {
-        const data = await api(`/api/repos/${currentRepoId}/ai-briefing`, { method: 'POST', body: request });
+        const data = await api(`/api/repos/${currentRepoId}/ai-briefing`, { method: 'POST', body: { ...request, lang } });
         if (box.isConnected) renderBriefing(box, data, editable);
         return data;
       } catch (err) {
@@ -1162,16 +1164,16 @@
     function renderBriefing(box, data, editable = false) {
       const parts = BRIEFING_PARTS.filter(p => data[p.key]);
       const notes = [];
-      if (data.notice) notes.push(`${data.notice} — 로컬 초안을 대신 보여 줍니다.`);
-      if (data.mode === 'local_draft') notes.push('AI가 분석한 내용이 아니라 Diff의 줄 수만 보고 만든 초안입니다. 확인하고 고쳐 적어 주세요.');
-      if (!parts.length) notes.push('항목별로 나누지 못해 받은 글을 그대로 보여 줍니다.');
+      if (data.notice) notes.push(t`${data.notice} — 로컬 초안을 대신 보여 줍니다.`);
+      if (data.mode === 'local_draft') notes.push(t`AI가 분석한 내용이 아니라 Diff의 줄 수만 보고 만든 초안입니다. 확인하고 고쳐 적어 주세요.`);
+      if (!parts.length) notes.push(t`항목별로 나누지 못해 받은 글을 그대로 보여 줍니다.`);
       const canApply = editable && parts.some(p => p.field);
 
       box.innerHTML = `
         <div class="brief">
           <div class="brief-hd">
-            <span>AI 브리핑 · ${esc(BRIEFING_MODES[data.mode] || data.mode)}${data.commit_hash ? ` · 커밋 ${esc(data.commit_hash)}` : ''}</span>
-            ${canApply ? '<button type="button" class="ai sm" data-fill-all>빈 칸에 모두 넣기</button>' : ''}
+            <span>${t`AI 브리핑`} · ${esc(BRIEFING_MODES[data.mode] || data.mode)}${data.commit_hash ? ` · ${t`커밋`} ${esc(data.commit_hash)}` : ''}</span>
+            ${canApply ? `<button type="button" class="ai sm" data-fill-all>${t`빈 칸에 모두 넣기`}</button>` : ''}
           </div>
           ${notes.map(n => `<div class="brief-note">${esc(n)}</div>`).join('')}
           ${parts.map(p => `
@@ -1183,7 +1185,7 @@
               <div class="brief-text">${formatBriefing(data[p.key])}</div>
             </div>
           `).join('') || `<div class="brief-part"><div class="brief-text">${formatBriefing(data.raw_briefing)}</div></div>`}
-          ${parts.length && data.mode !== 'local_draft' ? `<details><summary>받은 글 전체 보기</summary><div class="brief-text">${esc(data.raw_briefing)}</div></details>` : ''}
+          ${parts.length && data.mode !== 'local_draft' ? `<details><summary>${t`받은 글 전체 보기`}</summary><div class="brief-text">${esc(data.raw_briefing)}</div></details>` : ''}
         </div>
       `;
       if (!canApply) return;
@@ -1196,7 +1198,7 @@
         targets.forEach(({ text, input, button }) => {
           const used = input.value.includes(text);
           button.disabled = used;
-          button.textContent = used ? '✓ 넣었음' : input.value.trim() ? '뒤에 덧붙이기' : '이 칸에 넣기';
+          button.textContent = used ? t`✓ 넣었음` : input.value.trim() ? t`뒤에 덧붙이기` : t`이 칸에 넣기`;
         });
         fillAll.disabled = !targets.some(t => !t.input.value.trim());
       };
@@ -1211,7 +1213,7 @@
         const empty = targets.filter(t => !t.input.value.trim());
         empty.forEach(fill);
         refresh();
-        showToast(`빈 칸 ${empty.length}곳에 넣었습니다. 내용을 확인한 뒤 저장해 주세요.`, 'ok');
+        showToast(t`빈 칸 ${empty.length}곳에 넣었습니다. 내용을 확인한 뒤 저장해 주세요.`, 'ok');
       });
       refresh();
     }
@@ -1257,7 +1259,7 @@
 
     async function renderPullsTab(wrap) {
       const repoId = currentRepoId;
-      wrap.innerHTML = '<div class="card"><div class="repo-meta">GitHub에서 PR을 불러오는 중...</div></div>';
+      wrap.innerHTML = `<div class="card"><div class="repo-meta">${t`GitHub에서 PR을 불러오는 중...`}</div></div>`;
       const loading = wrap.firstElementChild;
       let pulls;
       try {
@@ -1274,13 +1276,13 @@
       wrap.innerHTML = `
         <div class="tab-split">
           <div class="card">
-            <h3><span>PR 목록</span><button id="reloadPullsBtn" class="sec sm" type="button">다시 불러오기</button></h3>
-            <div class="scope-tabs" role="group" aria-label="PR 상태로 나눠 보기">
+            <h3><span>${t`PR 목록`}</span><button id="reloadPullsBtn" class="sec sm" type="button">${t`다시 불러오기`}</button></h3>
+            <div class="scope-tabs" role="group" aria-label="${t`PR 상태로 나눠 보기`}">
               ${Object.entries(PULL_SCOPES).map(([key, label]) => `
                 <button type="button" class="scope-tab" data-pull-scope="${key}">${label} ${pulls.filter(p => inPullScope(p, key)).length}</button>
               `).join('')}
             </div>
-            <input id="pullFilterInput" placeholder="번호, 제목, 브랜치, 작성자 검색..." />
+            <input id="pullFilterInput" placeholder="${t`번호, 제목, 브랜치, 작성자 검색...`}" />
             <div class="nav-scroll" id="pullNavList"></div>
           </div>
           <div class="card sticky-detail" id="pullDetailCard"></div>
@@ -1306,7 +1308,7 @@
             </div>
             ${pullPill(p)}
           </div>
-        `).join('') || '<div class="repo-meta">조건에 맞는 PR이 없습니다.</div>';
+        `).join('') || `<div class="repo-meta">${t`조건에 맞는 PR이 없습니다.`}</div>`;
         const open = (row) => {
           listEl.querySelectorAll('.row').forEach(r => r.classList.toggle('selected', r === row));
           renderPullDetail(repoId, Number(row.dataset.pull));
@@ -1321,7 +1323,7 @@
         }
         const panel = document.getElementById('pullDetailCard');
         panel.dataset.number = '';
-        panel.innerHTML = '<div class="repo-meta">표시할 PR이 없습니다.</div>';
+        panel.innerHTML = `<div class="repo-meta">${t`표시할 PR이 없습니다.`}</div>`;
       };
 
       wrap.querySelectorAll('[data-pull-scope]').forEach(b => b.addEventListener('click', () => {
@@ -1337,7 +1339,7 @@
     async function renderPullDetail(repoId, number) {
       const panel = document.getElementById('pullDetailCard');
       panel.dataset.number = number;
-      panel.innerHTML = `<div class="repo-meta">#${number} 불러오는 중...</div>`;
+      panel.innerHTML = `<div class="repo-meta">${t`#${number} 불러오는 중...`}</div>`;
       const isCurrent = () => panel.isConnected && panel.dataset.number === String(number);
       let pr;
       try {
@@ -1348,37 +1350,37 @@
       }
       if (!isCurrent()) return;
 
-      const REVIEW = { APPROVED: '승인', CHANGES_REQUESTED: '변경 요청', COMMENTED: '의견', DISMISSED: '취소됨', PENDING: '작성 중' };
+      const REVIEW = { APPROVED: t`승인`, CHANGES_REQUESTED: t`변경 요청`, COMMENTED: t`의견`, DISMISSED: t`취소됨`, PENDING: t`작성 중` };
       const issuesMap = currentRepoData.issues || {};
       const isOpen = pr.state === 'open' || pr.state === 'draft';
       const facts = [
         `${esc(pr.head)} → ${esc(pr.base)}`,
         `${esc(pr.author)}`,
-        `올림 ${fmtTime(pr.created_at)}`,
-        pr.merged_at ? `머지 ${fmtTime(pr.merged_at)}` : (pr.closed_at ? `닫음 ${fmtTime(pr.closed_at)}` : ''),
-        pr.comment_count ? `댓글 ${pr.comment_count}건` : ''
+        `${t`올림`} ${fmtTime(pr.created_at)}`,
+        pr.merged_at ? `${t`머지`} ${fmtTime(pr.merged_at)}` : (pr.closed_at ? `${t`닫음`} ${fmtTime(pr.closed_at)}` : ''),
+        pr.comment_count ? t`댓글 ${pr.comment_count}건` : ''
       ].filter(Boolean);
 
       panel.innerHTML = `
         <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px;">
           <h3 style="margin:0; justify-content:flex-start; gap:8px;">${pullPill(pr)}<span>#${pr.number} ${esc(pr.title)}</span></h3>
-          <a class="btn-link sec sm" style="flex-shrink:0;" href="${esc(pr.url)}" target="_blank" rel="noopener">GitHub에서 열기</a>
+          <a class="btn-link sec sm" style="flex-shrink:0;" href="${esc(pr.url)}" target="_blank" rel="noopener">${t`GitHub에서 열기`}</a>
         </div>
         <div class="repo-meta" style="margin-top:6px;">${facts.join(' · ')}</div>
-        <div class="repo-meta">리뷰: ${pr.reviews.length ? pr.reviews.map(r => `${esc(r.user)} ${REVIEW[r.state] || esc(r.state)}`).join(', ') : '아직 없음'}${isOpen && pr.mergeable === false ? ' · <b class="num-del">충돌 있음 — 머지 전에 해결 필요</b>' : ''}</div>
+        <div class="repo-meta">${t`리뷰:`} ${pr.reviews.length ? pr.reviews.map(r => `${esc(r.user)} ${REVIEW[r.state] || esc(r.state)}`).join(', ') : t`아직 없음`}${isOpen && pr.mergeable === false ? ` · <b class="num-del">${t`충돌 있음 — 머지 전에 해결 필요`}</b>` : ''}</div>
 
-        ${pr.body.trim() ? `<div class="box pull-body">${esc(pr.body.trim())}</div>` : '<div class="repo-meta" style="margin-top:10px;">설명이 없습니다.</div>'}
+        ${pr.body.trim() ? `<div class="box pull-body">${esc(pr.body.trim())}</div>` : `<div class="repo-meta" style="margin-top:10px;">${t`설명이 없습니다.`}</div>`}
 
         ${pr.issues.length ? `
-          <div class="issue-section">언급된 이슈 (${pr.issues.length}건)</div>
+          <div class="issue-section">${t`언급된 이슈 (${pr.issues.length}건)`}</div>
           <div class="conn-list">
             ${pr.issues.map(id => issuesMap[id]
               ? `<span class="conn-chip" data-pull-issue="${esc(id)}"><b>[${esc(id)}]</b> ${esc(issuesMap[id].title)} · ${esc(statusLabel(issuesMap[id]))}</span>`
-              : `<span class="conn-chip" style="cursor:default;"><b>[${esc(id)}]</b> 이 브랜치에는 없는 이슈</span>`).join('')}
+              : `<span class="conn-chip" style="cursor:default;"><b>[${esc(id)}]</b> ${t`이 브랜치에는 없는 이슈`}</span>`).join('')}
           </div>
         ` : ''}
 
-        <div class="issue-section">커밋 (${pr.commit_count}건)</div>
+        <div class="issue-section">${t`커밋 (${pr.commit_count}건)`}</div>
         <div class="issue-commits">
           ${pr.commits.map((c, i) => `
             <div class="row" data-commit-idx="${i}">
@@ -1391,14 +1393,14 @@
         </div>
         <div id="pullCommitBox" hidden></div>
 
-        <div class="issue-section">바뀐 파일 (${pr.file_count}개 · <span class="num-add">+${pr.additions}</span> <span class="num-del">−${pr.deletions}</span>)</div>
+        <div class="issue-section">${t`바뀐 파일 (${pr.file_count}개`} · <span class="num-add">+${pr.additions}</span> <span class="num-del">−${pr.deletions}</span>)</div>
         ${pr.files.map((f, i) => `
           <details class="cf-file" data-file-idx="${i}">
             <summary>${pathHtml(f.path)}${FILE_STATE_LABELS[f.status] ? `<span class="cf-note">${FILE_STATE_LABELS[f.status]}</span>` : ''}${countsHtml({ added: f.additions, deleted: f.deletions })}</summary>
             <div class="diff-lines"></div>
           </details>
         `).join('')}
-        ${pr.files.length < pr.file_count ? `<div class="repo-meta" style="margin-top:6px;">파일이 많아 ${pr.files.length}개만 표시했습니다. 나머지는 GitHub에서 확인해 주세요.</div>` : ''}
+        ${pr.files.length < pr.file_count ? `<div class="repo-meta" style="margin-top:6px;">${t`파일이 많아 ${pr.files.length}개만 표시했습니다. 나머지는 GitHub에서 확인해 주세요.`}</div>` : ''}
       `;
 
       bindCommitList(panel, pr.commits, document.getElementById('pullCommitBox'));
@@ -1412,8 +1414,8 @@
         const f = pr.files[Number(el.dataset.fileIdx)];
         const note = (text) => `<div class="dl hunk"><span>${text}</span></div>`;
         lines.innerHTML = f.patch
-          ? diffLinesHtml(f.patch.split('\n')) + (f.truncated ? note('길어서 이하 생략 — GitHub에서 확인해 주세요.') : '')
-          : note('표시할 Diff가 없습니다 (이미지 같은 파일이거나 너무 큰 변경).');
+          ? diffLinesHtml(f.patch.split('\n')) + (f.truncated ? note(t`길어서 이하 생략 — GitHub에서 확인해 주세요.`) : '')
+          : note(t`표시할 Diff가 없습니다 (이미지 같은 파일이거나 너무 큰 변경).`);
       }));
     }
 
@@ -1425,11 +1427,12 @@
       } catch (_) { /* 서버를 다시 켜기 전이면 이 주소가 없습니다. */ }
       if (!box.isConnected) return;   // 그사이 다른 이슈를 골랐음
       if (!body.trim()) {
-        body = [['원인', iss.why_summary], ['해결', iss.how_summary], ['주의할 점', iss.tradeoff_summary]]
+        body = [[t`원인`, iss.why_summary], [t`해결`, iss.how_summary], [t`주의할 점`, iss.tradeoff_summary]]
           .filter(([, text]) => text).map(([title, text]) => `## ${title}\n${text}`).join('\n\n');
       }
       const issuesMap = currentRepoData.issues || {};
-      box.innerHTML = issueBodyHtml(body, issuesMap) || '<div class="repo-meta" style="padding:14px 0;">아직 적은 내용이 없습니다. \'이해 정리\'에서 원인과 해결을 적을 수 있습니다.</div>';
+      body = body.replace(/\(길어서 이하 생략\)$/, tMsg);
+      box.innerHTML = issueBodyHtml(body, issuesMap) || `<div class="repo-meta" style="padding:14px 0;">${t`아직 적은 내용이 없습니다. '이해 정리'에서 원인과 해결을 적을 수 있습니다.`}</div>`;
       box.querySelectorAll('[data-issue]').forEach(b => b.addEventListener('click', () => renderActiveTab(b.dataset.issue)));
     }
 
@@ -1441,7 +1444,7 @@
       if (!iss || iss.issue_id !== selectedIssueId) issueDetailTab = 'body';
       selectedIssueId = iss ? iss.issue_id : '';
       if (!iss) {
-        panel.innerHTML = '<div class="repo-meta">표시할 이슈가 없습니다.</div>';
+        panel.innerHTML = `<div class="repo-meta">${t`표시할 이슈가 없습니다.`}</div>`;
         return;
       }
       const commits = iss.commits || [];
@@ -1450,22 +1453,22 @@
 
       const commitTag = (c) => {
         const tags = [];
-        if (c.closes) tags.push('<span class="pill pill-ok">이슈를 닫은 커밋</span>');
-        if (c.code_file_count) tags.push(`<span class="pill pill-info">코드 ${c.code_file_count}개</span>`);
-        else if (c.file_count) tags.push('<span class="pill">문서만</span>');
+        if (c.closes) tags.push(`<span class="pill pill-ok">${t`이슈를 닫은 커밋`}</span>`);
+        if (c.code_file_count) tags.push(`<span class="pill pill-info">${t`코드 ${c.code_file_count}개`}</span>`);
+        else if (c.file_count) tags.push(`<span class="pill">${t`문서만`}</span>`);
         return tags.join(' ');
       };
 
       panel.innerHTML = `
         <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px;">
           <h3 style="margin:0;"><span>[${esc(iss.issue_id)}] ${esc(iss.title)}</span></h3>
-          <button id="openUnderstandingBtn" class="${iss.verified ? 'ok' : 'sec'} sm" type="button" style="flex-shrink:0;">${iss.verified ? '✓ 이해 정리' : '이해 정리'}</button>
+          <button id="openUnderstandingBtn" class="${iss.verified ? 'ok' : 'sec'} sm" type="button" style="flex-shrink:0;">${iss.verified ? t`✓ 이해 정리` : t`이해 정리`}</button>
         </div>
-        <div class="repo-meta" style="margin-top:6px;">상태: ${esc(statusLabel(iss))} · 기능: ${esc(iss.feature || 'unassigned')}${iss.doc_path && !iss.doc_path.startsWith('(GitHub') ? ` · ${iss.doc_path.endsWith('.md') ? codeLinkHtml(currentRepoMeta, iss.doc_path) : esc(iss.doc_path)}` : ''}${iss.github_url ? ` · ${githubIssueHtml(currentRepoMeta, iss)}` : ''}</div>
+        <div class="repo-meta" style="margin-top:6px;">${t`상태: ${esc(statusLabel(iss))} · 기능:`} ${esc(iss.feature || 'unassigned')}${iss.doc_path && !iss.doc_path.startsWith('(GitHub') ? ` · ${iss.doc_path.endsWith('.md') ? codeLinkHtml(currentRepoMeta, iss.doc_path) : esc(iss.doc_path)}` : ''}${iss.github_url ? ` · ${githubIssueHtml(currentRepoMeta, iss)}` : ''}</div>
 
-        ${detailTabsHtml([['body', '내용'], ['commits', `연결된 커밋 ${commits.length}`], ['links', `연결된 이슈 ${connections.length}`]], issueDetailTab, '이슈에서 볼 것')}
+        ${detailTabsHtml([['body', t`내용`], ['commits', `${t`연결된 커밋`} ${commits.length}`], ['links', `${t`연결된 이슈`} ${connections.length}`]], issueDetailTab, t`이슈에서 볼 것`)}
 
-        <div class="issue-body" data-detail-pane="body"><div class="repo-meta" style="padding:14px 0;">내용을 불러오는 중...</div></div>
+        <div class="issue-body" data-detail-pane="body"><div class="repo-meta" style="padding:14px 0;">${t`내용을 불러오는 중...`}</div></div>
 
         <div data-detail-pane="commits">
         ${commits.length ? `
@@ -1481,13 +1484,13 @@
             `).join('')}
           </div>
           <div id="issueCommitBox"></div>
-        ` : '<div class="repo-meta" style="margin-top:6px;">아직 연결된 커밋이 없습니다. 커밋 제목에 이슈 번호를 넣거나 이슈 문서의 commits: 에 해시를 적으면 여기에 나옵니다.</div>'}
+        ` : `<div class="repo-meta" style="margin-top:6px;">${t`아직 연결된 커밋이 없습니다. 커밋 제목에 이슈 번호를 넣거나 이슈 문서의 commits: 에 해시를 적으면 여기에 나옵니다.`}</div>`}
         </div>
 
         <div class="conn-list" id="issueConnChips" data-detail-pane="links">
           ${connections.length ? connections.map(cn => `
             <span class="conn-chip" data-jump-issue="${esc(cn.target_id)}"><b>[${esc(cn.target_id)}]</b> ${esc((issuesMap[cn.target_id] || {}).title)} · ${esc(cn.reasons.join(', '))}</span>
-          `).join('') : '<span class="repo-meta">연결된 다른 이슈가 아직 없습니다.</span>'}
+          `).join('') : `<span class="repo-meta">${t`연결된 다른 이슈가 아직 없습니다.`}</span>`}
         </div>
       `;
 
@@ -1519,7 +1522,7 @@
 
     // iss 가 null 이면 새 이슈를 적는 팝업. draft 로 제목과 AI 브리핑을 미리 채울 수 있습니다.
     function openUnderstandingModal(iss, draft = {}) {
-      document.getElementById('understandingTitle').textContent = iss ? `[${iss.issue_id}] 이해 정리` : '새 이슈 기록';
+      document.getElementById('understandingTitle').textContent = iss ? t`[${iss.issue_id}] 이해 정리` : t`새 이슈 기록`;
       renderIssueEditor(iss, document.getElementById('understandingBody'), draft);
       document.getElementById('understandingModal').classList.add('open');
     }
@@ -1532,30 +1535,30 @@
 
       panel.innerHTML = `
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-          <h3 style="margin:0;"><span class="card-sub">${iss ? esc(iss.title) : '제목만 적어도 저장할 수 있습니다'}</span></h3>
+          <h3 style="margin:0;"><span class="card-sub">${iss ? esc(iss.title) : t`제목만 적어도 저장할 수 있습니다`}</span></h3>
           <div style="display:flex; gap:6px;">
-            <button id="aiFillBtn" class="ai sm" type="button">AI 브리핑·확인 질문</button>
-            ${iss ? `<button id="quickVerifyBtn" class="${isVerified ? 'ok' : 'sec'} sm" type="button">${isVerified ? '✓ 이해완료 서명됨' : '이해완료 서명'}</button>` : ''}
+            <button id="aiFillBtn" class="ai sm" type="button">${t`AI 브리핑·확인 질문`}</button>
+            ${iss ? `<button id="quickVerifyBtn" class="${isVerified ? 'ok' : 'sec'} sm" type="button">${isVerified ? t`✓ 이해완료 서명됨` : t`이해완료 서명`}</button>` : ''}
           </div>
         </div>
         <div id="briefingArea"></div>
-        <label for="ed_id">이슈 ID (비우면 자동 채번)</label>
-        <input id="ed_id" value="${esc(iss ? iss.issue_id : '')}" ${iss ? 'readonly' : ''} placeholder="예: ISS-001" />
-        <label for="ed_title">제목</label>
-        <input id="ed_title" value="${esc(iss ? iss.title : draft.title)}" placeholder="이슈 또는 피쳐 제목" />
-        <label for="ed_files">관련 파일 (쉼표로 구분)</label>
-        <input id="ed_files" value="${esc(((iss && iss.mentioned_files) || []).join(', '))}" placeholder="예: app.py, static/index.html" />
-        <label for="ed_why">1. 근본 원인 (Why — 왜 발생했는지)</label>
+        <label for="ed_id">${t`이슈 ID (비우면 자동 채번)`}</label>
+        <input id="ed_id" value="${esc(iss ? iss.issue_id : '')}" ${iss ? 'readonly' : ''} placeholder="${t`예: ISS-001`}" />
+        <label for="ed_title">${t`제목`}</label>
+        <input id="ed_title" value="${esc(iss ? iss.title : draft.title)}" placeholder="${t`이슈 또는 피쳐 제목`}" />
+        <label for="ed_files">${t`관련 파일 (쉼표로 구분)`}</label>
+        <input id="ed_files" value="${esc(((iss && iss.mentioned_files) || []).join(', '))}" placeholder="${t`예: app.py, static/index.html`}" />
+        <label for="ed_why">${t`1. 근본 원인 (Why — 왜 발생했는지)`}</label>
         <textarea id="ed_why">${noteText('why_summary')}</textarea>
-        <label for="ed_how">2. 해결 과정 (How — 어떻게 고쳤는지)</label>
+        <label for="ed_how">${t`2. 해결 과정 (How — 어떻게 고쳤는지)`}</label>
         <textarea id="ed_how">${noteText('how_summary')}</textarea>
-        <label for="ed_tradeoff">3. 트레이드오프 및 주의사항 (Trade-off — 다음 작업 시 조심할 점)</label>
+        <label for="ed_tradeoff">${t`3. 트레이드오프 및 주의사항 (Trade-off — 다음 작업 시 조심할 점)`}</label>
         <textarea id="ed_tradeoff">${noteText('tradeoff_summary')}</textarea>
         <label style="display:flex; align-items:center; gap:8px; color:var(--text); cursor:pointer;">
           <input id="ed_verified" type="checkbox" style="width:auto; margin:0;" ${isVerified ? 'checked' : ''} />
-          원인과 해결 과정을 직접 확인하고 이해했습니다 (Human Verified)
+          ${t`원인과 해결 과정을 직접 확인하고 이해했습니다 (Human Verified)`}
         </label>
-        <button id="saveEdBtn" class="full-btn" type="button">저장 및 반영</button>
+        <button id="saveEdBtn" class="full-btn" type="button">${t`저장 및 반영`}</button>
       `;
       panel.scrollTop = 0;
       panel.querySelectorAll('textarea').forEach(fitTextarea);
@@ -1569,13 +1572,13 @@
       if (iss) onClick(document.getElementById('quickVerifyBtn'), async () => {
         await api(`/api/repos/${currentRepoId}/issues/${encodeURIComponent(iss.issue_id)}/verify?verified=${!isVerified}`, { method: 'POST' });
         closeUnderstandingModal();
-        showToast(`${iss.issue_id} 이해완료 서명을 ${isVerified ? '취소' : '저장'}했습니다.`, 'ok');
+        showToast(isVerified ? t`${iss.issue_id} 이해완료 서명을 취소했습니다.` : t`${iss.issue_id} 이해완료 서명을 저장했습니다.`, 'ok');
         await selectRepo(currentRepoId, iss.issue_id);
       });
 
       onClick(document.getElementById('saveEdBtn'), async () => {
         if (!val('ed_title')) {
-          showToast('제목을 적어 주세요.', 'warn');
+          showToast(t`제목을 적어 주세요.`, 'warn');
           document.getElementById('ed_title').focus();
           return;
         }
@@ -1596,8 +1599,8 @@
         });
         closeUnderstandingModal();
         const kept = BRIEFING_PARTS.filter(p => saved.skipped_sections.includes(p.key)).map(p => p.label);
-        if (kept.length) showToast(`${saved.issue_id} 저장했습니다. 문서의 '${kept.join("', '")}' 절은 화면에 다 보이지 않을 만큼 길어, 문서 파일은 그대로 두고 앱에만 저장했습니다.`, 'warn');
-        else showToast(`${saved.issue_id} 저장했습니다.`, 'ok');
+        if (kept.length) showToast(t`${saved.issue_id} 저장했습니다. 문서의 '${kept.join("', '")}' 절은 화면에 다 보이지 않을 만큼 길어, 문서 파일은 그대로 두고 앱에만 저장했습니다.`, 'warn');
+        else showToast(t`${saved.issue_id} 저장했습니다.`, 'ok');
         if (!iss) activeTab = 'issues';
         await selectRepo(currentRepoId, saved.issue_id);
       });
@@ -1606,7 +1609,7 @@
     function renderFilePrompt(fileObj) {
       const panel = document.getElementById('fileDetailCard');
       if (!panel) return;
-      const intro = `이 파일은 이슈 ${fileObj.issue_count}건, 커밋 ${fileObj.commit_count}회 기록 파일입니다.`;
+      const intro = t`이 파일은 이슈 ${fileObj.issue_count}건, 커밋 ${fileObj.commit_count}회 기록 파일입니다.`;
 
       const issuesMap = currentRepoData.issues || {};
       const issueIds = fileObj.issue_ids || [];
@@ -1615,11 +1618,11 @@
       panel.innerHTML = `
         <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px;">
           <h3 style="margin:0; overflow-wrap:anywhere;"><span>${esc(fileObj.path)}</span></h3>
-          <button id="copyGuideBtn" class="sec sm" type="button" style="flex-shrink:0;">안전 지시서 복사</button>
+          <button id="copyGuideBtn" class="sec sm" type="button" style="flex-shrink:0;">${t`안전 지시서 복사`}</button>
         </div>
-        <div class="repo-meta" style="margin-top:6px;">이슈 ${fileObj.issue_count}건 · 커밋 ${fileObj.commit_count}회 · 최근 수정 ${esc(fileObj.last_modified)} · ${codeLinkHtml(currentRepoMeta, fileObj.path)}</div>
+        <div class="repo-meta" style="margin-top:6px;">${t`이슈 ${fileObj.issue_count}건 · 커밋 ${fileObj.commit_count}회 · 최근 수정`} ${esc(fileObj.last_modified)} · ${codeLinkHtml(currentRepoMeta, fileObj.path)}</div>
 
-        ${detailTabsHtml([['guide', '안전 지시서'], ['commits', `최근 커밋 ${commits.length}`], ['links', `관련 이슈 ${issueIds.length}`]], 'guide', '파일에서 볼 것')}
+        ${detailTabsHtml([['guide', t`안전 지시서`], ['commits', `${t`최근 커밋`} ${commits.length}`], ['links', `${t`관련 이슈`} ${issueIds.length}`]], 'guide', t`파일에서 볼 것`)}
 
         <div data-detail-pane="guide">${safetyGuideHtml(fileObj)}</div>
 
@@ -1636,13 +1639,13 @@
             `).join('')}
           </div>
           <div id="fileCommitBox"></div>
-        ` : '<div class="repo-meta" style="margin-top:6px;">최근 기록에서 이 파일을 고친 커밋이 없습니다.</div>'}
+        ` : `<div class="repo-meta" style="margin-top:6px;">${t`최근 기록에서 이 파일을 고친 커밋이 없습니다.`}</div>`}
         </div>
 
         <div class="conn-list" data-detail-pane="links">
           ${issueIds.map(id => `
             <span class="conn-chip" data-jump-issue="${esc(id)}"><b>[${esc(id)}]</b> ${issuesMap[id] ? `${esc(issuesMap[id].title)} · ${esc(statusLabel(issuesMap[id]))}` : ''}</span>
-          `).join('') || '<span class="repo-meta">이 파일과 연결된 이슈가 없습니다.</span>'}
+          `).join('') || `<span class="repo-meta">${t`이 파일과 연결된 이슈가 없습니다.`}</span>`}
         </div>
       `;
 

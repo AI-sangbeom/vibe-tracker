@@ -1,5 +1,7 @@
 /* 모든 화면이 함께 쓰는 함수. 각 HTML 의 스크립트보다 먼저 읽습니다. */
 
+translatePage();   // HTML 에 적힌 글. 이슈 제목 같은 내용이 들어가기 전에 바꿉니다 (i18n.js).
+
 const DONE_STATUSES = ['closed', 'done', '완료', 'resolved', '취소'];  // tracker/config.py 의 DONE_STATUSES 와 같게
 const LAST_REPO_KEY = 'vibe_tracker_last_repo';   // 마지막으로 본 저장소. 주소에 저장소가 없으면 이것을 엽니다.
 
@@ -7,7 +9,7 @@ const $ = (id) => document.getElementById(id);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const isClosedIssue = (iss) => DONE_STATUSES.includes((iss || {}).status);
 const isSyncing = (repo) => ['syncing', 'pending'].includes(repo.status);
-const statusLabel = (iss) => iss.status === 'undocumented' ? '문서 미작성' : iss.status;
+const statusLabel = (iss) => iss.status === 'undocumented' ? t`문서 미작성` : tMsg(iss.status);
 
 // 브라우저에 저장한 값. 저장이 막힌 브라우저에서도 화면은 그대로 쓸 수 있습니다.
 function readStore(key, fallback = null) {
@@ -41,14 +43,14 @@ function codeLinkHtml(repo, path, line = 0) {
   if (!url) return esc(path);
   // 화살표만 다음 줄로 떨어지지 않게 파일 이름과 묶습니다.
   const cut = path.lastIndexOf('/') + 1;
-  return `<a class="code-link" href="${esc(url)}" target="_blank" rel="noopener" title="GitHub에서 열기">${esc(path.slice(0, cut))}<span class="file">${esc(path.slice(cut))}<span aria-hidden="true"> ↗</span></span></a>`;
+  return `<a class="code-link" href="${esc(url)}" target="_blank" rel="noopener" title="${t`GitHub에서 열기`}">${esc(path.slice(0, cut))}<span class="file">${esc(path.slice(cut))}<span aria-hidden="true"> ↗</span></span></a>`;
 }
 
 // 이슈의 GitHub 링크. 동기화하는 브랜치와 다른 브랜치의 이슈면 그 이름도 적습니다.
 function githubIssueHtml(repo, iss) {
   if (!iss.github_url) return '';
-  const other = iss.github_branch && !isClosedIssue(iss) && iss.github_branch !== repo.branch ? ` (${esc(iss.github_branch)} 브랜치)` : '';
-  return `<a class="code-link" href="${esc(iss.github_url)}" target="_blank" rel="noopener" title="GitHub에서 열기">GitHub #${esc(iss.github_number)}<span aria-hidden="true"> ↗</span></a>${other}`;
+  const other = iss.github_branch && !isClosedIssue(iss) && iss.github_branch !== repo.branch ? ` ${t`(${esc(iss.github_branch)} 브랜치)`}` : '';
+  return `<a class="code-link" href="${esc(iss.github_url)}" target="_blank" rel="noopener" title="${t`GitHub에서 열기`}">GitHub #${esc(iss.github_number)}<span aria-hidden="true"> ↗</span></a>${other}`;
 }
 
 // 저장소의 내용이 바뀌었는지 보는 값. GitHub 이슈는 새 커밋이 없어도 바뀝니다.
@@ -65,16 +67,16 @@ async function api(path, { method = 'GET', body } = {}) {
       body: body === undefined ? undefined : JSON.stringify(body)
     });
   } catch (_) {
-    throw new Error('서버에 연결하지 못했습니다. 서버가 켜져 있는지 확인해 주세요.');
+    throw new Error(t`서버에 연결하지 못했습니다. 서버가 켜져 있는지 확인해 주세요.`);
   }
   const data = await res.json().catch(() => null);
   if (!res.ok) {
     const detail = data && data.detail;
-    const err = new Error(typeof detail === 'string' && detail ? detail : `요청을 처리하지 못했습니다 (${res.status}).`);
+    const err = new Error(typeof detail === 'string' && detail ? tMsg(detail) : t`요청을 처리하지 못했습니다 (${res.status}).`);
     err.status = res.status;
     throw err;
   }
-  return data;
+  return translateReply(data);
 }
 
 // 화면을 막지 않는 알림. type: info · ok · warn · error (오류는 더 오래 보입니다)
@@ -93,7 +95,7 @@ function showToast(message, type = 'info') {
   text.textContent = message;
   const close = document.createElement('button');
   close.type = 'button';
-  close.setAttribute('aria-label', '알림 닫기');
+  close.setAttribute('aria-label', t`알림 닫기`);
   close.textContent = '×';
   close.addEventListener('click', () => toast.remove());
   toast.append(text, close);
@@ -140,7 +142,7 @@ async function copyText(text) {
     copied = document.execCommand('copy');
     ta.remove();
   }
-  showToast(copied ? '클립보드에 복사했습니다.' : '복사하지 못했습니다. 내용을 직접 선택해 복사해 주세요.', copied ? 'ok' : 'error');
+  showToast(copied ? t`클립보드에 복사했습니다.` : t`복사하지 못했습니다. 내용을 직접 선택해 복사해 주세요.`, copied ? 'ok' : 'error');
 }
 
 /* 나란히 놓인 버튼 중 하나를 고르는 칸에 움직이는 강조 상자를 깝니다. 고른 버튼의 .active 만 바꾸면 상자가 따라갑니다.
@@ -191,7 +193,7 @@ function confirmDanger({ title, bodyHtml, confirmText }) {
         <h2>${esc(title)}</h2>
         <div class="confirm-body">${bodyHtml}</div>
         <div class="confirm-buttons">
-          <button value="" autofocus>취소</button>
+          <button value="" autofocus>${t`취소`}</button>
           <button value="ok" class="danger">${esc(confirmText)}</button>
         </div>
       </form>`;

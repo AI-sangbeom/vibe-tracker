@@ -13,7 +13,7 @@ Pick an issue to see its commit diffs and pull requests, or ask for an AI briefi
 
 ![Feature map of a demo repository: areas and features with open and closed issue counts](docs/images/feature-map.webp)
 
-The user interface is in Korean. The **[guide](docs/guide.md)** explains each screen in English, with screenshots.
+The user interface is in Korean and English; switch at the top right. The **[guide](docs/guide.md)** explains each screen, with screenshots.
 
 ## Pages
 
@@ -46,9 +46,9 @@ On start, the terminal prints the address to open, plus the password that other 
 1. Register a repository from the page. Enter one of:
    - a Git URL (`https://…` or `git@…`): the app clones it into the data folder.
    - a local folder path (a folder with `.git`): the app reads that folder in place, without cloning.
-2. For private repositories or to see pull requests, add a GitHub token in the repository's branch and token settings (**브랜치 · Token 설정**).
+2. For private repositories or to see pull requests, add a GitHub token in the repository's branch and token settings (**Branch & token settings**).
    The token needs read access to Contents, Issues and Pull requests.
-3. Repositories sync automatically every 5 minutes. To sync one right away, open **브랜치 · Token 설정** on the work details page and press **브랜치 전환 & 동기화**.
+3. Repositories sync automatically every 5 minutes. To sync one right away, open **Branch & token settings** on the work details page and press **Switch branch & sync**.
    Issues come from GitHub Issues with the `이슈 기록` label and an `[ISS-<number>]` title, so issues made on other branches show up too.
    When GitHub can't be read, the app shows the issue files of the synced branch and says why in the sidebar.
 4. A repository without feature docs has two options:

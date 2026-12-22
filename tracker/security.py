@@ -175,7 +175,7 @@ async def require_password_from_other_pcs(request: Request, call_next):
         if secrets.compare_digest(given, get_access_password().encode("utf-8")):
             return await call_next(request)
     return Response(
-        "비밀번호가 필요합니다.",
+        "비밀번호가 필요합니다. / Password required.",
         status_code=401,
         headers={"WWW-Authenticate": 'Basic realm="Vibe Tracker", charset="UTF-8"'},
         media_type="text/plain; charset=utf-8",

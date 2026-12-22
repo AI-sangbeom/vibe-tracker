@@ -1,25 +1,32 @@
-/* 모든 화면이 함께 쓰는 맨 위 줄: 사이드바 여닫기 · 화면 탭 · 테마 변경.
-   <header id="topbar" data-page="/workflow"></header> 바로 다음에서 읽습니다 (늦게 그리면 화면이 밀려 보입니다). theme.js 가 먼저 있어야 합니다. */
+/* 모든 화면이 함께 쓰는 맨 위 줄: 사이드바 여닫기 · 화면 탭 · 언어 · 테마 변경.
+   <header id="topbar" data-page="/workflow"></header> 바로 다음에서 읽습니다 (늦게 그리면 화면이 밀려 보입니다). theme.js 와 i18n.js 가 먼저 있어야 합니다. */
 
-const PAGES = [['/', '기능 맵'], ['/workflow', '워크플로 맵'], ['/mindmap', '이슈 맵'], ['/workspace', '작업 상세']];
+const PAGES = [['/', t`기능 맵`], ['/workflow', t`워크플로 맵`], ['/mindmap', t`이슈 맵`], ['/workspace', t`작업 상세`]];
 // [이름, 표시할 글, 바탕색, 강조색]
 const STYLE_CHOICES = [
-  ['linear', 'Linear 톤', '#141722', '#818cf8'], ['github', 'GitHub 톤', '#161b22', '#58a6ff'],
-  ['sentry', 'Sentry 톤', '#19152b', '#ec4899'], ['light', '밝은 톤', '#ffffff', '#2563eb']
+  ['linear', t`Linear 톤`, '#141722', '#818cf8'], ['github', t`GitHub 톤`, '#161b22', '#58a6ff'],
+  ['sentry', t`Sentry 톤`, '#19152b', '#ec4899'], ['light', t`밝은 톤`, '#ffffff', '#2563eb']
 ];
 
 (function drawTopbar() {
   const bar = document.getElementById('topbar');
   bar.innerHTML = `
     <button id="sidebarToggleBtn" type="button" aria-controls="sidebar">☰</button>
-    <nav class="page-tabs" aria-label="화면">${PAGES.map(([path, name]) => path === bar.dataset.page
+    <nav class="page-tabs" aria-label="${t`화면`}">${PAGES.map(([path, name]) => path === bar.dataset.page
       ? `<a class="active" href="${path}" data-repo-link="${path}" aria-current="page">${name}</a>`
       : `<a href="${path}" data-repo-link="${path}">${name}</a>`).join('')}</nav>
+    <div class="lang-tabs" role="group" aria-label="Language">${LANGS.map(([code, name]) =>
+      `<button type="button" lang="${code}" class="${code === lang ? 'active' : ''}" aria-pressed="${code === lang}">${name}</button>`).join('')}</div>
     <div class="theme-menu">
-      <button id="themeBtn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="themeList">테마 변경 <span aria-hidden="true">▾</span></button>
-      <div id="themeList" role="menu" aria-label="테마" hidden>${STYLE_CHOICES.map(([style, name, base, accent]) =>
+      <button id="themeBtn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="themeList">${t`테마 변경`} <span aria-hidden="true">▾</span></button>
+      <div id="themeList" role="menu" aria-label="${t`테마`}" hidden>${STYLE_CHOICES.map(([style, name, base, accent]) =>
         `<button class="style-btn" data-style-choice="${style}" role="menuitemradio" type="button"><i style="background:${base}; color:${accent};"></i>${name}</button>`).join('')}</div>
     </div>`;
+
+  bar.querySelector('.lang-tabs').addEventListener('click', (e) => {
+    const btn = e.target.closest('button');
+    if (btn && btn.lang !== lang) switchLang(btn.lang);
+  });
 
   const menu = bar.querySelector('.theme-menu');
   const opener = bar.querySelector('#themeBtn');
