@@ -2,9 +2,10 @@
 """
 Vibe Tracker — 저장소의 이슈 · 커밋 · 기능을 한눈에 보는 웹 앱
 실행 방법:
-  python vibe_tracker_app.py               # 같은 네트워크의 다른 PC 에서도 접속 (비밀번호 필요)
-  python vibe_tracker_app.py --local       # 이 PC 에서만
-  python vibe_tracker_app.py --port 9000
+  python vibe_tracker_app.py                            # 이 PC 에서만 (포트 8000)
+  python vibe_tracker_app.py --port 9000                # 같은 네트워크의 다른 PC 에서도 접속 (비밀번호 없음)
+  python vibe_tracker_app.py --port 9000 --pw 비밀번호   # 다른 PC 에서 접속할 때 비밀번호를 물음 (이번 실행에만)
+  python vibe_tracker_app.py --port 9000 --local        # 포트를 바꾸고 이 PC 에서만
 
 이 파일은 앱을 만들고 켜는 일만 합니다. 기능은 tracker/ 에 있습니다 (tracker/__init__.py 에 모듈 목록).
 시험: python -m unittest discover -s tests
@@ -55,6 +56,24 @@ async def hide_input_in_validation_error(request: Request, exc: RequestValidatio
     )
 
 
+def read_password(text: str) -> str:
+    if not text.strip():
+        raise argparse.ArgumentTypeError("비밀번호가 비어 있습니다. 비밀번호 없이 쓰려면 --pw 를 빼고 실행하세요.")
+    return text.strip()
+
+
+def read_arguments(argv=None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Vibe Tracker")
+    parser.add_argument("--port", type=int, help="포트. 정하면 같은 네트워크의 다른 PC 에서도 접속할 수 있습니다 (없으면 8000, 이 PC 에서만)")
+    parser.add_argument("--local", action="store_true", help="--port 를 정해도 이 PC 에서만 접속")
+    parser.add_argument("--pw", type=read_password, metavar="비밀번호",
+                        help="다른 PC 에서 접속할 때 물을 비밀번호 (이번 실행에만). 없으면 묻지 않습니다")
+    args = parser.parse_args(argv)
+    if args.port is None:   # 포트를 정하지 않으면 다른 PC 에 열지 않습니다.
+        args.port, args.local = 8000, True
+    return args
+
+
 def get_lan_address() -> str:
     """다른 PC 에서 접속할 주소. UDP 소켓은 연결만 정하고 실제로 보내지는 않습니다."""
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
@@ -68,12 +87,18 @@ def get_lan_address() -> str:
 if __name__ == "__main__":
     import uvicorn
 
-    parser = argparse.ArgumentParser(description="Vibe Tracker")
-    parser.add_argument("--port", type=int, default=8000)
-    parser.add_argument("--local", action="store_true", help="이 PC 에서만 접속")
-    args = parser.parse_args()
+    args = read_arguments()
+    config.CHOSEN_PASSWORD = args.pw or ""
 
     print(f"이 PC:     http://localhost:{args.port}")
-    if not args.local:
-        print(f"다른 PC:   http://{get_lan_address()}:{args.port}   (사용자 이름은 아무거나, 비밀번호: {get_access_password()})", flush=True)
+    if args.local:
+        print("다른 PC 에서는 접속할 수 없습니다. 열려면 --port 를 정하고 --local 없이 실행하세요."
+              + (" 지금은 --pw 를 쓰지 않습니다." if args.pw else ""), flush=True)
+    else:
+        password = get_access_password()
+        print(f"다른 PC:   http://{get_lan_address()}:{args.port}   "
+              + (f"(사용자 이름은 아무거나, 비밀번호: {password})" if password else "(비밀번호 없음)"), flush=True)
+        if not password:
+            print("           같은 네트워크의 누구나 저장소의 코드를 보고 설정을 바꾸거나 저장소를 삭제할 수 있습니다. "
+                  "막으려면 --pw 비밀번호 또는 --local 을 붙이세요.", flush=True)
     uvicorn.run(app, host="127.0.0.1" if args.local else "0.0.0.0", port=args.port)

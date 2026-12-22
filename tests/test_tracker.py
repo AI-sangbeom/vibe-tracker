@@ -3,6 +3,8 @@
 실행: python -m unittest discover -s tests
 """
 
+import asyncio
+import base64
 import http.server
 import importlib.util
 import io
@@ -23,8 +25,9 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from fastapi import BackgroundTasks, HTTPException, Request
+from fastapi import BackgroundTasks, HTTPException, Request, Response
 
+import vibe_tracker_app
 from tracker import ai_client, briefing_service, config, database, feature_doc_generator, git_analyzer, github_issues, issue_docs, pull_links, repo_sync, routes, security, update_check
 
 TOKEN = "plain-looking-token-0123456789"
@@ -43,7 +46,7 @@ class TrackerTestCase(unittest.TestCase):
         data = self.tmp / "data"
         patcher = mock.patch.multiple(
             config, BASE_DATA_DIR=data, REPOS_DIR=data / "repos", DB_PATH=data / "tracker.db",
-            PASSWORD_PATH=data / "access_password.txt", ENV_GITHUB_TOKEN="", ENV_GEMINI_API_KEY="", ENV_OPENAI_API_KEY="",
+            ENV_GITHUB_TOKEN="", ENV_GEMINI_API_KEY="", ENV_OPENAI_API_KEY="",
             ENV_CLAUDE_API_KEY="",
         )
         patcher.start()
@@ -198,6 +201,39 @@ class SecretTest(TrackerTestCase):
 
     def test_database_is_readable_only_by_owner(self):
         self.assertEqual(config.DB_PATH.stat().st_mode & 0o777, 0o600)
+
+
+class AccessPasswordTest(unittest.TestCase):
+    def visit(self, host, given=None):
+        headers = [(b"authorization", b"Basic " + base64.b64encode(f"any:{given}".encode()))] if given is not None else []
+        request = Request({"type": "http", "method": "GET", "path": "/", "headers": headers, "query_string": b"", "client": (host, 1)})
+
+        async def page(_):
+            return Response("ok")
+        return asyncio.run(security.require_password_from_other_pcs(request, page)).status_code
+
+    def test_asks_other_pcs_only_when_a_password_is_set(self):
+        for from_command, from_env, password in (("", "", ""), ("", "env pw", "env pw"), ("명령:pw", "env pw", "명령:pw")):
+            with self.subTest(password), mock.patch.object(config, "CHOSEN_PASSWORD", from_command), \
+                    mock.patch.dict(os.environ, {"VIBE_TRACKER_PASSWORD": from_env}):
+                self.assertEqual(security.get_access_password(), password)
+                self.assertEqual(self.visit("127.0.0.1"), 200)
+                self.assertEqual(self.visit("192.168.0.7"), 401 if password else 200)
+                self.assertEqual(self.visit("192.168.0.7", "wrong"), 401 if password else 200)
+                self.assertEqual(self.visit("192.168.0.7", password), 200)
+
+    def test_opens_to_other_pcs_only_with_a_port(self):
+        for argv, port, local in (([], 8000, True), (["--local"], 8000, True), (["--pw", "x"], 8000, True),
+                                  (["--port", "9000"], 9000, False), (["--port", "8000"], 8000, False), (["--port", "9000", "--local"], 9000, True)):
+            with self.subTest(argv):
+                args = vibe_tracker_app.read_arguments(argv)
+                self.assertEqual((args.port, args.local), (port, local))
+
+    def test_command_line_password(self):
+        self.assertIsNone(vibe_tracker_app.read_arguments([]).pw)
+        self.assertEqual(vibe_tracker_app.read_arguments(["--pw", " 우리팀 1 "]).pw, "우리팀 1")
+        with mock.patch("sys.stderr", io.StringIO()), self.assertRaises(SystemExit):   # 빈 변수를 넘겨 비밀번호 없이 열리지 않게
+            vibe_tracker_app.read_arguments(["--pw", ""])
 
 
 class DeleteRepositoryTest(TrackerTestCase):

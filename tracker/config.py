@@ -10,13 +10,13 @@ APP_DIR = Path(__file__).resolve().parent.parent
 STATIC_DIR = APP_DIR / "static"
 
 # 릴리즈할 때 태그와 같게 올립니다. 최신 릴리즈가 이보다 새로우면 화면 위쪽에 알립니다 (update_check.py).
-APP_VERSION = "v1.3.0"
+APP_VERSION = "v1.4.0"
 APP_REPO = "AI-sangbeom/vibe-tracker"
 
 BASE_DATA_DIR = Path(os.getenv("VIBE_TRACKER_DATA_DIR", "") or APP_DIR / ".vibe_tracker_data")
 REPOS_DIR = BASE_DATA_DIR / "repos"
 DB_PATH = BASE_DATA_DIR / "tracker.db"
-PASSWORD_PATH = BASE_DATA_DIR / "access_password.txt"
+CHOSEN_PASSWORD = ""   # 실행할 때 --pw 로 정한 비밀번호. 파일에 남기지 않습니다.
 
 
 def generated_docs_dir(repo_id: int) -> Path:

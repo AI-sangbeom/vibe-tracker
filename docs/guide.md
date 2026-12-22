@@ -232,4 +232,4 @@ Pull requests from GitHub with their description, reviews, commits and changed f
 | An issue made on another branch doesn't show up | Check that the issue is on GitHub with the `이슈 기록` label and an `[ISS-<number>]` title, and that the token has read access to Issues. If GitHub can't be read, the sidebar says why and the app shows what it last read. |
 | Pull requests can't be read | Check under **Branch & token settings** that the token has read access to Pull requests. Only GitHub repositories are supported. |
 | An issue is missing from the feature map | The `기능:` line at the top of the issue must match the feature docs exactly, as `Area / Feature`. |
-| Another PC can't connect | Make sure the app was not started with `--local`. The address and password are printed in the terminal when it starts. |
+| Another PC can't connect | Start the app with `--port` (for example `--port 9000`) and without `--local`. Otherwise it is open on this PC only. The address is printed in the terminal when it starts, and so is the password if one was set with `--pw`. |

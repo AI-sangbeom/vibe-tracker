@@ -142,20 +142,8 @@ def remove_managed_clone(local_path: str, is_local_source: bool) -> bool:
 # ── 다른 PC 에서 접속할 때의 비밀번호 ────────────────────────────────────────
 
 def get_access_password() -> str:
-    """다른 PC 에서 접속할 때 묻는 비밀번호. 환경 변수가 없으면 파일에서 읽고, 파일도 없으면 만들어 저장합니다."""
-    env_password = os.getenv("VIBE_TRACKER_PASSWORD", "").strip()
-    if env_password:
-        return env_password
-    path = config.PASSWORD_PATH
-    if path.exists():
-        saved = path.read_text(encoding="utf-8").strip()
-        if saved:
-            return saved
-    path.parent.mkdir(parents=True, exist_ok=True)
-    password = secrets.token_hex(5)
-    path.touch(mode=0o600)
-    path.write_text(password + "\n", encoding="utf-8")
-    return password
+    """다른 PC 에서 접속할 때 묻는 비밀번호. --pw 가 환경 변수보다 먼저이고, 둘 다 없으면 빈 글(묻지 않음)입니다."""
+    return config.CHOSEN_PASSWORD or os.getenv("VIBE_TRACKER_PASSWORD", "").strip()
 
 
 def is_this_pc(request: Request) -> bool:
@@ -163,8 +151,9 @@ def is_this_pc(request: Request) -> bool:
 
 
 async def require_password_from_other_pcs(request: Request, call_next):
-    """비공개 저장소의 코드가 보이고 저장소 삭제도 되므로, 이 PC 가 아닌 곳에서 오면 비밀번호를 묻습니다."""
-    if is_this_pc(request):
+    """비밀번호를 정해 두었으면, 이 PC 가 아닌 곳에서 올 때 묻습니다."""
+    password = get_access_password()
+    if not password or is_this_pc(request):
         return await call_next(request)
     scheme, _, encoded = request.headers.get("authorization", "").partition(" ")
     if scheme.lower() == "basic":
@@ -172,7 +161,7 @@ async def require_password_from_other_pcs(request: Request, call_next):
             given = base64.b64decode(encoded).partition(b":")[2]
         except ValueError:
             given = b""
-        if secrets.compare_digest(given, get_access_password().encode("utf-8")):
+        if secrets.compare_digest(given, password.encode("utf-8")):
             return await call_next(request)
     return Response(
         "비밀번호가 필요합니다. / Password required.",

@@ -31,12 +31,18 @@ Requires Python 3.8 or later and `git`. Claude needs Python 3.10 or later, becau
 ```bash
 pip install -r requirements.txt
 
-python vibe_tracker_app.py               # reachable from other PCs on the network (password required)
-python vibe_tracker_app.py --local       # this PC only
-python vibe_tracker_app.py --port 9000   # change the port (default 8000)
+python vibe_tracker_app.py                           # this PC only, on port 8000
+python vibe_tracker_app.py --port 9000               # also reachable from other PCs on the network (no password)
+python vibe_tracker_app.py --port 9000 --pw 'secret' # ask other PCs for this password
+python vibe_tracker_app.py --port 9000 --local       # another port, this PC only
 ```
 
-On start, the terminal prints the address to open, plus the password that other PCs need to connect.
+On start, the terminal prints the address to open, and the password if you set one.
+
+> With `--port` and no password, anyone on the same network can read the code of your repositories, change settings and delete repositories from the app.
+> Set one with `--pw`, or add `--local`, on any network you don't fully trust.
+
+`--pw` applies to that run only. To keep a password, set `VIBE_TRACKER_PASSWORD` instead. That is also safer on a computer that others use, because they can see `--pw` in the list of running programs.
 
 > Do not run it with `uvicorn --reload`. When a sync pulls new commits, the server restarts and the sync is cut off.
 > After editing a `.py` file, restart the app yourself. After editing only `static/`, refreshing the browser is enough.
@@ -63,7 +69,7 @@ All optional.
 
 | Variable                                                        | Description                                                                                                                                |
 | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `VIBE_TRACKER_PASSWORD`                                         | Password for connecting from other PCs. If unset, the app reads `access_password.txt` in the data folder, and creates it if it is missing. |
+| `VIBE_TRACKER_PASSWORD`                                         | Password for connecting from other PCs. `--pw` comes first. If neither is set, no password is asked.                                       |
 | `VIBE_TRACKER_DATA_DIR`                                         | Location of the data folder (default `.vibe_tracker_data/`)                                                                                |
 | `GITHUB_TOKEN`                                                  | GitHub token used when a repository has no token of its own                                                                                |
 | `GEMINI_API_KEY` · `OPENAI_API_KEY` · `ANTHROPIC_API_KEY`       | Keys for AI briefings and feature doc drafts. They can also be set in the AI settings on the page.                                         |
@@ -71,9 +77,9 @@ All optional.
 
 ## Security
 
-- Requests from anywhere other than this PC (`127.0.0.1`) must give the password (HTTP Basic; any user name works).
+- If you set a password (`--pw` or `VIBE_TRACKER_PASSWORD`), requests from anywhere other than this PC (`127.0.0.1`) must give it (HTTP Basic; any user name works). Without one, an app started with `--port` is open to the whole network.
 - Tokens and API keys are masked as `***` in server logs, error messages and the page.
-- The data folder (`.vibe_tracker_data/`) holds the database (including saved tokens), the password and the cloned repositories. It is excluded from commits by `.gitignore`. **Do not share this folder.**
+- The data folder (`.vibe_tracker_data/`) holds the database (including saved tokens) and the cloned repositories. It is excluded from commits by `.gitignore`. **Do not share this folder.**
 
 ## Layout
 
