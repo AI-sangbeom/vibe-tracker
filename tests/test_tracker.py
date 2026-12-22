@@ -732,6 +732,21 @@ class GithubIssueTest(TrackerTestCase):
         self.assertEqual(issues["ISS-003"]["title"], "GitHub 제목 3")  # 문서가 없으면 전에 읽은 것
         self.assertEqual(self.sync([self.raw(1)])[0]["issues_error"], "")
 
+    def test_body_is_read_one_issue_at_a_time(self):
+        _, issues, _ = self.sync([self.raw(3, body="## 증상\n\n- 멈춤\n\n## 원인\n\n서보")])
+        self.assertNotIn("body", issues["ISS-003"])
+        body = lambda iid: routes.get_issue_body(self.repo_id, iid)["body"]
+        self.assertEqual(body("iss-003"), "## 증상\n\n- 멈춤\n\n## 원인\n\n서보")   # 머리 표와 표식은 뺌
+        self.assertEqual(body("ISS-001"), "## 원인\n\n문서 원인 1")
+        self.assertEqual(body("ISS-002"), "## 원인\n\n문서 원인 2")                    # 닫는 커밋에 절이 없으면 지우기 전 문서
+        with self.assertRaises(HTTPException):
+            body("ISS-999")
+
+    def test_closing_message_becomes_the_body(self):
+        msg = ("fix: 고침 (ISS-009 닫음)\n\n기능: 가 / 나\n앞선 커밋: abc1234\n\n[증상]\n- 멈춤\n\n[확인]\n10회 통과\n\n"
+               "Issue: ISS-009\n\nCo-Authored-By: A <a@b>\n")
+        self.assertEqual(git_analyzer.closing_message_body(msg), "## 증상\n- 멈춤\n\n## 확인\n10회 통과")
+
     def test_only_issue_records_are_read(self):
         plain = {"number": 9, "title": "일반 이슈", "body": None, "state": "open", "labels": []}
         self.assertIsNone(github_issues.parse_issue(plain))
@@ -740,6 +755,7 @@ class GithubIssueTest(TrackerTestCase):
                   "labels": [], "body": "```text\nfix: 닫힘\n\n기능: 가 / 나\n\n[원인]\n서보\n\n[해결]\n고침\n```"}
         iid, rec = github_issues.parse_issue(closed)
         self.assertEqual((iid, rec["status"], rec["features"], rec["why_summary"]), ("ISS-008", "완료", ["가 / 나"], "서보"))
+        self.assertEqual(rec["body"], "## 원인\n서보\n\n## 해결\n고침")
 
 
 class PullLinkTest(TrackerTestCase):

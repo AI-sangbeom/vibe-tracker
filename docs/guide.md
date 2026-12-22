@@ -94,7 +94,11 @@ Press **작업 상세** (work details) at the top right, or click an issue on th
 
 The numbers at the top are all issues, the share signed off, the issues not signed off yet, and hotspot files (files touched by two or more issues).
 
-Pick an issue on the left to see its commits. The code change of the latest commit that touched code opens by itself, and linked issues are listed below it.
+Pick an issue on the left to read it. The details have three tabs:
+
+- **내용** (content) opens first: symptoms, cause, fix, checks and the other sections of the issue.
+- **연결된 커밋** (linked commits) lists its commits. The code change of the latest commit that touched code opens by itself.
+- **연결된 이슈** (linked issues) lists related issues. Click one to open it.
 
 A commit belongs to an issue when its title contains the issue number, its message has an `Issue: ISS-<number>` line, or the issue document lists its hash under `commits:`.
 

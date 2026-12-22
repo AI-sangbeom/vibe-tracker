@@ -10,6 +10,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 FRONTMATTER_PATTERN = re.compile(r"\A---[ \t]*\r?\n(.*?)^---[ \t]*(?:\r?\n|\Z)", re.S | re.M)
 SECTION_LIMIT = 1200
+BODY_LIMIT = 60000
 EMPTY_TEXT = "(아직 작성되지 않음)"
 
 WHY_KEYWORDS = ["근본 원인", "발생 원인", "why", "root cause", "원인"]
@@ -63,6 +64,13 @@ def split_features(raw: str) -> List[str]:
         raw = raw[1:-1].replace(",", "\n")
     names = [unquote_scalar(x) for x in raw.splitlines()]
     return [n for n in dict.fromkeys(names) if n and n.lower() != "unassigned"]
+
+
+def display_body(text: str) -> str:
+    """화면에 그대로 보여 줄 이슈 본문. 머리말과 겹치는 `# 제목` 과 HTML 주석은 뺍니다."""
+    text = re.sub(r"<!--.*?-->", "", text, flags=re.S).strip()
+    text = re.sub(r"\A# .*\n?", "", text).strip()
+    return text[:BODY_LIMIT] + ("\n\n(길어서 이하 생략)" if len(text) > BODY_LIMIT else "")
 
 
 def find_section(body: str, keywords: List[str]) -> Optional[Tuple[int, int, int]]:

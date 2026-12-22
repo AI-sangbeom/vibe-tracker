@@ -16,15 +16,17 @@ from urllib.parse import quote
 
 from . import config
 from .config import COMMIT_HASH_PATTERN, DONE_STATUSES
-from .git_analyzer import closing_text_to_sections, find_code_mentions, find_refs
+from .git_analyzer import closing_message_body, closing_text_to_sections, find_code_mentions, find_refs
 from .github_client import find_github_name, github_get
-from .issue_docs import HOW_KEYWORDS, TRADEOFF_KEYWORDS, WHY_KEYWORDS, extract_section, split_features
+from .issue_docs import HOW_KEYWORDS, TRADEOFF_KEYWORDS, WHY_KEYWORDS, display_body, extract_section, split_features
 
 ISSUE_LABEL = "이슈 기록"   # tracker/kit/issues.py 의 GH_LABEL 과 같게
 MAX_PAGES = 10
 
 MARK_PATTERN = re.compile(r"<!--\s*\S+-issue:\s*(ISS-\d+)\s*-->", re.I)
 TITLE_PATTERN = re.compile(r"^\[(ISS-\d+)\]\s*", re.I)
+# 파일 없이 닫는 커밋만 남은 이슈는 도구가 커밋 메시지를 코드 칸에 넣어 올립니다.
+CLOSING_PATTERN = re.compile(r"^(`{3,})text\n(.*)\n\1\s*$", re.S | re.M)
 BRANCH_PATTERN = re.compile(r"/blob/([^)\s]+?)/docs/issues/")
 
 Records = Dict[str, Dict[str, Any]]
@@ -59,7 +61,8 @@ def parse_issue(raw: Dict[str, Any]) -> Optional[Tuple[str, Dict[str, Any]]]:
         return None
     iid = m.group(1).upper()
     table, text = read_info_table(body)
-    text = closing_text_to_sections(text)
+    closing = None if table else CLOSING_PATTERN.search(text)
+    text = closing_text_to_sections(closing.group(2) if closing else text)
     features = table.get("기능") or next(iter(re.findall(r"^기능:\s*(.+)$", text, re.M)), "")
     branch = BRANCH_PATTERN.search(body)
     return iid, {
@@ -75,6 +78,7 @@ def parse_issue(raw: Dict[str, Any]) -> Optional[Tuple[str, Dict[str, Any]]]:
         "why_summary": extract_section(text, WHY_KEYWORDS),
         "how_summary": extract_section(text, HOW_KEYWORDS),
         "tradeoff_summary": extract_section(text, TRADEOFF_KEYWORDS),
+        "body": closing_message_body(text) if closing else display_body(text),
         "mentions": find_code_mentions(text),
     }
 

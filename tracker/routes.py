@@ -277,6 +277,8 @@ def get_repo_detail(repo_id: int):
     row = require_repo(repo_id)
     snapshot = json.loads(row["snapshot_json"] or "{}")
     snapshot.pop("github_issues", None)   # 다시 분석할 때만 쓰는 원자료
+    for issue in snapshot.get("issues", {}).values():
+        issue.pop("body", None)   # 본문은 이슈를 열 때 하나씩 읽습니다 (get_issue_body)
     apply_issue_links(repo_id, snapshot.get("issues", {}))
     return {**describe_repo(row), "github_name": find_github_name(row), "data": snapshot}
 
@@ -519,6 +521,16 @@ def upsert_issue_note(repo_id: int, req: IssueUpsertRequest):
         "skipped_sections": skipped,
         "summary": updated_snap.get("summary", {}),
     }
+
+
+@router.get("/api/repos/{repo_id}/issues/{issue_id}/body")
+def get_issue_body(repo_id: int, issue_id: str):
+    """이슈 본문 전체 (증상 · 원인 · 해결 · 확인 …)."""
+    issues = json.loads(require_repo(repo_id, "snapshot_json")["snapshot_json"] or "{}").get("issues", {})
+    issue = issues.get(issue_id.strip().upper())
+    if issue is None:
+        raise HTTPException(status_code=404, detail="이슈를 찾을 수 없습니다.")
+    return {"issue_id": issue["issue_id"], "body": issue.get("body", "")}
 
 
 @router.post("/api/repos/{repo_id}/issues/{issue_id}/verify")

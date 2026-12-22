@@ -111,19 +111,24 @@ function diffLinesHtml(patch) {
   }).join('');
 }
 
-// 글 한 줄 안의 `코드` · **굵게** · ISS-번호. knownIssues 에 있는 이슈만 누를 수 있고, 파일 경로 속 번호는 그대로 둡니다.
+// 글 한 줄 안의 `코드` · [글](주소) · **굵게** · ISS-번호. knownIssues 에 있는 이슈만 누를 수 있고, 파일 경로 속 번호는 그대로 둡니다.
 function inlineHtml(text, knownIssues) {
-  return esc(text).split(/(`[^`]+`)/).map((part, i) => i % 2
-    ? `<code>${part.slice(1, -1)}</code>`
+  const token = (part) => {
+    if (part[0] === '`') return `<code>${part.slice(1, -1)}</code>`;
+    const [, label, url] = part.match(/^!?\[([^\]]+)\]\((.+)\)$/);
+    return `<a class="code-link" href="${url}" target="_blank" rel="noopener">${label}</a>`;
+  };
+  return esc(text).split(/(`[^`]+`|!?\[[^\]]+\]\(https?:\/\/[^\s)]+\))/).map((part, i) => i % 2
+    ? token(part)
     : part.replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
       .replace(/(?<![\w/.-])ISS-\d+\b(?!\.\w)/g, id => knownIssues[id] ? `<button type="button" class="cm-issue" data-issue="${id}" title="${esc(knownIssues[id].title)}">${id}</button>` : id)
   ).join('');
 }
 
-/* 커밋 메시지 본문 → 문단 · 목록 · 소제목. 보기 좋으라고 넣은 줄바꿈은 이어 붙입니다. */
+/* 커밋 메시지 · 이슈 본문 → 문단 · 목록 · 표 · 소제목. 보기 좋으라고 넣은 줄바꿈은 이어 붙입니다. */
 function messageHtml(lines, knownIssues) {
   const out = [];
-  let para = [], list = [], code = null;
+  let para = [], list = [], code = null, table = [];
   const inline = (text) => inlineHtml(text, knownIssues);
   const flush = () => {
     if (para.length) {
@@ -136,7 +141,7 @@ function messageHtml(lines, knownIssues) {
       });
       out.push(`<p>${text}</p>`);
     }
-    if (list.length) out.push(`<ul>${list.map(item => `<li${item.sub ? ' class="sub"' : ''}>${inline(item.text)}</li>`).join('')}</ul>`);
+    if (list.length) out.push(`<ul>${list.map(item => `<li class="${item.sub ? 'sub' : ''}${item.no ? ' num' : ''}"${item.no ? ` value="${item.no}"` : ''}>${inline(item.text)}</li>`).join('')}</ul>`);
     para = [];
     list = [];
   };
@@ -145,22 +150,42 @@ function messageHtml(lines, knownIssues) {
     if (code) out.push(`<pre>${esc(code.join('\n').trimEnd())}</pre>`);
     code = null;
   };
+  // 둘째 줄이 |---|---| 이면 표, 아니면 쓴 그대로 보여 줍니다.
+  const flushTable = () => {
+    if (!table.length) return;
+    const rows = table.map(row => row.trim().slice(1, -1).split(/(?<!\\)\|/).map(cell => cell.trim().replace(/\\\|/g, '|')));
+    if (rows.length > 1 && rows[1].every(cell => /^:?-+:?$/.test(cell))) {
+      const cells = (row, tag) => `<tr>${row.map(cell => `<${tag}>${inline(cell)}</${tag}>`).join('')}</tr>`;
+      out.push(`<div class="cm-table"><table><thead>${cells(rows[0], 'th')}</thead><tbody>${rows.slice(2).map(row => cells(row, 'td')).join('')}</tbody></table></div>`);
+    } else {
+      out.push(`<pre>${esc(table.join('\n'))}</pre>`);
+    }
+    table = [];
+  };
 
   let fenced = false;
   lines.forEach(line => {
     if (/^\s*```/.test(line)) {
       flush();
+      flushTable();
       flushCode();
       fenced = !fenced;
       return;
     }
-    if (fenced || (!list.length && !para.length && /^ {4}\S/.test(line)) || (code && line.startsWith('    ')) || /^\s*\|.*\|\s*$/.test(line)) {
+    if (!fenced && /^\s*\|.*\|\s*$/.test(line)) {
+      flush();
+      flushCode();
+      table.push(line);
+      return;
+    }
+    flushTable();
+    if (fenced || (!list.length && !para.length && /^ {4}\S/.test(line)) || (code && line.startsWith('    '))) {
       flush();
       pushCode(line);
       return;
     }
     flushCode();
-    const bullet = line.match(/^(\s*)(?:[-*•]|\d+[.)])\s+(.*)$/);
+    const bullet = line.match(/^(\s*)(?:[-*•]|(\d+)[.)])\s+(.*)$/);
     const heading = line.match(/^#{1,6}\s+(.*)$/) || line.match(/^\[([^\]]{1,20})\]$/);
     if (!line.trim()) {
       flush();
@@ -174,7 +199,7 @@ function messageHtml(lines, knownIssues) {
         para = [];
       }
       if (para.length) flush();
-      list.push({ sub: bullet[1].length >= 2, text: bullet[2] });
+      list.push({ sub: bullet[1].length >= 2, no: bullet[2], text: bullet[3] });
     } else if (list.length && /^\s/.test(line)) {
       list[list.length - 1].text += ` ${line.trim()}`;
     } else {
@@ -183,8 +208,27 @@ function messageHtml(lines, knownIssues) {
     }
   });
   flush();
+  flushTable();
   flushCode();
   return out.join('');
+}
+
+/* 이슈 본문을 `## 절` 마다 나눠 그립니다. 비어 있는 절도 아직 적지 않았다고 보여 줍니다. */
+function issueBodyHtml(body, knownIssues) {
+  const sections = [{ title: '', lines: [] }];
+  let fenced = false;
+  body.split('\n').forEach(line => {
+    if (/^\s*```/.test(line)) fenced = !fenced;
+    const heading = !fenced && line.match(/^##\s+(.*)$/);
+    if (heading) sections.push({ title: heading[1], lines: [] });
+    else sections[sections.length - 1].lines.push(line);
+  });
+  return sections.map(({ title, lines }) => {
+    const text = lines.join('\n').trim();
+    const empty = !text || text === '(아직 작성되지 않음)';
+    if (!title && empty) return '';
+    return `<section>${title ? `<h3>${inlineHtml(title, knownIssues)}</h3>` : ''}${empty ? '<div class="repo-meta">아직 적지 않았습니다.</div>' : `<div class="cm-body">${messageHtml(lines, knownIssues)}</div>`}</section>`;
+  }).join('');
 }
 
 function commitDate(raw) {

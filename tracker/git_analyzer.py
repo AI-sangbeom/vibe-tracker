@@ -24,7 +24,7 @@ from .config import (
 from .database import get_db
 from .issue_docs import (
     EMPTY_TEXT, HOW_KEYWORDS, TRADEOFF_KEYWORDS, WHY_KEYWORDS,
-    extract_section, parse_frontmatter_and_body, split_features,
+    display_body, extract_section, parse_frontmatter_and_body, split_features,
 )
 
 Issues = Dict[str, Dict[str, Any]]
@@ -231,6 +231,7 @@ def new_issue(issue_id: str, **values: Any) -> Dict[str, Any]:
         "why_summary": "",
         "how_summary": "",
         "tradeoff_summary": "",
+        "body": "",
         "mentioned_files": [],
         "verified": False,
         "verified_at": "",
@@ -266,6 +267,13 @@ def existing_code_files(repo_dir: Path, names: Iterable[str]) -> List[str]:
 def closing_text_to_sections(text: str) -> str:
     """닫는 커밋 메시지의 `[원인]` 같은 줄을 문서와 같은 방법으로 읽도록 제목 줄로 바꿉니다."""
     return re.sub(r"^\[(증상|원인|해결|확인|남은 일|경과)\]\s*$", r"## \1", text, flags=re.M)
+
+
+def closing_message_body(msg: str) -> str:
+    """닫는 커밋 메시지에서 제목 줄과 도구가 붙인 줄(기능 · 앞선 커밋 · Issue · 공동 작성자)을 뺀 본문."""
+    text = "\n".join(msg.splitlines()[1:])
+    text = re.sub(r"^(?:기능|앞선 커밋|Issue|Co-Authored-By|Signed-off-by):.*$", "", text, flags=re.M | re.I)
+    return display_body(closing_text_to_sections(text))
 
 
 def load_issue_docs(repo_dir: Path) -> Issues:
@@ -310,6 +318,7 @@ def load_issue_docs(repo_dir: Path) -> Issues:
             why_summary=extract_section(body, WHY_KEYWORDS),
             how_summary=extract_section(body, HOW_KEYWORDS),
             tradeoff_summary=extract_section(body, TRADEOFF_KEYWORDS),
+            body=display_body(body),
             mentioned_files=existing_code_files(repo_dir, find_code_mentions(body)),
             verified=meta.get("human_verified", "").lower() in ("true", "yes", "1"),
         )
@@ -388,6 +397,10 @@ def recover_closed_issues(history: GitHistory, issues: Issues) -> None:
             features = split_features(feat_line.group(1).replace(", ", "\n"))
         prior = " ".join(re.findall(r"^앞선 커밋:(.*)$", msg, re.M)) + " " + meta.get("commits", "")
 
+        # 닫는 커밋에 절이 있으면 그쪽이 마지막 내용입니다 (지우기 전 문서에는 확인 결과가 없을 수 있음).
+        closing_body, final_doc = closing_message_body(msg), display_body(doc_body)
+        full_body = closing_body if re.search(r"^## ", closing_body, re.M) else final_doc or closing_body
+
         def section(keywords: List[str]) -> str:
             return extract_section(msg_body, keywords) or extract_section(doc_body, keywords)
 
@@ -401,6 +414,7 @@ def recover_closed_issues(history: GitHistory, issues: Issues) -> None:
             why_summary=section(["원인"]),
             how_summary=section(["해결"]),
             tradeoff_summary=section(["트레이드오프", "주의사항"]),
+            body=full_body,
             related_commits=COMMIT_HASH_PATTERN.findall(prior),
             refs=find_refs(f"{doc_body}\n{msg}", iid),
         )
@@ -434,6 +448,7 @@ def merge_github_issues(issues: Issues, github: Dict[str, Any], repo_dir: Path) 
             related_commits=list(dict.fromkeys(gh["related_commits"] + old["related_commits"])),
             refs=sorted(set(gh["refs"]) | set(old["refs"])),
             doc_path=old["doc_path"] if old["doc_path"].endswith(".md") else f"(GitHub #{gh['number']})",
+            body=gh.get("body") or old["body"],
             mentioned_files=sorted(set(existing_code_files(repo_dir, gh["mentions"])) | set(old["mentioned_files"])),
             verified=old["verified"],
             **{key: gh[key] or old[key] for key in ("why_summary", "how_summary", "tradeoff_summary")},
