@@ -90,7 +90,7 @@ Drag the **+** on one issue onto another. Then write why they are related under 
 
 Press **작업 상세** (work details) at the top right, or click an issue on the feature map.
 
-![Work details page: issue list on the left, the selected issue with its commits and code changes on the right](images/workspace-issues.webp)
+![Work details page: issue list on the left, the content of the selected issue on the right](images/workspace-issues.webp)
 
 The numbers at the top are all issues, the share signed off, the issues not signed off yet, and hotspot files (files touched by two or more issues, Markdown files not counted).
 
@@ -127,7 +127,7 @@ The other tabs on the work details page cover the rest.
 
 Files ranked by how many issues touched them, without Markdown files (`.md`). For each file, the app writes instructions for an AI coding agent: the file's past issues, their causes and fixes, and rules to follow. Copy them with **안전 지시서 복사** and paste them in before you ask the agent to change that file.
 
-![File list with the instructions for an AI coding agent](images/workspace-hotspots.webp)
+![File list on the left, past issues and rules for the selected file on the right](images/workspace-hotspots.webp)
 
 ### Commits (tab 3)
 

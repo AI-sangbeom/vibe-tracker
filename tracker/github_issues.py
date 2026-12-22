@@ -27,6 +27,8 @@ MARK_PATTERN = re.compile(r"<!--\s*\S+-issue:\s*(ISS-\d+)\s*-->", re.I)
 TITLE_PATTERN = re.compile(r"^\[(ISS-\d+)\]\s*", re.I)
 # 파일 없이 닫는 커밋만 남은 이슈는 도구가 커밋 메시지를 코드 칸에 넣어 올립니다.
 CLOSING_PATTERN = re.compile(r"^(`{3,})text\n(.*)\n\1\s*$", re.S | re.M)
+# 표 없이 GitHub 에 바로 적은 이슈는 본문 첫 줄에 기능을 적습니다. 화면에는 이슈 제목 아래에 따로 나옵니다.
+FEATURE_LINE = re.compile(r"\A기능:.*\n*")
 BRANCH_PATTERN = re.compile(r"/blob/([^)\s]+?)/docs/issues/")
 
 Records = Dict[str, Dict[str, Any]]
@@ -78,7 +80,7 @@ def parse_issue(raw: Dict[str, Any]) -> Optional[Tuple[str, Dict[str, Any]]]:
         "why_summary": extract_section(text, WHY_KEYWORDS),
         "how_summary": extract_section(text, HOW_KEYWORDS),
         "tradeoff_summary": extract_section(text, TRADEOFF_KEYWORDS),
-        "body": closing_message_body(text) if closing else display_body(text),
+        "body": closing_message_body(text) if closing else FEATURE_LINE.sub("", display_body(text)),
         "mentions": find_code_mentions(text),
     }
 

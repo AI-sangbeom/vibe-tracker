@@ -712,6 +712,17 @@ class GithubIssueTest(TrackerTestCase):
         self.assertIn("state=all", get.call_args[0][0])
         self.assertIsNone(routes.find_issue_doc(self.repo, "ISS-003", issues))
 
+    def test_issue_written_on_github_without_a_file(self):
+        """표 없이 첫 줄에 기능만 적은 본문 — 웹에서 고치면 줄바꿈이 CRLF 로 바뀝니다."""
+        text = "<!-- r-issue: ISS-005 -->\n기능: 가 / 나, 다 / 라\n\n## 증상\n\n- 멈춤\n- 관련: ISS-001 — 같은 코드\n\n## 원인\n\n서보\n"
+        for body in (text, text.replace("\n", "\r\n")):
+            raw = {**self.raw(5, status="확인 필요"), "body": body}
+            _, issues, _ = self.sync([raw])
+            rec = issues["ISS-005"]
+            self.assertEqual((rec["status"], rec["features"], rec["refs"]), ("확인 필요", ["가 / 나", "다 / 라"], ["ISS-001"]))
+            shown = routes.get_issue_body(self.repo_id, "ISS-005")["body"].replace("\r\n", "\n")
+            self.assertTrue(shown.startswith("## 증상\n\n- 멈춤"), repr(shown[:60]))
+
     def test_github_wins_over_the_file_but_not_over_the_closing_commit(self):
         _, issues, _ = self.sync([self.raw(1), self.raw(2), self.raw(4, state="closed", reason="not_planned")])
         one = issues["ISS-001"]
