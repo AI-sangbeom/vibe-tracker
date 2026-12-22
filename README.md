@@ -118,6 +118,7 @@ tracker/              server code (module list in tracker/__init__.py)
   work_folder.py      finds a step in your own folder for VS Code
   tools/              the recorders people download: vibe_record.py (Python), vibe_record_web.py (browser pages)
   github_client.py    reads GitHub pull requests (read-only)
+  kit_update.py       adds the new parts of the bundle to a work folder that already uses it
   update_check.py     checks for a new release of this app
   app_update.py       installs a new release and restarts the server
   ai_client.py        Gemini, OpenAI and Claude calls

@@ -17,7 +17,7 @@ import tempfile
 import threading
 import zipfile
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Tuple
 
 KIT_DIR = Path(__file__).resolve().parent / "kit"
 TOOL_PATH = "tools/docs/issues.py"
@@ -99,8 +99,18 @@ def render_features_readme(repo: str, branch: str, categories: List[Dict[str, An
 
 # ── 묶음 만들기 ──────────────────────────────────────────────────────────────
 
+def kit_names(name: str, branch: str) -> Tuple[str, str]:
+    """틀에 넣을 저장소 이름과 브랜치"""
+    repo = re.sub(r"[^\w.-]", "-", name.split("/")[-1]) or "repo"
+    return repo, branch if re.fullmatch(r"[\w./-]+", branch or "") else "main"
+
+
+def fill_names(text: str, repo: str, branch: str) -> str:
+    return text.replace("{{REPO}}", repo).replace("{{BRANCH}}", branch)
+
+
 def fill_template(name: str, repo: str, branch: str) -> str:
-    return (KIT_DIR / name).read_text(encoding="utf-8").replace("{{REPO}}", repo).replace("{{BRANCH}}", branch)
+    return fill_names((KIT_DIR / name).read_text(encoding="utf-8"), repo, branch)
 
 
 def run_index(root: Path) -> None:
@@ -125,8 +135,7 @@ def run_index(root: Path) -> None:
 
 def build_kit(root: Path, name: str, branch: str, categories: List[Dict[str, Any]], has_readme: bool) -> None:
     """root(빈 폴더)에 묶음을 만듭니다. categories 가 비면 기능 문서는 목차만 있습니다."""
-    repo = re.sub(r"[^\w.-]", "-", name.split("/")[-1]) or "repo"
-    branch = branch if re.fullmatch(r"[\w./-]+", branch or "") else "main"
+    repo, branch = kit_names(name, branch)
     files = {
         f"{FEATURES_PATH}/README.md": render_features_readme(repo, branch, categories, has_readme),
         "docs/issues.md": fill_template("issues.md", repo, branch),

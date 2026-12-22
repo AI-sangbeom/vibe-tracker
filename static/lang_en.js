@@ -117,6 +117,15 @@ const EN = {
   "연결을 끊으려면 칸을 비우고 저장하세요.": "To disconnect it, clear the field and save.",
   "작업 폴더 연결": "Connect a work folder",
   "작업 폴더": "Work folder",
+  "작업 규칙": "Working rules",
+  "새 내용이 있음": "Update available",
+  "바뀔 내용을 먼저 보여 줍니다": "Shows what will change first",
+  "적용": "Apply",
+  "작업 규칙 업데이트": "Update the working rules",
+  "이 앱이 만들어 준 작업 규칙과 도구에 새 내용이 있습니다. 새 부분만 넣고 직접 고친 내용은 그대로 둡니다. 커밋은 하지 않으니, 확인한 뒤 직접 커밋해 주세요.": "There is new content for the working rules and tools this app made. Only the new parts are added, and your own changes stay. Nothing is committed, so check the files and commit them yourself.",
+  "직접 고친 곳과 겹쳐 넣지 못한 부분입니다. 필요하면 직접 옮겨 주세요.": "These parts overlap your own changes and were not added. Copy them yourself if you need them.",
+  "작업 폴더에 적용": "Apply to the work folder",
+  "작업 폴더의 파일 {0}개에 넣었습니다. 확인한 뒤 커밋해 주세요.": "Added to {0} files in the work folder. Check them, then commit.",
   "연결 안 됨": "Not connected",
   "연결": "Connect",
   "'VS Code로 열기'가 열 폴더를 정합니다": "Sets the folder that 'Open in VS Code' opens",
@@ -636,6 +645,9 @@ const EN = {
 
 // 서버(tracker/*.py)가 보내는 글과, 이슈 문서에서 정해 두고 쓰는 말(상태 · 절 이름)
 const EN_SERVER = {
+  "작업 폴더의 파일은 이 앱이 켜진 PC의 브라우저에서만 고칠 수 있습니다.": "Files in the work folder can be changed only from a browser on the PC that runs this app.",
+  "그사이 작업 폴더의 파일이 바뀌었습니다. 창을 닫고 다시 열어 주세요.": "The files in the work folder changed in the meantime. Close this window and open it again.",
+  "작업 폴더에 쓰지 못했습니다: {0}": "Could not write to the work folder: {0}",
   "업데이트는 이 앱이 켜진 PC의 브라우저에서만 할 수 있습니다.": "You can update only from a browser on the PC that runs this app.",
   "여기서는 업데이트할 수 없습니다. 릴리즈 노트에 적힌 방법으로 업데이트해 주세요.": "This copy can't be updated from here. Follow the steps in the release notes.",
   "그 버전은 지금 받을 수 있는 새 버전이 아닙니다. 화면을 새로고침해 주세요.": "That is not the new version available now. Reload the page.",

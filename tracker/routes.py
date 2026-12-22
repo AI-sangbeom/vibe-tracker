@@ -15,7 +15,7 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Resp
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import app_update, code_flow, config, doc_kit, feature_doc_generator, run_trace, work_folder
+from . import app_update, code_flow, config, doc_kit, feature_doc_generator, kit_update, run_trace, work_folder
 from .ai_client import PROVIDER_NAMES, usable_providers
 from .briefing_service import create_briefing
 from .database import get_ai_config, get_db, now_text, require_repo
@@ -93,6 +93,10 @@ class RepoBranchUpdateRequest(BaseModel):
 
 class WorkFolderRequest(BaseModel):
     path: str
+
+
+class KitUpdateRequest(BaseModel):
+    files: Dict[str, str]   # 경로 → 화면에 보여 준 내용의 token
 
 
 class ErrorLogRequest(BaseModel):
@@ -582,6 +586,36 @@ def get_editor_link(repo_id: int, request: Request, path: str, name: str = "", l
         return work_folder.locate(Path(folder), path, name, line, code)
     except FileNotFoundError:
         raise HTTPException(status_code=404, detail=f"작업 폴더에 {path} 파일이 없습니다. 브랜치가 다르지 않은지 확인해 주세요.") from None
+
+
+# ── 작업 규칙 업데이트: 이 앱이 만든 문서 묶음의 새 부분을 작업 폴더에 넣기 ──
+
+@router.get("/api/repos/{repo_id}/kit-update")
+def get_kit_update(repo_id: int, request: Request):
+    """작업 폴더에 넣을 새 내용. 넣을 것이 없거나, 폴더를 연결하지 않았거나, 다른 PC 에서 보는 중이면 빈 목록."""
+    row = require_repo(repo_id)
+    folder = get_work_dir(row) if is_this_pc(request) else ""
+    files = kit_update.plan(Path(folder), row["name"], row["branch"]) if folder else {}
+    return {"folder": folder, "files": [
+        {"path": path, **{key: f[key] for key in ("new", "changed", "diff", "left", "token")}} for path, f in files.items()
+    ]}
+
+
+@router.post("/api/repos/{repo_id}/kit-update")
+def apply_kit_update(repo_id: int, req: KitUpdateRequest, request: Request):
+    if not is_own_page(request):
+        raise HTTPException(status_code=403, detail="작업 폴더의 파일은 이 앱이 켜진 PC의 브라우저에서만 고칠 수 있습니다.")
+    row = require_repo(repo_id)
+    folder = get_work_dir(row)
+    if not folder:
+        raise HTTPException(status_code=409, detail="먼저 내 작업 폴더를 정해 주세요.")
+    try:
+        written, backup = kit_update.apply(repo_id, Path(folder), row["name"], row["branch"], req.files)
+    except kit_update.Outdated:
+        raise HTTPException(status_code=409, detail="그사이 작업 폴더의 파일이 바뀌었습니다. 창을 닫고 다시 열어 주세요.") from None
+    except OSError as exc:
+        raise HTTPException(status_code=500, detail=f"작업 폴더에 쓰지 못했습니다: {exc.strerror}") from None
+    return {"written": written, "backup": backup}
 
 
 FILE_LIMIT = 2_000_000

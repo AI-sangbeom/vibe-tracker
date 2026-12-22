@@ -31,6 +31,8 @@ python tools/docs/issues.py features | sed 's| / .*||' | sort -u | while read -r
    gh issue create --title "[ISS-번호] <한 줄 제목>" --body-file <본문 파일> \
      --label "이슈 기록" --label "상태: 발생" --label "심각도: <현장 중단|성능 저하|경미>" --label "분야: <분야>"
    ```
+   - **등록자는 `gh`에 로그인한 계정입니다.** 만들기 전에 `gh auth status`로 지금 작업하는 사람의 계정인지 확인합니다.
+     다른 사람이나 봇의 계정이면 만들지 말고 사용자에게 묻습니다.
    - 번호는 세 자리로 적습니다 (`ISS-001`). GitHub 이슈 번호(`#12`)와는 다른 번호입니다.
    - 본문은 아래 형식 그대로 씁니다. 첫 줄 표식과 `이슈 기록` 라벨로 GitHub Actions와 vibe-tracker가 이슈를 알아봅니다.
      비어 있는 절은 제목만 두고 나중에 채웁니다. 기능이 여럿이면 `, `로 잇고 `분야: …` 라벨도 분야마다 답니다.
@@ -85,6 +87,8 @@ python tools/docs/issues.py features | sed 's| / .*||' | sort -u | while read -r
 
    Issue: ISS-번호
    ```
+   - `Issue: ISS-번호`는 **GitHub에 이미 있는 이슈에만** 적습니다. 없는 번호를 적으면 GitHub Actions가 이슈를 대신 만들어
+     등록자가 봇(`github-actions[bot]`)이 됩니다. 이슈가 없으면 2번대로 먼저 만듭니다.
    - 기능 추가 이슈는 제목을 `feat: …`로 합니다. 코드는 이미 커밋했고 확인만 끝난 경우에는 문서 커밋이나 빈 커밋(`git commit --allow-empty`)에 적습니다.
    - 이 커밋이 {{BRANCH}}에 들어오면 GitHub Actions(`.github/workflows/issues-github.yml`)가 메시지를 댓글로 달고 이슈를 닫습니다.
      닫은 뒤 같은 문제가 다시 나오면 GitHub에서 다시 열고 상태 라벨을 되돌립니다 — 같은 커밋으로는 다시 닫히지 않습니다.

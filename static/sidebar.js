@@ -71,7 +71,8 @@ function createSidebar({ getCurrentId, onPick, onList = () => {} }) {
         <button id="switchBranchBtn" type="button">${t`바꾸기`}</button>
       </div>
       ${repo.is_local_source ? `<div class="repo-meta">${t`내 폴더를 연결한 저장소라, 바꾸면 그 폴더의 브랜치도 실제로 바뀝니다.`}</div>` : ''}
-      <div id="workFolder" class="folder-row" hidden></div>`;
+      <div id="workFolder" class="folder-row" hidden></div>
+      <div id="kitUpdate" class="folder-row" hidden></div>`;
 
     const button = $('switchBranchBtn');
     const choice = () => $('branchChoice').value.trim();
@@ -100,6 +101,20 @@ function createSidebar({ getCurrentId, onPick, onList = () => {} }) {
       update();
     }).catch(() => {});
     api(`/api/repos/${repo.id}/work-folder`).then(folder => { if (shownRepo === key) paintFolder(repo.id, folder); }).catch(() => {});
+    loadKitUpdate(repo.id);
+  }
+
+  // 이 앱이 만든 작업 규칙 · 도구에 새 내용이 있을 때만 나옵니다 (앱을 업데이트한 뒤).
+  async function loadKitUpdate(repoId) {
+    const found = await api(`/api/repos/${repoId}/kit-update`).catch(() => ({ files: [] }));
+    if (repoId !== getCurrentId()) return;
+    const box = $('kitUpdate');
+    box.hidden = !found.files.some(f => f.changed);
+    if (box.hidden) return;
+    box.innerHTML = `
+      <div class="folder-text"><div class="repo-meta">${t`작업 규칙`}</div><div class="folder-path">${t`새 내용이 있음`}</div></div>
+      <button type="button" title="${t`바뀔 내용을 먼저 보여 줍니다`}">${t`적용`}</button>`;
+    box.querySelector('button').addEventListener('click', () => openKitUpdate(repoId, () => loadKitUpdate(repoId)));
   }
 
   // 내 작업 폴더. 다른 PC 에서 보는 중이거나, 내 폴더를 그대로 등록한 저장소면 정할 것이 없어 나오지 않습니다.
@@ -112,7 +127,7 @@ function createSidebar({ getCurrentId, onPick, onList = () => {} }) {
       <button type="button" title="${t`'VS Code로 열기'가 열 폴더를 정합니다`}">${folder.path ? t`바꾸기` : t`연결`}</button>`;
     box.querySelector('button').addEventListener('click', () => openWorkFolder(repoId, folder));
   }
-  window.addEventListener('work-folder', ({ detail }) => { if (detail.repoId === getCurrentId()) paintFolder(detail.repoId, detail.folder); });
+  window.addEventListener('work-folder', ({ detail }) => { if (detail.repoId === getCurrentId()) { paintFolder(detail.repoId, detail.folder); loadKitUpdate(detail.repoId); } });
 
   // 목록을 다시 읽어 그리고 돌려줍니다. 읽지 못하면 이유를 보여 주고 null 을 돌려줍니다.
   async function load() {

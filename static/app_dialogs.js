@@ -1,4 +1,4 @@
-/* 사이드바의 '작업 폴더 연결' · 'AI 키 설정' · '사용 가이드' 팝업 (sidebar.js 가 부름), 위 줄의 업데이트 팝업 (topbar.js 가 부름). 모든 화면이 함께 씁니다. */
+/* 사이드바의 '작업 폴더 연결' · '작업 규칙 업데이트' · 'AI 키 설정' · '사용 가이드' 팝업 (sidebar.js 가 부름), 위 줄의 업데이트 팝업 (topbar.js 가 부름). 모든 화면이 함께 씁니다. */
 
 const AI_NAMES = { gemini: 'Gemini', openai: 'OpenAI', claude: 'Claude' };   // 자동 선택일 때 서버가 부르는 순서
 const AI_KEY_HINTS = { gemini: 'AIza...', openai: 'sk-...', claude: 'sk-ant-...' };
@@ -153,5 +153,33 @@ function openWorkFolder(repoId, folder, thenOpen = null) {
     if (saved.other_repo) showToast(t`저장했지만, 이 폴더의 GitHub 주소가 지금 저장소와 다릅니다. 맞는 폴더인지 확인해 주세요.`, 'warn');
     else showToast(saved.path ? t`작업 폴더를 연결했습니다.` : t`작업 폴더의 연결을 끊었습니다.`, 'ok');
     if (thenOpen && saved.path) await thenOpen();
+  });
+}
+
+// ── 작업 규칙 업데이트: 이 앱이 만든 문서 묶음의 새 부분을 작업 폴더에 넣습니다 (tracker/kit_update.py) ──
+async function openKitUpdate(repoId, onDone) {
+  const { folder, files } = await api(`/api/repos/${repoId}/kit-update`).catch(err => { showToast(err.message, 'error'); return { files: [] }; });
+  if (!files.length) return onDone();
+  const diffHtml = (lines) => `<div class="kit-diff">${lines.map(line =>
+    `<div class="${{ '+': 'add', '-': 'del', '@': 'at' }[line[0]] || ''}">${line[0] === '@' ? '⋯' : esc(line) || ' '}</div>`).join('')}</div>`;
+  const dialog = openAppDialog(t`작업 규칙 업데이트`, `
+    <p>${t`이 앱이 만들어 준 작업 규칙과 도구에 새 내용이 있습니다. 새 부분만 넣고 직접 고친 내용은 그대로 둡니다. 커밋은 하지 않으니, 확인한 뒤 직접 커밋해 주세요.`}</p>
+    <div class="repo-meta">${esc(folder)}</div>
+    ${files.map(f => `
+      <div class="kit-file">
+        ${f.changed ? `<label><input type="checkbox" data-kit-file="${esc(f.path)}" checked /> <b>${esc(f.path)}</b>${f.new ? ` · ${t`새 파일`}` : ''}</label>${diffHtml(f.diff)}` : `<b>${esc(f.path)}</b>`}
+        ${f.left.length ? `<p class="kit-left">${t`직접 고친 곳과 겹쳐 넣지 못한 부분입니다. 필요하면 직접 옮겨 주세요.`}</p>${diffHtml(f.left)}` : ''}
+      </div>`).join('')}
+    <div class="confirm-buttons"><button type="button" class="main" data-apply-kit>${t`작업 폴더에 적용`}</button></div>`, true);
+  const button = dialog.querySelector('[data-apply-kit]');
+  const picked = () => [...dialog.querySelectorAll('[data-kit-file]:checked')].map(box => files.find(f => f.path === box.dataset.kitFile));
+  dialog.addEventListener('change', () => { button.disabled = !picked().length; });
+  onClick(button, async () => {
+    const { written } = await api(`/api/repos/${repoId}/kit-update`, {
+      method: 'POST', body: { files: Object.fromEntries(picked().map(f => [f.path, f.token])) }
+    });
+    dialog.close();
+    showToast(t`작업 폴더의 파일 ${written.length}개에 넣었습니다. 확인한 뒤 커밋해 주세요.`, 'ok');
+    onDone();
   });
 }

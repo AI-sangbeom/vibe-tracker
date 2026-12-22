@@ -31,6 +31,8 @@ To switch branches, pick one at the top of the sidebar and press **Change**. If 
 
 To open code in VS Code from the maps, connect the folder you work in under **Work folder**, just below the branch. The app draws the maps from its own copy of the repository, so it needs to know where yours is. This shows only in a browser on the PC that runs the app, and not for a repository you added as a local folder, because that folder is used as it is.
 
+If the repository uses the working rules this app made (`AGENTS.md`, `docs/issues.md`, the issue tool and its GitHub Actions workflow), a new version of the app can bring new rules. **Working rules: Update available** then appears under the work folder. **Apply** first shows what will change in each file. Only the new parts are added, and your own changes stay. Parts that overlap your changes are listed for you to copy. The app does not commit: check the files and commit them yourself. The files as they were before are kept in `kit_backup/` in the app's data folder.
+
 **Delete** removes a repository from the app, along with the notes, sign-offs and links you saved for it. The repository on GitHub, or your local folder, is not touched.
 
 ## 2. Read the feature map
