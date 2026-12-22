@@ -4,6 +4,7 @@
 """
 
 import json
+import os
 import signal
 import subprocess
 import sys
@@ -188,6 +189,18 @@ Oct 21 16:42:02 jetson run[77]: next line
         self.assertEqual(edges["app/work.py::watch"], {"app/work.py::tick": 1})
         self.assertNotIn("app/work.py::lookup", runs)
         self.assertTrue([e for e in found["extra"] if e["name"].endswith("wrapper")], "맵에 없는 함수는 따로 알려 줌")
+
+    def test_file_run_by_another_tool_counts_as_the_program(self):
+        """python vibe_record.py -m streamlit run app.py 처럼 다른 도구가 파일을 대신 실행하는 경우"""
+        tool, out = self.tmp / "tool", self.tmp / "tool.json"
+        tool.mkdir(exist_ok=True)
+        (tool / "runner.py").write_text("import runpy, sys\npath = sys.argv[2]\nsys.argv = [path]\nrunpy.run_path(path, run_name='__main__')\n")
+        done = subprocess.run([sys.executable, "-B", str(RECORDER), "-o", str(out), "-m", "runner", "run", "run.py"], cwd=self.repo,
+                              capture_output=True, text=True, timeout=30, env={**os.environ, "PYTHONPATH": str(tool)})
+        self.assertEqual(done.returncode, 0, done.stderr)
+        found = run_trace.read_recording(json.loads(out.read_text(encoding="utf-8")), self.flow)
+        self.assertEqual(found["runs"]["run.py::"]["calls"], 1)
+        self.assertEqual(found["edges"]["run.py::"]["app/work.py::step"], 3)
 
     def test_recording_keeps_the_error_that_ended_the_program(self):
         code, err, data = self.record("crash")

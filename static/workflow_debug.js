@@ -256,18 +256,19 @@ function createWorkflowDebug(map) {
           <p>${t`새로 뜬 브라우저 창에서 화면을 쓰면, 그동안 실행된 자바스크립트 · 타입스크립트 함수와 횟수 · 오류가 맵에 표시됩니다.`}</p>
           <ol>
             <li>${t`기록 도구를 받습니다. 파일 하나뿐이고, 크롬 · 엣지 · 크로미엄 · 브레이브 중 하나가 있으면 됩니다.`} <a href="/api/tools/vibe_record_web.py" download>${t`vibe_record_web.py 받기`}</a></li>
-            <li>${t`개발 서버를 켠 뒤, 화면 주소를 넣어 실행합니다.`}
+            <li>${t`화면을 켠 뒤, 아래 주소를 그 화면의 주소로 바꿔 실행합니다.`}
               <div class="command"><code>${WEB_COMMAND}</code><button type="button" data-copy="web">${t`복사`}</button></div></li>
             <li>${t`새로 뜬 창에서 기록할 동작을 합니다. 창을 닫거나 Ctrl+C로 멈추면 <code>vibe_run_….json</code>이 생깁니다. 그 파일을 아래에서 고릅니다.`}</li>
           </ol>
-          <div class="box">${t`평소 쓰는 브라우저와 따로 뜨는 빈 창이라 로그인은 새로 해야 합니다. 걸린 시간은 기록하지 않습니다.`}</div>
+          <div class="box">${t`평소 쓰는 브라우저와 따로 뜨는 빈 창이라 로그인은 새로 해야 합니다. 걸린 시간은 기록하지 않습니다.`}<br>${t`Streamlit처럼 파이썬으로 만드는 화면은 하는 일이 파이썬 코드에 있으니 <b>파이썬 프로그램</b>으로 기록하세요.`}</div>
         </div>
         <div data-guide="python">
         <p>${t`파이썬 프로그램을 기록 도구와 함께 실행하면, 실제로 지나간 단계와 횟수 · 걸린 시간 · 오류가 맵에 표시됩니다.`}</p>
         <ol>
           <li>${t`기록 도구를 받아 저장소 폴더에 둡니다. 파일 하나뿐이고 설치할 것은 없습니다.`} <a href="/api/tools/vibe_record.py" download>${t`vibe_record.py 받기`}</a></li>
           <li>${t`평소 실행하던 명령에서 <code>python</code> 뒤에 <code>vibe_record.py</code>만 끼워 실행합니다.`}
-            <div class="command"><code>${esc(commandText())}</code><button type="button" data-copy="python">${t`복사`}</button></div></li>
+            <div class="command"><code>${esc(commandText())}</code><button type="button" data-copy="python">${t`복사`}</button></div>
+            <div class="muted" style="margin-top:6px;">${t`<code>streamlit run 파일.py</code>로 켜는 화면은 <code>python vibe_record.py -m streamlit run 파일.py</code>로 실행합니다.`}</div></li>
           <li>${t`끝나거나 Ctrl+C로 멈추면 <code>vibe_run_….json</code>이 생깁니다. 그 파일을 아래에서 고릅니다.`}</li>
         </ol>
         <div class="box" style="color:var(--warn-text);">${t`기록하는 동안 프로그램이 느려집니다. 파이썬 3.11까지는 수십 배 느려질 수도 있으니, 로봇이 실제로 움직이는 중에는 쓰지 말고 녹화 재생처럼 안전한 상황에서 쓰세요.`}</div>

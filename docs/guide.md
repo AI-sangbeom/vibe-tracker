@@ -110,11 +110,13 @@ A recording covers either a Python program or a browser page. Steps of the other
 python vibe_record.py scripts/run.py --your --options
 ```
 
+For a Streamlit page, run `python vibe_record.py -m streamlit run scripts/app.py` in place of `streamlit run scripts/app.py`.
+
 It needs Python 3.8 or newer and no packages. When the program ends, a `vibe_run_….json` file is in the folder you ran it from. The file holds function names, call counts, times and error messages, not the values passed to functions.
 
 > The program runs slower while it is recorded: code that makes very many small calls took up to about 30 times longer on Python 3.10. On 3.12 a heavy case took about 3 times longer. **Do not record while a robot or other machine is moving.** Child processes are not recorded.
 
-**Browser page**: download `vibe_record_web.py` from the same tab. Start your development server, then run the tool with the address of the page:
+**Browser page**: download `vibe_record_web.py` from the same tab. Start your development server, then run the tool with the address of your page (5173 is only an example):
 
 ```bash
 python vibe_record_web.py http://localhost:5173

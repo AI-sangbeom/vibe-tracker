@@ -3,6 +3,7 @@
 
     python vibe_record.py scripts/run.py --옵션 ...      평소 명령에서 python 뒤에 이 파일만 끼웁니다
     python vibe_record.py -m 패키지.모듈 ...
+    python vibe_record.py -m streamlit run scripts/app.py       streamlit run scripts/app.py 대신
     python vibe_record.py -o 기록.json --root 저장소 scripts/run.py ...
 
 끝나면(Ctrl+C 로 멈춰도) 지금 폴더에 vibe_run_*.json 이 생깁니다. 그 파일을 워크플로 맵의 '디버깅'에 올리세요.
@@ -52,9 +53,9 @@ class ThreadLog:
 
 
 class Recorder:
-    def __init__(self, root, script, out, command):
+    def __init__(self, root, script, out, command, others=()):
         self.root = os.path.realpath(root)
-        self.script = os.path.realpath(script)
+        self.scripts = {os.path.realpath(path) for path in (script, *others)}
         self.out = os.path.abspath(out)
         self.command = command
         self.pid = os.getpid()
@@ -102,7 +103,7 @@ class Recorder:
         path = self.repo_path(code.co_filename)
         name = code.co_name
         if name.startswith("<"):   # 컴프리헨션 · 람다는 감싼 함수의 일부로 봅니다. 모듈 본문은 실행한 파일만 셉니다.
-            keep = name == "<module>" and path and os.path.realpath(code.co_filename) == self.script
+            keep = name == "<module>" and path and os.path.realpath(code.co_filename) in self.scripts
         else:
             keep = bool(path) and bool(code.co_flags & OPTIMIZED)    # 클래스 본문에는 이 표시가 없습니다.
         with self.lock:
@@ -437,7 +438,9 @@ def main():
 
     name = os.path.splitext(os.path.basename(script if not options.module else options.target.replace(".", "_")))[0]
     out = options.out or "vibe_run_%s_%s.json" % (name, time.strftime("%Y%m%d-%H%M%S"))
-    recorder = Recorder(options.root or find_root(script), script, out, ("-m " if options.module else "") + options.target)
+    # 다른 도구가 대신 실행해 주는 파일 (-m streamlit run scripts/app.py). 이것의 모듈 본문도 실행한 파일로 셉니다.
+    others = [a for a in options.args if a.endswith(".py") and os.path.isfile(a)] if options.module else []
+    recorder = Recorder(options.root or find_root(script), script, out, ("-m " if options.module else "") + options.target, others)
     recorder.save()     # 저장할 수 없는 폴더라면 프로그램을 시작하기 전에 알 수 있게
     install_exits(recorder)
     print("[vibe-record] 기록을 시작합니다. 저장소: %s" % recorder.root, file=sys.stderr, flush=True)
