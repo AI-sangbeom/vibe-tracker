@@ -59,16 +59,16 @@ async def hide_input_in_validation_error(request: Request, exc: RequestValidatio
 
 def read_password(text: str) -> str:
     if not text.strip():
-        raise argparse.ArgumentTypeError("비밀번호가 비어 있습니다. 비밀번호 없이 쓰려면 --pw 를 빼고 실행하세요.")
+        raise argparse.ArgumentTypeError("The password is empty. To run without a password, leave out --pw.")
     return text.strip()
 
 
 def read_arguments(argv=None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Vibe Tracker")
-    parser.add_argument("--port", type=int, help="포트. 정하면 같은 네트워크의 다른 PC 에서도 접속할 수 있습니다 (없으면 8000, 이 PC 에서만)")
-    parser.add_argument("--local", action="store_true", help="--port 를 정해도 이 PC 에서만 접속")
-    parser.add_argument("--pw", type=read_password, metavar="비밀번호",
-                        help="다른 PC 에서 접속할 때 물을 비밀번호 (이번 실행에만). 없으면 묻지 않습니다")
+    parser.add_argument("--port", type=int, help="port. If given, other PCs on the network can connect too (default: 8000, this PC only)")
+    parser.add_argument("--local", action="store_true", help="allow only this PC, even with --port")
+    parser.add_argument("--pw", type=read_password, metavar="PASSWORD",
+                        help="password to ask other PCs for (this run only). Without it, none is asked")
     args = parser.parse_args(argv)
     if args.port is None:   # 포트를 정하지 않으면 다른 PC 에 열지 않습니다.
         args.port, args.local = 8000, True
@@ -82,7 +82,7 @@ def get_lan_address() -> str:
             s.connect(("10.255.255.255", 1))
             return s.getsockname()[0]
         except OSError:
-            return "이-PC의-IP"
+            return "IP-of-this-PC"
 
 
 if __name__ == "__main__":
@@ -91,17 +91,17 @@ if __name__ == "__main__":
     args = read_arguments()
     config.CHOSEN_PASSWORD = args.pw or ""
 
-    print(f"이 PC:     http://localhost:{args.port}")
+    print(f"This PC:    http://localhost:{args.port}")
     if args.local:
-        print("다른 PC 에서는 접속할 수 없습니다. 열려면 --port 를 정하고 --local 없이 실행하세요."
-              + (" 지금은 --pw 를 쓰지 않습니다." if args.pw else ""), flush=True)
+        print("Other PCs cannot connect. To let them, give --port and leave out --local."
+              + (" --pw has no effect here." if args.pw else ""), flush=True)
     else:
         password = get_access_password()
-        print(f"다른 PC:   http://{get_lan_address()}:{args.port}   "
-              + (f"(사용자 이름은 아무거나, 비밀번호: {password})" if password else "(비밀번호 없음)"), flush=True)
+        print(f"Other PCs:  http://{get_lan_address()}:{args.port}   "
+              + (f"(any user name, password: {password})" if password else "(no password)"), flush=True)
         if not password:
-            print("           같은 네트워크의 누구나 저장소의 코드를 보고 설정을 바꾸거나 저장소를 삭제할 수 있습니다. "
-                  "막으려면 --pw 비밀번호 또는 --local 을 붙이세요.", flush=True)
+            print("            Anyone on the network can read the code, change settings and delete repositories. "
+                  "To prevent this, add --pw PASSWORD or --local.", flush=True)
     # uvicorn.run 과 같습니다. 업데이트한 뒤 서버를 끝내고 다시 켤 수 있게 서버를 직접 만듭니다.
     app_update.server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1" if args.local else "0.0.0.0", port=args.port))
     try:
@@ -111,5 +111,5 @@ if __name__ == "__main__":
     if not app_update.server.started:
         sys.exit(3)
     if app_update.restart_wanted:
-        print("새 버전으로 다시 켭니다.", flush=True)
+        print("Starting again with the new version.", flush=True)
         app_update.restart()

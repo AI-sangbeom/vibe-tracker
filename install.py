@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """
-Vibe Tracker 설치: 필요한 패키지를 받고, 어디서나 vibetracker 로 켤 수 있게 zsh · bash 에 등록합니다.
-실행 방법 (앱을 켤 파이썬으로):
+Install Vibe Tracker: get the packages it needs and add the vibetracker command to zsh and bash.
+Usage (with the Python that will run the app):
   python install.py
 
-여러 번 실행해도 됩니다. 폴더를 옮기거나 파이썬을 바꿨으면 다시 실행하세요.
-등록을 지우려면 ~/.zshrc · ~/.bashrc 에서 아래 두 표시와 그 사이를 지웁니다.
+It is safe to run again. Do so after moving the folder or changing the Python you use.
+To remove the command, delete the two "vibe-tracker" marks and the lines between them in ~/.zshrc and ~/.bashrc.
 """
 
 from __future__ import annotations
@@ -23,9 +23,9 @@ BEGIN, END = "# >>> vibe-tracker >>>", "# <<< vibe-tracker <<<"
 
 
 def find_rc_files(home: Path, login_shell: str, zdotdir: str = "") -> List[Path]:
-    """등록할 설정 파일: 이미 있는 것 모두와, 없더라도 지금 쓰는 셸의 것."""
+    """The settings files to change: every one that exists, and the one of the current shell even if it does not."""
     zsh = Path(zdotdir or home) / ".zshrc"
-    bash = home / (".bash_profile" if sys.platform == "darwin" else ".bashrc")   # macOS 의 터미널은 .bashrc 를 읽지 않습니다.
+    bash = home / (".bash_profile" if sys.platform == "darwin" else ".bashrc")   # The macOS terminal does not read .bashrc.
     used = {"zsh": zsh, "bash": bash}.get(Path(login_shell).name)
     return [rc for rc in (zsh, bash) if rc.is_file() or rc == used]
 
@@ -36,7 +36,7 @@ def make_block() -> str:
 
 
 def register(rc: Path) -> bool:
-    """설정 파일의 끝에 적습니다. 전에 적은 것이 있으면 그 자리만 바꾸고, 나머지 줄은 건드리지 않습니다. 바뀌었으면 True."""
+    """Write the command at the end of the file, or replace it where it was written before. Other lines stay as they are. True if the file changed."""
     old = rc.read_bytes() if rc.is_file() else b""
     block = make_block().encode()
     pattern = re.compile(re.escape(BEGIN.encode()) + rb"\n.*?" + re.escape(END.encode()) + rb"\n?", re.S)
@@ -52,21 +52,21 @@ def register(rc: Path) -> bool:
 
 def main() -> None:
     if subprocess.call([sys.executable, "-m", "pip", "install", "-r", str(APP_DIR / "requirements.txt")]) != 0:
-        sys.exit("\n패키지를 설치하지 못했습니다. 위의 내용을 확인한 뒤 다시 실행해 주세요. vibetracker 는 아직 등록하지 않았습니다.")
+        sys.exit("\nCould not install the packages. Check the messages above, then run this again. The vibetracker command has not been added yet.")
     if os.name == "nt":
-        print("\n설치했습니다. 켜기: python vibe_tracker_app.py")
+        print("\nInstalled. Start: python vibe_tracker_app.py")
         return
     files = find_rc_files(Path.home(), os.getenv("SHELL", ""), os.getenv("ZDOTDIR", ""))
     if not files:
-        print("\n설치했습니다. zsh · bash 설정 파일이 없어 vibetracker 는 등록하지 않았습니다. 켜기: ./vibetracker.sh")
+        print("\nInstalled. The vibetracker command was not added, because there is no zsh or bash settings file. Start: ./vibetracker.sh")
         return
     print()
     for rc in files:
-        print(f"{rc}: {'vibetracker 를 등록했습니다' if register(rc) else '이미 등록되어 있습니다'}")
-    print("\n새 터미널을 열고 vibetracker 를 입력하면 켜집니다. 다시 켜기: vibetracker restart   끄기: vibetracker stop")
+        print(f"{rc}: {'added the vibetracker command' if register(rc) else 'already up to date'}")
+    print("\nOpen a new terminal and type vibetracker to start. Restart: vibetracker restart   Stop: vibetracker stop")
 
 
 if __name__ == "__main__":
-    if sys.argv[1:]:      # 옵션은 없습니다. --help 를 붙였는데 설치해 버리지 않게
+    if sys.argv[1:]:      # There are no options. Without this, --help would install.
         sys.exit(__doc__.strip())
     main()
