@@ -1,4 +1,4 @@
-"""GitHub Pull Request 읽기 (보기 전용)."""
+"""GitHub API 읽기와 Pull Request (보기 전용)."""
 
 from __future__ import annotations
 
@@ -40,8 +40,8 @@ def get_github_target(repo_id: int) -> Tuple[str, str]:
     return name, (row["github_token"] or config.ENV_GITHUB_TOKEN or "").strip()
 
 
-def github_get(path: str, token: str, max_pages: int = 1) -> Any:
-    """GitHub API 읽기. max_pages > 1 이면 목록을 100개씩 이어서 받습니다."""
+def github_get(path: str, token: str, max_pages: int = 1, permission: str = "Pull requests") -> Any:
+    """GitHub API 읽기. max_pages > 1 이면 목록을 100개씩 이어서 받습니다. permission 은 오류 안내에 적을 토큰 권한."""
     headers = {
         "Accept": "application/vnd.github+json",
         "X-GitHub-Api-Version": "2022-11-28",
@@ -58,8 +58,10 @@ def github_get(path: str, token: str, max_pages: int = 1) -> Any:
             with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=20) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
         except urllib.error.HTTPError as exc:
+            if exc.code == 410 and max_pages > 1:   # Issues 를 꺼 둔 저장소
+                return items
             if exc.code in (401, 403, 404):
-                detail = f"GitHub에서 읽지 못했습니다 ({exc.code}). '브랜치·Token 설정'에서 토큰과 Pull requests 읽기 권한을 확인해 주세요."
+                detail = f"GitHub에서 읽지 못했습니다 ({exc.code}). '브랜치·Token 설정'에서 토큰과 {permission} 읽기 권한을 확인해 주세요."
             else:
                 detail = f"GitHub 응답 오류 ({exc.code})"
             raise HTTPException(status_code=502, detail=detail) from None

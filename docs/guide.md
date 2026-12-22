@@ -20,7 +20,7 @@ Use the **저장소 연결** (connect a repository) form in the sidebar. If the 
 
 1. Enter a Git URL, or the path of a folder on the PC that runs the app.
 2. Enter a branch if you don't want the default one.
-3. For a private repository, enter a GitHub token with read access to Contents and Pull requests.
+3. For a private repository, enter a GitHub token with read access to Contents, Issues and Pull requests.
 4. Press **저장 및 추적 시작** (save and start tracking).
 
 The first sync can take a minute or two for a large repository. After that, the app syncs every 5 minutes.
@@ -151,6 +151,7 @@ Pull requests from GitHub with their description, reviews, commits and changed f
 |---|---|
 | New commits don't show up | Wait for the next sync (every 5 minutes), then press **새로고침** (refresh). That button only reloads what is already synced. To sync now, open **브랜치·Token 설정** and press **브랜치 전환 & 동기화**. |
 | A repository shows **오류** (error) | Open it on the work details page to read the message, fix the branch or token, and press **다시 동기화** (sync again). |
+| An issue made on another branch doesn't show up | Check that the issue is on GitHub with the `이슈 기록` label and an `[ISS-<number>]` title, and that the token has read access to Issues. If GitHub can't be read, the sidebar says why and the app shows only the synced branch's issue files. |
 | Pull requests can't be read | Check under **브랜치·Token 설정** that the token has read access to Pull requests. Only GitHub repositories are supported. |
 | An issue is missing from the feature map | The `features:` value in the issue document must match the feature docs exactly, as `Area / Feature`. |
 | Another PC can't connect | Make sure the app was not started with `--local`. The address and password are printed in the terminal when it starts. |

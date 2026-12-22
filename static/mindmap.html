@@ -769,7 +769,7 @@
       nodePos = Object.fromEntries(Object.entries(nodePos).filter(([id]) => issuesMap[id] || id.startsWith('PR#')));
       if (firstLayout) nodePos = computeDefaultPositions();
       else placeNewNodes(missing);
-      repoHead = repo.last_commit_hash;
+      repoHead = contentKey(repo);
       renderPullNodes();
       return repo;
     }
@@ -842,8 +842,8 @@
       try {
         const state = await api(`/api/repos/${repoId}/status`);
         if (repoId !== currentRepoId) return;
-        // 새 커밋이 들어와 다시 분석됐으면 이슈도 새로 읽습니다.
-        if (state.status === 'ready' && state.last_commit_hash !== repoHead && !drag) await fetchIssues();
+        // 새 커밋이나 GitHub 이슈가 들어와 다시 분석됐으면 이슈도 새로 읽습니다.
+        if (state.status === 'ready' && contentKey(state) !== repoHead && !drag) await fetchIssues();
       } catch (_) {
         return;  // 서버가 꺼져 있으면 다음 차례에 다시 확인합니다.
       }

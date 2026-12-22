@@ -104,7 +104,7 @@ function createMapPage({ view, load }) {
         const state = await api(`/api/repos/${repo.id}/status`);
         if (syncWatch !== watch) return;
         if (!isSyncing(state)) {
-          const changed = state.last_commit_hash !== repo.last_commit_hash;
+          const changed = contentKey(state) !== contentKey(repo);
           if (changed || stage) await reopen(repo.id);
           else await sidebar.load();
           if (state.status === 'error') showToast(`동기화하지 못했습니다. ${state.error_message}`, 'error');

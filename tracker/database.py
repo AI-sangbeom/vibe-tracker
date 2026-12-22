@@ -57,6 +57,10 @@ def init_db() -> None:
             conn.execute("ALTER TABLE repositories ADD COLUMN is_local_source INTEGER DEFAULT 0")
         if "github_token" not in cols:
             conn.execute("ALTER TABLE repositories ADD COLUMN github_token TEXT DEFAULT ''")
+        # GitHub 이슈는 HEAD 가 그대로여도 바뀝니다. 화면이 새로 읽을 때를 아는 값과, 읽지 못한 이유.
+        for name in ("issues_revision", "issues_error"):
+            if name not in cols:
+                conn.execute(f"ALTER TABLE repositories ADD COLUMN {name} TEXT DEFAULT ''")
 
         conn.execute(
             """

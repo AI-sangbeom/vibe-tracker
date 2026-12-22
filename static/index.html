@@ -1591,7 +1591,7 @@
           <h3 style="margin:0;"><span>[${esc(iss.issue_id)}] ${esc(iss.title)}</span></h3>
           <button id="openUnderstandingBtn" class="${iss.verified ? 'ok' : 'sec'} sm" type="button" style="flex-shrink:0;">${iss.verified ? '✓ 이해 정리' : '이해 정리'}</button>
         </div>
-        <div class="repo-meta" style="margin-top:6px;">상태: ${esc(statusLabel(iss))} · 기능: ${esc(iss.feature || 'unassigned')}${iss.doc_path ? ` · ${iss.doc_path.endsWith('.md') ? codeLinkHtml(currentRepoMeta, iss.doc_path) : esc(iss.doc_path)}` : ''}</div>
+        <div class="repo-meta" style="margin-top:6px;">상태: ${esc(statusLabel(iss))} · 기능: ${esc(iss.feature || 'unassigned')}${iss.doc_path && !iss.doc_path.startsWith('(GitHub') ? ` · ${iss.doc_path.endsWith('.md') ? codeLinkHtml(currentRepoMeta, iss.doc_path) : esc(iss.doc_path)}` : ''}${iss.github_url ? ` · ${githubIssueHtml(currentRepoMeta, iss)}` : ''}</div>
 
         <div class="issue-section">연결된 커밋 (${commits.length}건)</div>
         ${commits.length ? `

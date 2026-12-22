@@ -24,7 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from fastapi import BackgroundTasks, HTTPException, Request
 
-from tracker import ai_client, briefing_service, config, database, feature_doc_generator, git_analyzer, issue_docs, pull_links, repo_sync, routes, security
+from tracker import ai_client, briefing_service, config, database, feature_doc_generator, git_analyzer, github_issues, issue_docs, pull_links, repo_sync, routes, security
 
 TOKEN = "plain-looking-token-0123456789"
 
@@ -646,6 +646,100 @@ class GithubNameTest(TrackerTestCase):
         self.assertEqual(detail["github_name"], "o/local")
         self.assertNotIn(TOKEN, str(detail))
         self.assertEqual(routes.get_repo_detail(self.add_row(repo, False))["github_name"], "o/r")
+
+
+class GithubIssueTest(TrackerTestCase):
+    """GitHub Issues 의 이슈 기록을 문서 · git 기록과 합칩니다."""
+
+    def setUp(self):
+        super().setUp()
+        self.repo = self.make_repo(self.tmp / "src")
+        docs = self.repo / "docs" / "issues"
+        docs.mkdir(parents=True)
+        for n in (1, 2, 4):
+            (docs / f"ISS-00{n}.md").write_text(
+                f"---\nid: ISS-00{n}\ntitle: 문서 {n}\nstatus: 발생\nhuman_verified: true\n---\n\n## 원인\n\n문서 원인 {n}\n")
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-qm", "docs")
+        git(self.repo, "rm", "-q", "docs/issues/ISS-002.md")
+        git(self.repo, "commit", "-qm", "fix: 고침\n\nIssue: ISS-002")
+        self.repo_id = self.add_row(self.repo, False)
+        patcher = mock.patch.object(repo_sync, "update_clone")
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def raw(self, n, status="원인 조사", state="open", reason=None, branch="multi", body="## 원인\n\nGitHub 원인", **kw):
+        iid = f"ISS-{n:03d}"
+        return {
+            "number": n + 50, "title": f"[{iid}] GitHub 제목 {n}", "state": state, "state_reason": reason,
+            "html_url": f"https://github.com/o/r/issues/{n + 50}",
+            "labels": [{"name": "이슈 기록"}, {"name": f"상태: {status}"}],
+            "body": f"<!-- r-issue: {iid} -->\n> [docs/issues/{iid}.md](https://github.com/o/r/blob/{branch}/docs/issues/{iid}.md)\n\n"
+                    "| 상태 | 심각도 | 기능 | 발생일 | 앞선 커밋 | AI |\n|---|---|---|---|---|---|\n"
+                    f"| 🟠 {status} | 경미 | 가 / 나, 다 \\| 라 | 2026-01-01 | abc1234 | 예 |\n\n{body}\n", **kw}
+
+    def sync(self, raws=None, error=None):
+        with mock.patch.object(github_issues, "github_get", return_value=raws, side_effect=error) as get:
+            repo_sync.sync_single_repo(self.repo_id)
+        detail = routes.get_repo_detail(self.repo_id)
+        self.assertEqual(detail["status"], "ready", detail["error_message"])
+        return detail, detail["data"]["issues"], get
+
+    def test_issue_from_another_branch_is_shown(self):
+        _, issues, get = self.sync([self.raw(3, body="## 원인\n\nGitHub 원인 `app.py` `none.py`\n\n관련: ISS-001")])
+        rec = issues["ISS-003"]
+        self.assertEqual((rec["title"], rec["status"], rec["features"]), ("GitHub 제목 3", "원인 조사", ["가 / 나", "다 | 라"]))
+        self.assertEqual((rec["github_number"], rec["github_branch"], rec["doc_path"]), (53, "multi", "(GitHub #53)"))
+        self.assertEqual((rec["mentioned_files"], rec["refs"], rec["related_commits"]), (["app.py"], ["ISS-001"], ["abc1234"]))
+        self.assertIn("GitHub 원인", rec["why_summary"])
+        self.assertEqual(issues["ISS-001"]["title"], "문서 1")   # GitHub 에 없는 이슈는 문서로
+        self.assertIn("state=all", get.call_args[0][0])
+        self.assertIsNone(routes.find_issue_doc(self.repo, "ISS-003", issues))
+
+    def test_github_wins_over_the_file_but_not_over_the_closing_commit(self):
+        _, issues, _ = self.sync([self.raw(1), self.raw(2), self.raw(4, state="closed", reason="not_planned")])
+        one = issues["ISS-001"]
+        self.assertEqual((one["title"], one["status"], one["why_summary"]), ("GitHub 제목 1", "원인 조사", "GitHub 원인"))
+        self.assertEqual((one["doc_path"], one["verified"]), ("docs/issues/ISS-001.md", True))
+        self.assertEqual((issues["ISS-002"]["status"], issues["ISS-002"]["why_summary"]), ("완료", "문서 원인 2"))
+        self.assertEqual(issues["ISS-002"]["github_number"], 52)
+        self.assertEqual(issues["ISS-004"]["status"], "취소")
+
+    def test_change_on_github_is_picked_up_without_a_new_commit(self):
+        first, _, _ = self.sync([self.raw(1)])
+        same, _, _ = self.sync([self.raw(1)])
+        self.assertEqual(same["issues_revision"], first["issues_revision"])
+        with mock.patch.object(repo_sync, "store_snapshot") as store:
+            self.sync([self.raw(1)])
+            store.assert_not_called()
+        changed, issues, _ = self.sync([self.raw(1, status="확인 필요")])
+        self.assertNotEqual(changed["issues_revision"], first["issues_revision"])
+        self.assertEqual(issues["ISS-001"]["status"], "확인 필요")
+
+    def test_saving_a_note_keeps_github_issues_without_asking_again(self):
+        self.sync([self.raw(3)])
+        with mock.patch.object(github_issues, "github_get", side_effect=AssertionError("네트워크를 쓰면 안 됨")):
+            routes.toggle_verify_issue(self.repo_id, "ISS-003", True)
+        detail = routes.get_repo_detail(self.repo_id)
+        self.assertTrue(detail["data"]["issues"]["ISS-003"]["verified"])
+        self.assertNotIn("github_issues", detail["data"])
+
+    def test_unreadable_github_falls_back_to_files_with_a_reason(self):
+        self.sync([self.raw(1), self.raw(3)])
+        detail, issues, _ = self.sync(error=HTTPException(status_code=502, detail="권한 없음"))
+        self.assertEqual(detail["issues_error"], "권한 없음")
+        self.assertEqual(issues["ISS-001"]["title"], "문서 1")         # 문서가 더 새것일 수 있음
+        self.assertEqual(issues["ISS-003"]["title"], "GitHub 제목 3")  # 문서가 없으면 전에 읽은 것
+        self.assertEqual(self.sync([self.raw(1)])[0]["issues_error"], "")
+
+    def test_only_issue_records_are_read(self):
+        plain = {"number": 9, "title": "일반 이슈", "body": None, "state": "open", "labels": []}
+        self.assertIsNone(github_issues.parse_issue(plain))
+        self.assertIsNone(github_issues.parse_issue(self.raw(5, pull_request={})))
+        closed = {"number": 8, "title": "[ISS-008] fix: 닫힘", "state": "closed", "state_reason": "completed",
+                  "labels": [], "body": "```text\nfix: 닫힘\n\n기능: 가 / 나\n\n[원인]\n서보\n\n[해결]\n고침\n```"}
+        iid, rec = github_issues.parse_issue(closed)
+        self.assertEqual((iid, rec["status"], rec["features"], rec["why_summary"]), ("ISS-008", "완료", ["가 / 나"], "서보"))
 
 
 class PullLinkTest(TrackerTestCase):

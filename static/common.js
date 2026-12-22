@@ -39,6 +39,16 @@ function codeLinkHtml(repo, path) {
   return `<a class="code-link" href="${esc(url)}" target="_blank" rel="noopener" title="GitHub에서 열기">${esc(path.slice(0, cut))}<span class="file">${esc(path.slice(cut))}<span aria-hidden="true"> ↗</span></span></a>`;
 }
 
+// 이슈의 GitHub 링크. 동기화하는 브랜치와 다른 브랜치의 이슈면 그 이름도 적습니다.
+function githubIssueHtml(repo, iss) {
+  if (!iss.github_url) return '';
+  const other = iss.github_branch && !isClosedIssue(iss) && iss.github_branch !== repo.branch ? ` (${esc(iss.github_branch)} 브랜치)` : '';
+  return `<a class="code-link" href="${esc(iss.github_url)}" target="_blank" rel="noopener" title="GitHub에서 열기">GitHub #${esc(iss.github_number)}<span aria-hidden="true"> ↗</span></a>${other}`;
+}
+
+// 저장소의 내용이 바뀌었는지 보는 값. GitHub 이슈는 새 커밋이 없어도 바뀝니다.
+const contentKey = (repo) => `${repo.last_commit_hash}:${repo.issues_revision || ''}`;
+
 function currentStyle() {
   let saved = '';
   try { saved = localStorage.getItem(STYLE_STORAGE_KEY); } catch (_) { /* 저장이 막힌 브라우저 */ }

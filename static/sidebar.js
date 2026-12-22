@@ -51,7 +51,7 @@ function createSidebar({ storeKey, getCurrentId, onPick, onList = () => {} }) {
   function paintCurrent(repo) {
     const box = $('currentRepo');
     box.hidden = !repo;
-    const key = repo ? JSON.stringify([repo.id, repo.branch, repo.status, repo.last_commit_hash, repo.last_synced_at, repo.error_message]) : '';
+    const key = repo ? JSON.stringify([repo.id, repo.branch, repo.status, repo.last_commit_hash, repo.last_synced_at, repo.error_message, repo.issues_error]) : '';
     if (key === shownRepo) return;
     shownRepo = key;
     if (!repo) return;
@@ -60,6 +60,7 @@ function createSidebar({ storeKey, getCurrentId, onPick, onList = () => {} }) {
       <div class="repo-item-hd"><span>${esc(repo.name)}</span><span class="pill pill-info">HEAD ${esc(repo.last_commit_hash || '-')}</span></div>
       <div class="repo-meta">${busy ? '<span class="sync-dot"></span>동기화 중' : `마지막 동기화 ${esc(repo.last_synced_at || '-')}`}</div>
       ${repo.status === 'error' ? `<div class="repo-error">동기화 오류: ${esc(repo.error_message)}</div>` : ''}
+      ${repo.issues_error ? `<div class="repo-error">GitHub 이슈를 읽지 못해 이 브랜치의 이슈 문서로 표시합니다. ${esc(repo.issues_error)}</div>` : ''}
       <div class="branch-row">
         <span id="branchField"><input id="branchChoice" aria-label="브랜치" value="${esc(repo.branch)}" placeholder="브랜치 이름" /></span>
         <button id="switchBranchBtn" type="button">바꾸기</button>

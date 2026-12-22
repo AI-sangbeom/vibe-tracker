@@ -163,7 +163,8 @@ def update_ai_settings(req: AiSettingsUpdateRequest):
 # ── 저장소 ───────────────────────────────────────────────────────────────────
 
 REPO_COLUMNS = (
-    "id, name, git_url, branch, github_token, is_local_source, status, last_commit_hash, last_synced_at, error_message"
+    "id, name, git_url, branch, github_token, is_local_source, status, last_commit_hash, last_synced_at, error_message, "
+    "issues_revision, issues_error"
 )
 
 
@@ -180,6 +181,8 @@ def describe_repo(row: sqlite3.Row) -> Dict[str, Any]:
         "last_commit_hash": row["last_commit_hash"],
         "last_synced_at": row["last_synced_at"],
         "error_message": mask_secrets(row["error_message"]),
+        "issues_revision": row["issues_revision"] or "",
+        "issues_error": row["issues_error"] or "",
     }
 
 
@@ -273,6 +276,7 @@ def update_repo_token(repo_id: int, req: RepoTokenUpdateRequest, bg: BackgroundT
 def get_repo_detail(repo_id: int):
     row = require_repo(repo_id)
     snapshot = json.loads(row["snapshot_json"] or "{}")
+    snapshot.pop("github_issues", None)   # 다시 분석할 때만 쓰는 원자료
     apply_issue_links(repo_id, snapshot.get("issues", {}))
     return {**describe_repo(row), "github_name": find_github_name(row), "data": snapshot}
 
@@ -438,9 +442,9 @@ def resolve_issue_id(raw: str, existing: Dict[str, Any]) -> str:
 
 
 def find_issue_doc(repo_dir: Path, issue_id: str, existing: Dict[str, Any]) -> Optional[Path]:
-    """이해 정리를 적을 이슈 문서. 해결되어 git 기록에만 남은 이슈는 파일을 되살리지 않도록 None."""
+    """이해 정리를 적을 이슈 문서. 이 브랜치에 파일이 없는 이슈(git 기록 · GitHub 에만 있음)는 파일을 만들지 않도록 None."""
     doc_path = (existing.get(issue_id) or {}).get("doc_path", "")
-    if doc_path.startswith("(git 기록"):
+    if doc_path.startswith(("(git 기록", "(GitHub")):
         return None
     issues_dir = (repo_dir / "docs" / "issues").resolve()
     if doc_path.endswith(".md"):

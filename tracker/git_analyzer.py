@@ -236,6 +236,9 @@ def new_issue(issue_id: str, **values: Any) -> Dict[str, Any]:
         "verified_at": "",
         "commits": [],
         "connections": [],
+        "github_number": 0,
+        "github_url": "",
+        "github_branch": "",
         **values,
     }
 
@@ -249,6 +252,20 @@ def doc_title(meta: Dict[str, str], body: str) -> str:
     h1 = re.search(r"^#\s+(.+)$", body, re.MULTILINE)
     title = meta.get("title") or (h1.group(1).strip() if h1 else "")
     return re.sub(r"^\[ISS-\d+\]\s*", "", title, flags=re.I).strip()
+
+
+def find_code_mentions(text: str) -> List[str]:
+    """글에서 `경로/파일.확장자` 로 적은 이름 (실제로 있는 파일인지는 보지 않음)."""
+    return sorted(set(re.findall(r"`([a-zA-Z0-9_./-]+\.[a-zA-Z0-9]+)`", text)))
+
+
+def existing_code_files(repo_dir: Path, names: Iterable[str]) -> List[str]:
+    return [n for n in names if (repo_dir / n).exists() and not n.startswith("docs/issues")]
+
+
+def closing_text_to_sections(text: str) -> str:
+    """닫는 커밋 메시지의 `[원인]` 같은 줄을 문서와 같은 방법으로 읽도록 제목 줄로 바꿉니다."""
+    return re.sub(r"^\[(증상|원인|해결|확인|남은 일|경과)\]\s*$", r"## \1", text, flags=re.M)
 
 
 def load_issue_docs(repo_dir: Path) -> Issues:
@@ -281,10 +298,6 @@ def load_issue_docs(repo_dir: Path) -> Issues:
             feature = ft.group(1) if ft else "unassigned"
         features = split_features(feature)
 
-        mentioned = [
-            cand for cand in set(re.findall(r"`([a-zA-Z0-9_./-]+\.[a-zA-Z0-9]+)`", body))
-            if (repo_dir / cand).exists() and not cand.startswith("docs/issues")
-        ]
         issues[iss_id] = new_issue(
             iss_id,
             title=title,
@@ -297,7 +310,7 @@ def load_issue_docs(repo_dir: Path) -> Issues:
             why_summary=extract_section(body, WHY_KEYWORDS),
             how_summary=extract_section(body, HOW_KEYWORDS),
             tradeoff_summary=extract_section(body, TRADEOFF_KEYWORDS),
-            mentioned_files=sorted(mentioned),
+            mentioned_files=existing_code_files(repo_dir, find_code_mentions(body)),
             verified=meta.get("human_verified", "").lower() in ("true", "yes", "1"),
         )
     return issues
@@ -365,8 +378,7 @@ def recover_closed_issues(history: GitHistory, issues: Issues) -> None:
     for iid in targets:
         msg = history.messages.get(closing.get(iid, ""), "")
         meta, doc_body = parse_frontmatter_and_body(docs[spec_of[iid]]) if iid in spec_of else ({}, "")
-        # 닫는 커밋은 `[원인]` 처럼 절을 나눕니다. 문서와 같은 방법으로 읽도록 제목 줄로 바꿉니다.
-        msg_body = re.sub(r"^\[(증상|원인|해결|확인|남은 일|경과)\]\s*$", r"## \1", msg, flags=re.M)
+        msg_body = closing_text_to_sections(msg)
 
         subject = msg.splitlines()[0] if msg else iid
         subject = re.sub(r"^\w+(\([^)]*\))?!?:\s*|\s*\([^()]*ISS-\d+[^()]*\)\s*$", "", subject)
@@ -391,6 +403,41 @@ def recover_closed_issues(history: GitHistory, issues: Issues) -> None:
             tradeoff_summary=section(["트레이드오프", "주의사항"]),
             related_commits=COMMIT_HASH_PATTERN.findall(prior),
             refs=find_refs(f"{doc_body}\n{msg}", iid),
+        )
+
+
+def merge_github_issues(issues: Issues, github: Dict[str, Any], repo_dir: Path) -> None:
+    """GitHub 에서 읽은 이슈 기록(github_issues.py)을 문서 · git 기록에서 읽은 이슈와 합칩니다.
+
+    같은 이슈가 양쪽에 있으면 GitHub 를 따릅니다. 다만 닫는 커밋이 이 브랜치에 있는 이슈는 git 기록이 더 자세하고
+    GitHub 이 아직 닫히기 전일 수 있어 git 기록을 그대로 둡니다. 이번에 GitHub 를 읽지 못해 전에 읽은 것(stale)이면
+    문서가 더 새것일 수 있으므로 문서에 없는 이슈만 더합니다.
+    """
+    stale = bool(github.get("stale"))
+    for iid, gh in (github.get("records") or {}).items():
+        cur = issues.get(iid)
+        link = {"github_number": gh["number"], "github_url": gh["url"], "github_branch": gh["branch"]}
+        from_git = bool(cur) and cur["doc_path"].startswith("(git 기록")
+        if cur and (stale or (from_git and (cur["status"] == "완료" or gh["closed"]))):
+            if not stale and cur["status"] != "완료":
+                cur["status"] = gh["status"]
+            cur.update(link)
+            continue
+        old = cur or new_issue(iid)
+        features = gh["features"] or old["features"]
+        issues[iid] = new_issue(
+            iid,
+            title=gh["title"],
+            status=gh["status"],
+            feature=", ".join(features) or "unassigned",
+            features=features,
+            related_commits=list(dict.fromkeys(gh["related_commits"] + old["related_commits"])),
+            refs=sorted(set(gh["refs"]) | set(old["refs"])),
+            doc_path=old["doc_path"] if old["doc_path"].endswith(".md") else f"(GitHub #{gh['number']})",
+            mentioned_files=sorted(set(existing_code_files(repo_dir, gh["mentions"])) | set(old["mentioned_files"])),
+            verified=old["verified"],
+            **{key: gh[key] or old[key] for key in ("why_summary", "how_summary", "tradeoff_summary")},
+            **link,
         )
 
 
@@ -685,10 +732,13 @@ def list_debt_issues(issues: Issues) -> List[Dict[str, Any]]:
     return debt
 
 
-def analyze_repository(repo_id: int, repo_dir: Path) -> Dict[str, Any]:
+def analyze_repository(repo_id: int, repo_dir: Path, github: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """github: GitHub 에서 읽은 이슈 {"records": …, "stale": …}. 다시 분석할 때 쓰도록 결과에 그대로 담습니다."""
+    github = github or {}
     history = load_history(repo_dir)
     issues = load_issue_docs(repo_dir)
     recover_closed_issues(history, issues)
+    merge_github_issues(issues, github, repo_dir)
     renumbered = find_renumbered_mentions(history, issues)
 
     file_stats: Dict[str, Dict[str, Any]] = {}
@@ -787,4 +837,5 @@ def analyze_repository(repo_id: int, repo_dir: Path) -> Dict[str, Any]:
         },
         "recent_commits": recent_commits,
         "renumbered": renumbered,
+        "github_issues": github,
     }

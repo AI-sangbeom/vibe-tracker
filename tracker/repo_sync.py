@@ -11,11 +11,14 @@ import subprocess
 import threading
 from collections import defaultdict
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional, Tuple
+
+from fastapi import HTTPException
 
 from . import config
 from .database import find_repo, get_db, now_text, require_repo
 from .git_analyzer import analyze_repository, forget_history, git_output
+from .github_issues import fetch_issue_records, revision_of
 from .security import build_git_env, mask_secrets, remove_managed_clone, split_url_credentials
 
 logger = logging.getLogger("uvicorn.error")
@@ -67,9 +70,13 @@ def list_branches(local_dir: Path, is_local_source: bool) -> List[str]:
     return [name for name in (r.strip().removeprefix(base) for r in refs) if name and name != "HEAD"]
 
 
-def store_snapshot(repo_id: int, local_dir: Path) -> Dict[str, Any]:
+def store_snapshot(repo_id: int, local_dir: Path, github: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """분석해서 저장합니다. github 를 주지 않으면 앞서 읽어 둔 GitHub 이슈를 씁니다 (네트워크를 쓰지 않음)."""
     with _snapshot_locks[repo_id]:
-        snapshot = analyze_repository(repo_id, local_dir)
+        if github is None:
+            row = find_repo(repo_id, "snapshot_json")
+            github = json.loads((row["snapshot_json"] if row else "") or "{}").get("github_issues")
+        snapshot = analyze_repository(repo_id, local_dir, github)
         with get_db() as conn:
             conn.execute(
                 "UPDATE repositories SET snapshot_json = ? WHERE id = ?",
@@ -131,6 +138,14 @@ def sync_single_repo(repo_id: int, force: bool = False) -> None:
             _stages.pop(repo_id, None)
 
 
+def read_github(row: Any, saved: Dict[str, Any]) -> Tuple[Dict[str, Any], str]:
+    """(GitHub 이슈, 읽지 못한 이유). 읽지 못해도 동기화는 이슈 문서와 전에 읽은 것(saved)으로 계속합니다."""
+    try:
+        return {"records": fetch_issue_records(row), "stale": False}, ""
+    except HTTPException as exc:
+        return {"records": saved.get("records") or {}, "stale": True}, str(exc.detail)
+
+
 def _sync(row: Any, force: bool) -> None:
     repo_id = row["id"]
     local_dir = Path(row["local_path"])
@@ -148,19 +163,23 @@ def _sync(row: Any, force: bool) -> None:
 
     snapshot = json.loads(row["snapshot_json"] or "{}")
     stale = snapshot.get("version") != config.SNAPSHOT_VERSION
-    if force or stale or row["is_local_source"] or new_hash != row["last_commit_hash"]:
+    _stages[repo_id] = "GitHub 이슈를 읽는 중"
+    saved = snapshot.get("github_issues") or {}
+    github, issues_error = read_github(row, saved)
+    if force or stale or github != saved or row["is_local_source"] or new_hash != row["last_commit_hash"]:
         _stages[repo_id] = "커밋과 이슈 문서를 분석하는 중"
-        store_snapshot(repo_id, local_dir)
+        store_snapshot(repo_id, local_dir, github)
     with get_db() as conn:
         conn.execute(
             # 동기화하는 동안 사용자가 브랜치를 바꿨으면 그 값을 옛 브랜치로 되돌리지 않습니다.
             """
             UPDATE repositories
             SET branch = CASE WHEN branch = '' THEN ? ELSE branch END,
-                status = 'ready', last_commit_hash = ?, last_synced_at = ?
+                status = 'ready', last_commit_hash = ?, last_synced_at = ?, issues_revision = ?, issues_error = ?
             WHERE id = ?
             """,
-            (branch or get_current_git_branch(local_dir), new_hash, now_text(), repo_id),
+            (branch or get_current_git_branch(local_dir), new_hash, now_text(),
+             revision_of(github["records"]), mask_secrets(issues_error)[:ERROR_LIMIT], repo_id),
         )
 
 

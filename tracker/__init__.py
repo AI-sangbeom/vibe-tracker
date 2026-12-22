@@ -6,7 +6,8 @@ security          비밀번호 확인, 토큰 가리기, git 인증, 클론 폴�
 issue_docs        이슈 문서(frontmatter · 절) 읽고 쓰기
 git_analyzer      저장소 하나를 읽어 분석 결과(snapshot) 만들기, 이슈 연결
 repo_sync         동기화, 다시 분석, 주기 실행
-github_client     GitHub Pull Request 읽기
+github_client     GitHub API 와 Pull Request 읽기
+github_issues     GitHub Issues 에 올라간 이슈 기록 읽기
 pull_links        PR 과 이슈 연결 (이슈 맵의 PR 표시)
 ai_client         AI(Gemini · OpenAI · Claude) 호출
 briefing_service  AI 브리핑 만들기 · 나누기
