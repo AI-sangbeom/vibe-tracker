@@ -72,7 +72,7 @@ On start, the terminal prints the address to open, and the password if you set o
    - a Git URL (`https://…` or `git@…`): the app clones it into the data folder.
    - a local folder path (a folder with `.git`): the app reads that folder in place, without cloning.
 2. For private repositories or to see pull requests, add a GitHub token in the repository's branch and token settings (**Branch & token settings**).
-   The token needs read access to Contents, Issues and Pull requests.
+   For viewing, grant read access to Contents, Issues and Pull requests.
 3. Repositories sync automatically every 5 minutes. To sync one right away, open **Branch & token settings** on the work details page and press **Switch branch & sync**.
    Issues come from GitHub Issues with the `이슈 기록` label and an `[ISS-<number>]` title, so issues made on other branches show up too.
    GitHub is the source: when an issue is also in a file or a closing commit, the GitHub title and status win.
@@ -81,6 +81,14 @@ On start, the terminal prints the address to open, and the password if you set o
    - Have AI write a draft of the feature docs. The draft is stored in the data folder, not in the repository.
    - Download the **doc bundle** and add it to the repository. It contains `docs/features/`, `docs/issues.md`, `AGENTS.md`, the issue tool `tools/docs/issues.py` and a GitHub Actions workflow.
      The working rules for a repository with the bundle are in the bundle's `AGENTS.md`.
+
+## Comment and edit issues from localhost
+
+Open the app on the computer running the server. Set a repository token in **Branch & token settings** or use `GITHUB_TOKEN`.
+
+- Open **GitHub comments** on a linked issue or expand the comments in a PR to read and post conversation comments. Posting needs Issues or Pull requests write access.
+- **+ New issue** can create a GitHub issue. You review its number, labels and content before it is sent. It needs Issues write access.
+- **Edit GitHub issue** on a linked issue changes its title, status label and each section of the body. You review the changes before they are sent, and nothing is sent if the issue changed on GitHub in the meantime. It needs Issues write access. The app never uploads code or commits, so the token does not need Contents write access.
 
 ## Configuration (environment variables)
 
@@ -117,7 +125,8 @@ tracker/              server code (module list in tracker/__init__.py)
   run_trace.py        places error logs and run recordings on the map
   work_folder.py      finds a step in your own folder for VS Code
   tools/              the recorders people download: vibe_record.py (Python), vibe_record_web.py (browser pages)
-  github_client.py    reads GitHub pull requests (read-only)
+  github_client.py    GitHub API and pull request details
+  github_actions.py   issue and PR comments, issue edits
   kit_update.py       adds the new parts of the bundle to a work folder that already uses it
   update_check.py     checks for a new release of this app
   app_update.py       installs a new release and restarts the server

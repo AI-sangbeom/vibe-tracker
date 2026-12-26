@@ -24,7 +24,7 @@ from .config import (
 from .database import get_db
 from .issue_docs import (
     EMPTY_TEXT, HOW_KEYWORDS, TRADEOFF_KEYWORDS, WHY_KEYWORDS,
-    display_body, extract_section, parse_frontmatter_and_body, split_features,
+    display_body, extract_section, parse_frontmatter_and_body, record_body, split_features,
 )
 
 Issues = Dict[str, Dict[str, Any]]
@@ -257,6 +257,7 @@ def new_issue(issue_id: str, **values: Any) -> Dict[str, Any]:
         "how_summary": "",
         "tradeoff_summary": "",
         "body": "",
+        "sections": {},   # 앱에서 '새 이슈 기록'으로 적은 이슈의 칸들
         "mentioned_files": [],
         "verified": False,
         "verified_at": "",
@@ -518,6 +519,7 @@ def merge_issue_notes(issues: Issues, notes: Iterable[Any]) -> None:
     for n in notes:
         iid = n["issue_id"].upper()
         extra_files = json.loads(n["target_files_json"] or "[]")
+        sections = json.loads(n["sections_json"] or "{}")
         if iid not in issues:
             issues[iid] = new_issue(
                 iid,
@@ -526,6 +528,8 @@ def merge_issue_notes(issues: Issues, notes: Iterable[Any]) -> None:
                 feature=n["feature"] or "unassigned",
                 features=split_features(n["feature"]),
                 doc_path="(웹 트래커 등록)",
+                sections=sections,
+                body=record_body(sections) if sections else "",
                 why_summary=n["why_summary"] or "",
                 how_summary=n["how_summary"] or "",
                 tradeoff_summary=n["tradeoff_summary"] or "",
@@ -551,6 +555,7 @@ def merge_issue_notes(issues: Issues, notes: Iterable[Any]) -> None:
             rec["verified"] = bool(n["verified"]) or rec["verified"]
             rec["verified_at"] = n["verified_at"] or rec["verified_at"]
         memo = " ".join(n[key] or "" for key in ("title", "why_summary", "how_summary", "tradeoff_summary"))
+        memo += "\n" + "\n".join(sections.values())
         issues[iid]["refs"] = sorted(set(issues[iid]["refs"]) | set(find_refs(memo, iid)))
 
 

@@ -210,7 +210,7 @@ Press **Understanding notes** on an issue.
 
 <img src="images/understanding.webp" width="640" alt="Understanding notes for an issue, with a briefing above the form">
 
-1. Press **AI briefing & question** for a briefing: the root cause, the fix, trade-offs, and a question to check yourself.
+1. Press **AI briefing & question** for a briefing: the root cause, the fix, trade-offs, and a question to check yourself. The button appears only when the issue has linked commits.
 2. Copy the parts you agree with using **Put in this field**, and correct them.
 3. Press **Save** at the bottom.
 4. When you understand the cause and the fix, press **Sign off**.
@@ -220,7 +220,10 @@ With an API key set under **AI keys** at the bottom of the sidebar, the briefing
 Notes are saved in the app. They never change the GitHub issue: GitHub is the source for the title, status and content.
 For a connected local folder that already has an issue file for that issue in `docs/issues/`, the notes are also written to that file.
 
-**+ New issue** at the top of the page records a new issue with the same form.
+**+ New issue** at the top of the page records a new issue. Its fields match the sections of an issue: symptoms, cause, fix, checks, remaining work and timeline. Only the title is required. Write a file name in backticks to link that file.
+
+- **Create on GitHub** (GitHub repositories only) shows the number, labels, account and content first, and creates the GitHub issue when you confirm. Choose the kind of issue before that. It needs a token with Issues write access, and the page must be open on the PC that runs the app. To change the issue later, press **Edit GitHub issue**.
+- **Save in this app only** keeps the record in the app. To fill in the rest later, press **Understanding notes** on the issue.
 
 ## 6. Check commits, files and pull requests
 

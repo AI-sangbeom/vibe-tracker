@@ -10,7 +10,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -19,9 +19,10 @@ from . import app_update, code_flow, config, doc_kit, feature_doc_generator, kit
 from .ai_client import PROVIDER_NAMES, usable_providers
 from .briefing_service import create_briefing
 from .database import get_ai_config, get_db, now_text, require_repo
-from .git_analyzer import apply_issue_links, apply_issue_stars, git_bytes, git_output
-from .github_client import fetch_pull_detail, fetch_pulls, find_github_name
-from .issue_docs import save_issue_document
+from .git_analyzer import apply_issue_links, apply_issue_stars, existing_code_files, find_code_mentions, git_bytes, git_output
+from . import github_actions
+from .github_client import fetch_pull_detail, fetch_pulls, find_github_name, get_github_target
+from .issue_docs import RECORD_SECTIONS, save_issue_document
 from .pull_links import build_pull_links
 from .repo_sync import clean_up_deleted_repo, get_sync_stage, list_branches, refresh_snapshot_only, sync_single_repo, validate_branch
 from .security import is_own_page, is_this_pc, mask_secrets, split_url_credentials
@@ -125,6 +126,8 @@ class IssueUpsertRequest(BaseModel):
     target_files: List[str] = []
     verified: bool = False
     write_to_repo_docs: bool = True
+    sections: Dict[str, str] = {}   # '새 이슈 기록'의 칸들 (issue_docs.RECORD_SECTIONS). 있으면 원인 · 해결은 여기서 가져옵니다.
+    create: bool = False
 
 
 class IssueLinkRequest(BaseModel):
@@ -335,7 +338,8 @@ def get_repo_detail(repo_id: int):
         issue.pop("body", None)   # 본문은 이슈를 열 때 하나씩 읽습니다 (get_issue_body)
     apply_issue_links(repo_id, snapshot.get("issues", {}))
     apply_issue_stars(repo_id, snapshot.get("issues", {}))
-    return {**describe_repo(row), "github_name": find_github_name(row), "data": snapshot}
+    return {**describe_repo(row), "github_name": find_github_name(row), "data": snapshot,
+            "github_authenticated": bool((row["github_token"] or config.ENV_GITHUB_TOKEN or "").strip())}
 
 
 @router.get("/api/repos/{repo_id}/status")
@@ -396,6 +400,68 @@ def get_commit_diff(repo_id: int, commit_hash: str, file_path: Optional[str] = N
     if len(diff_text) > DIFF_LIMIT:
         diff_text = diff_text[:DIFF_LIMIT] + "\n\n... (출력 길이 제한으로 이하 생략됨)"
     return {"commit": commit_hash, "diff": diff_text}
+
+
+class CommentRequest(BaseModel):
+    body: str
+    name: str
+
+
+class IssueEditRequest(BaseModel):
+    name: str
+    version: str
+    title: str
+    body: str
+    status: str
+    confirmed: bool = False
+
+
+class IssueCreateRequest(BaseModel):
+    name: str
+    issue_id: str = ""
+    title: str
+    kind: str
+    feature: str = ""
+    sections: Dict[str, str]
+    confirmed: bool = False
+
+
+def require_github_action(request: Request):
+    if not is_own_page(request):
+        raise HTTPException(403, detail="GitHub 쓰기는 앱이 실행 중인 PC에서 localhost로 접속해 주세요.")
+
+
+@router.get("/api/repos/{repo_id}/github/{number}/comments")
+def list_comments(repo_id: int, number: int, page: int = Query(1, ge=1)):
+    return github_actions.comments(*get_github_target(repo_id), number, page)
+
+
+@router.post("/api/repos/{repo_id}/github/{number}/comments")
+def add_comment(repo_id: int, number: int, req: CommentRequest, request: Request):
+    require_github_action(request)
+    name, token = get_github_target(repo_id)
+    if req.name != name:
+        raise HTTPException(409, detail="GitHub 저장소가 변경되었습니다. 새로고침해 주세요.")
+    return github_actions.comments(name, token, number, body=req.body)[0]
+
+
+@router.get("/api/repos/{repo_id}/github/{number}/issue")
+def get_github_issue(repo_id: int, number: int, request: Request):
+    require_github_action(request)
+    return github_actions.read_issue(*get_github_target(repo_id), number)[1]
+
+
+@router.post("/api/repos/{repo_id}/github/{number}/issue")
+def edit_github_issue(repo_id: int, number: int, req: IssueEditRequest, request: Request):
+    require_github_action(request)
+    return github_actions.edit_issue(*get_github_target(repo_id), number, req.model_dump(), req.confirmed)
+
+
+@router.post("/api/repos/{repo_id}/github/issues")
+def create_github_issue(repo_id: int, req: IssueCreateRequest, request: Request):
+    require_github_action(request)
+    known = json.loads(require_repo(repo_id)["snapshot_json"] or "{}").get("issues", {})
+    return github_actions.create_issue(*get_github_target(repo_id), req.model_dump(), clean_sections(req.sections, True), set(known))
 
 
 @router.get("/api/repos/{repo_id}/pulls")
@@ -653,6 +719,14 @@ def resolve_issue_id(raw: str, existing: Dict[str, Any]) -> str:
     return issue_id
 
 
+def clean_sections(raw: Dict[str, str], is_new: bool) -> Dict[str, str]:
+    """'새 이슈 기록'의 칸들. 새 이슈인데 경과가 비었으면 오늘 날짜로 첫 줄을 적습니다."""
+    sections = {key: raw.get(key, "").replace("\r\n", "\n").strip() for key in RECORD_SECTIONS}
+    if is_new and not sections["log"]:
+        sections["log"] = f"- {now_text()[:10]} 발생 기록"
+    return sections
+
+
 def find_issue_doc(repo_dir: Path, issue_id: str, existing: Dict[str, Any]) -> Optional[Path]:
     """이해 정리를 적을 이슈 문서. 이 브랜치에 파일이 없는 이슈(git 기록 · GitHub 에만 있음)는 파일을 만들지 않도록 None."""
     doc_path = (existing.get(issue_id) or {}).get("doc_path", "")
@@ -671,7 +745,14 @@ def upsert_issue_note(repo_id: int, req: IssueUpsertRequest):
     repo = require_repo(repo_id)
     existing: Dict[str, Any] = json.loads(repo["snapshot_json"] or "{}").get("issues", {})
     issue_id = resolve_issue_id(req.issue_id or "", existing)
+    if req.create and issue_id in existing:
+        raise HTTPException(status_code=409, detail=f"이미 있는 이슈 번호입니다: {issue_id}")
     now = now_text()
+    sections = clean_sections(req.sections, req.create) if req.sections else {}
+    if sections:
+        req.why_summary, req.how_summary = sections["cause"], sections["fix"]
+        # 관련 파일 칸 대신, 글에 `경로/파일.py` 로 적은 파일을 이슈와 잇습니다.
+        req.target_files = existing_code_files(Path(repo["local_path"]), find_code_mentions("\n".join(sections.values())))
     note = {
         "issue_id": issue_id,
         "title": " ".join(req.title.split()),
@@ -683,6 +764,7 @@ def upsert_issue_note(repo_id: int, req: IssueUpsertRequest):
         "target_files": [f.strip() for f in req.target_files if f.strip()],
         "verified": req.verified,
         "updated_at": now,
+        "sections": sections,
     }
 
     with get_db() as conn:
@@ -691,8 +773,8 @@ def upsert_issue_note(repo_id: int, req: IssueUpsertRequest):
             INSERT INTO issue_notes (
                 repo_id, issue_id, title, status, feature,
                 why_summary, how_summary, tradeoff_summary,
-                target_files_json, verified, verified_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                target_files_json, verified, verified_at, updated_at, sections_json
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(repo_id, issue_id) DO UPDATE SET
                 title = excluded.title,
                 status = excluded.status,
@@ -703,13 +785,15 @@ def upsert_issue_note(repo_id: int, req: IssueUpsertRequest):
                 target_files_json = excluded.target_files_json,
                 verified = excluded.verified,
                 verified_at = CASE WHEN excluded.verified = 1 THEN excluded.verified_at ELSE '' END,
-                updated_at = excluded.updated_at
+                updated_at = excluded.updated_at,
+                sections_json = excluded.sections_json
             """,
             (
                 repo_id, issue_id, note["title"], note["status"], note["feature"],
                 note["why_summary"], note["how_summary"], note["tradeoff_summary"],
                 json.dumps(note["target_files"], ensure_ascii=False),
                 int(req.verified), now if req.verified else "", now,
+                json.dumps(sections, ensure_ascii=False) if sections else "",
             ),
         )
 

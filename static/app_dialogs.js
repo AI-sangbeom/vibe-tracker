@@ -133,7 +133,7 @@ function openGuide() {
     <div class="guide-item">${t`<b>2. 파일별 이슈:</b> 파일을 고르면 그 파일에서 있었던 이슈의 원인·해결과 최근 커밋을 모아 봅니다. AI에게 그 파일을 맡기기 전에 붙여 넣을 안전 지시서도 복사할 수 있습니다.`}</div>
     <div class="guide-item">${t`<b>3. 커밋 Diff &amp; AI 브리핑:</b> 최근 커밋의 실제 코드 변경 내역(Diff)과 AI 브리핑·확인 질문을 넓은 화면에서 확인합니다.`}</div>
     <div class="guide-item">${t`<b>4. 기간별 수정 통계 &amp; 마인드 맵:</b> 기간별 수정 횟수 막대 그래프와 변경 이력을 확인하고, 상단 <b>[이슈 맵]</b>에서 이슈 간 연결 지점을, <b>[기능 맵]</b>에서 분야별 기능과 걸려 있는 이슈를 살펴보세요.`}</div>
-    <div class="guide-item">${t`<b>5. Pull Request:</b> GitHub에 올라온 PR을 열림·머지됨·닫힘으로 나눠 봅니다. PR을 고르면 설명, 관련 이슈, 커밋, 바뀐 파일의 Diff가 나옵니다. 보기 전용이며 승인·머지는 GitHub에서 합니다.`}</div>`, true);
+    <div class="guide-item">${t`<b>5. Pull Request:</b> GitHub에 올라온 PR을 열림·머지됨·닫힘으로 나눠 봅니다. PR을 고르면 설명, 관련 이슈, 커밋, 바뀐 파일의 Diff가 나옵니다. 댓글을 읽고 작성할 수 있습니다. 승인·머지는 GitHub에서 합니다.`}</div>`, true);
 }
 
 // ── 작업 폴더 연결: 'VS Code로 열기'가 열 내 폴더 ──

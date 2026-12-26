@@ -429,6 +429,7 @@
 
   <script src="/static/common.js" onerror="document.write('<p style=&quot;padding:20px&quot;>화면 파일을 불러오지 못했습니다. 서버를 다시 실행해 주세요 (python vibe_tracker_app.py).<br>The app files did not load. Start the server again.</p>')"></script>
   <script src="/static/app_dialogs.js"></script>
+  <script src="/static/github_actions.js"></script>
   <script src="/static/sidebar.js"></script>
   <script src="/static/commit_view.js"></script>
   <script>
@@ -456,7 +457,7 @@
     let currentRepoId = null;
     let currentRepoMeta = null;
     let currentRepoData = null;
-    let issueDetailTab = 'body';   // 이슈 상세에서 보고 있는 탭: body · commits · links
+    let issueDetailTab = 'body';   // body · comments · commits · links
     let selectedIssueId = '';   // 이슈 탭에서 보고 있는 이슈 — 동기화가 끝나 다시 그릴 때 그대로 엽니다.
 
     function parseIssueNum(issueId) {
@@ -508,8 +509,9 @@
         <label>${t`브랜치 이름`}</label>
         <input id="modalBranchInput" value="${esc(repo.branch)}" placeholder="${t`예: main, dev, feat/login`}" />
         <button id="modalSwitchBranchBtn" class="sec full-btn" type="button">${t`브랜치 전환 &amp; 동기화`}</button>
-        ${repo.is_local_source ? '' : `
+        ${repo.is_local_source && !repo.github_name ? '' : `
           <label style="margin-top:14px;">${t`GitHub Token (현재: ${repo.has_token ? t`저장됨` : t`미설정`})`}</label>
+          <div class="repo-meta">${t`이슈 수정에는 Issues, 댓글에는 Issues 또는 Pull requests 쓰기 권한이 필요합니다.`}</div>
           <input id="modalTokenInput" type="password" placeholder="${t`새 Personal Access Token 입력`}" />
           <button id="modalSaveTokenBtn" class="sec full-btn" type="button">${t`Token 저장 &amp; 동기화`}</button>
         `}
@@ -1220,7 +1222,8 @@
 
     // editable 이면 항목마다 이해 정리 칸에 넣는 버튼을 붙입니다. 이미 적힌 글은 지우지 않습니다.
     function renderBriefing(box, data, editable = false) {
-      const parts = BRIEFING_PARTS.filter(p => data[p.key]);
+      // 새 이슈 기록에는 주의사항 칸이 없어, 그 항목은 읽기만 합니다.
+      const parts = BRIEFING_PARTS.filter(p => data[p.key]).map(p => ({ ...p, field: p.field && document.getElementById(p.field) ? p.field : '' }));
       const notes = [];
       if (data.notice) notes.push(t`${data.notice} — 로컬 초안을 대신 보여 줍니다.`);
       if (data.mode === 'local_draft') notes.push(t`AI가 분석한 내용이 아니라 Diff의 줄 수만 보고 만든 초안입니다. 확인하고 고쳐 적어 주세요.`);
@@ -1416,8 +1419,7 @@
         `${esc(pr.head)} → ${esc(pr.base)}`,
         `${esc(pr.author)}`,
         `${t`올림`} ${fmtTime(pr.created_at)}`,
-        pr.merged_at ? `${t`머지`} ${fmtTime(pr.merged_at)}` : (pr.closed_at ? `${t`닫음`} ${fmtTime(pr.closed_at)}` : ''),
-        pr.comment_count ? t`댓글 ${pr.comment_count}건` : ''
+        pr.merged_at ? `${t`머지`} ${fmtTime(pr.merged_at)}` : (pr.closed_at ? `${t`닫음`} ${fmtTime(pr.closed_at)}` : '')
       ].filter(Boolean);
 
       panel.innerHTML = `
@@ -1430,6 +1432,10 @@
 
         ${pr.body.trim() ? `<div class="box pull-body">${esc(pr.body.trim())}</div>` : `<div class="repo-meta" style="margin-top:10px;">${t`설명이 없습니다.`}</div>`}
 
+        <details class="box" data-conversation>
+          <summary style="cursor:pointer">GitHub · <span data-count>${t`댓글 ${pr.conversation_count}건`}</span></summary>
+          <div data-comments></div>
+        </details>
         ${pr.issues.length ? `
           <div class="issue-section">${t`언급된 이슈 (${pr.issues.length}건)`}</div>
           <div class="conn-list">
@@ -1462,6 +1468,13 @@
         ${pr.files.length < pr.file_count ? `<div class="repo-meta" style="margin-top:6px;">${t`파일이 많아 ${pr.files.length}개만 표시했습니다. 나머지는 GitHub에서 확인해 주세요.`}</div>` : ''}
       `;
 
+      const repo = currentRepoMeta;
+      panel.querySelector('[data-conversation]').addEventListener('toggle', () => {
+        mountComments(panel.querySelector('[data-comments]'), repo, number, () => {
+          pr.conversation_count++;
+          panel.querySelector('[data-count]').textContent = t`댓글 ${pr.conversation_count}건`;
+        });
+      }, { once: true });
       bindCommitList(panel, pr.commits, document.getElementById('pullCommitBox'));
       panel.querySelectorAll('[data-pull-issue]').forEach(chip => chip.addEventListener('click', () => {
         openTab('issues', chip.dataset.pullIssue);
@@ -1500,7 +1513,7 @@
       const panel = document.getElementById('issueDetailCard');
       if (!panel) return;
       // 다른 이슈를 고르면 내용부터 보여 주고, 같은 이슈를 다시 그릴 때(동기화 · 저장 뒤)는 보던 탭을 지킵니다.
-      if (!iss || iss.issue_id !== selectedIssueId) issueDetailTab = 'body';
+      if (!iss || iss.issue_id !== selectedIssueId || (issueDetailTab === 'comments' && !iss.github_number)) issueDetailTab = 'body';
       selectedIssueId = iss ? iss.issue_id : '';
       if (!iss) {
         panel.innerHTML = `<div class="repo-meta">${t`표시할 이슈가 없습니다.`}</div>`;
@@ -1521,12 +1534,16 @@
       panel.innerHTML = `
         <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px;">
           <h3 style="margin:0;"><span>[${esc(iss.issue_id)}] ${esc(iss.title)}</span></h3>
-          <button id="openUnderstandingBtn" class="${iss.verified ? 'ok' : 'sec'} sm" type="button" style="flex-shrink:0;">${iss.verified ? t`✓ 이해 정리` : t`이해 정리`}</button>
+          <div style="display:flex; gap:6px; flex-shrink:0;">
+            ${iss.github_number ? `<button id="editIssueBtn" class="sec sm" type="button">${t`GitHub 이슈 수정`}</button>` : ''}
+            <button id="openUnderstandingBtn" class="${iss.verified ? 'ok' : 'sec'} sm" type="button">${iss.verified ? t`✓ 이해 정리` : t`이해 정리`}</button>
+          </div>
         </div>
         <div class="repo-meta" style="margin-top:6px;">${t`상태: ${esc(statusLabel(iss))} · 기능:`} ${esc(iss.feature || 'unassigned')}${iss.author ? ` · ${t`등록: ${esc(iss.author)}`}` : ''}${iss.doc_path && !iss.doc_path.startsWith('(GitHub') ? ` · ${iss.doc_path.endsWith('.md') ? codeLinkHtml(currentRepoMeta, iss.doc_path) : esc(iss.doc_path)}` : ''}${iss.github_url ? ` · ${githubIssueHtml(currentRepoMeta, iss)}` : ''}</div>
 
-        ${detailTabsHtml([['body', t`내용`], ['commits', `${t`연결된 커밋`} ${commits.length}`], ['links', `${t`연결된 이슈`} ${connections.length}`]], issueDetailTab, t`이슈에서 볼 것`)}
+        ${detailTabsHtml([['body', t`내용`], ...(iss.github_number ? [['comments', t`GitHub 댓글`]] : []), ['commits', `${t`연결된 커밋`} ${commits.length}`], ['links', `${t`연결된 이슈`} ${connections.length}`]], issueDetailTab, t`이슈에서 볼 것`)}
 
+        <div data-detail-pane="comments"></div>
         <div class="issue-body" data-detail-pane="body"><div class="repo-meta" style="padding:14px 0;">${t`내용을 불러오는 중...`}</div></div>
 
         <div data-detail-pane="commits">
@@ -1561,9 +1578,16 @@
 
       const showIssueCommit = bindCommitList(panel, commits, document.getElementById('issueCommitBox'));
       document.getElementById('openUnderstandingBtn').addEventListener('click', () => openUnderstandingModal(iss));
+      const editBtn = document.getElementById('editIssueBtn');
+      const repo = currentRepoMeta;
+      if (editBtn) onClick(editBtn, () => openIssueEdit(repo, iss.github_number, async () => {
+        await api(`/api/repos/${repo.id}/sync`, { method: 'POST' });   // 고친 내용을 GitHub 에서 다시 읽습니다.
+        if (currentRepoId === repo.id) await selectRepo(repo.id, iss.issue_id);
+      }));
       let commitShown = false;
       bindDetailTabs(panel, issueDetailTab, 'issueDetail', (tab) => {
         issueDetailTab = tab;
+        if (tab === 'comments') mountComments(panel.querySelector('[data-detail-pane="comments"]'), currentRepoMeta, iss.github_number);
         // 커밋 탭을 처음 열 때, 코드를 고친 가장 최근 커밋을 보여 줍니다 (문서만 바꾼 커밋보다 먼저).
         if (tab !== 'commits' || commitShown || !commits.length) return;
         commitShown = true;
@@ -1587,8 +1611,26 @@
     }
     function closeUnderstandingModal() { document.getElementById('understandingModal').classList.remove('open'); }
 
+    // '새 이슈 기록'의 칸. key 는 서버의 RECORD_SECTIONS 와 같고, GitHub 이슈 본문의 절과 같은 순서입니다.
+    const RECORD_FIELDS = [
+      { key: 'symptom', field: 'ed_symptom', label: t`증상`, hint: t`무엇이 어떻게 잘못됐는지, 환경과 재현 방법` },
+      { key: 'cause', field: 'ed_why', label: t`원인`, hint: t`어느 파일의 어떤 값이 어떤 조건에서 문제였는지` },
+      { key: 'fix', field: 'ed_how', label: t`해결`, hint: t`바꾼 파일과 설정` },
+      { key: 'check', field: 'ed_check', label: t`확인`, hint: t`실제로 돌려 본 것과 결과` },
+      { key: 'todo', field: 'ed_todo', label: t`남은 일`, hint: t`더 확인하거나 고쳐야 할 것` },
+      { key: 'log', field: 'ed_log', label: t`경과`, hint: t`한 줄에 하나씩: - 2026-01-31 원인 조사 — 한 일` }
+    ];
+
     function renderIssueEditor(iss, panel, draft) {
       const isVerified = Boolean(iss && iss.verified);
+      // 앱에서 새로 적은 이슈는 다시 열 때도 같은 칸으로 고칩니다. 나머지 이슈는 본문이 따로 있어 이해 정리만 적습니다.
+      const sections = iss ? iss.sections || {} : {};
+      const isRecord = !iss || Object.keys(sections).length > 0;
+      const repo = currentRepoMeta;
+      // 연결된 커밋이 없으면(새 이슈 포함) 브리핑이 상관없는 최근 커밋을 읽으므로 버튼을 내지 않습니다.
+      const canBrief = Boolean(iss && (iss.commits || []).length);
+      const canRegister = !iss && Boolean(repo.github_name);
+      const features = currentRepoData.feature_docs || [];
       const noteText = (key) => esc(iss && iss[key] !== '(아직 작성되지 않음)' ? iss[key] : '');
       const val = (id) => document.getElementById(id).value.trim();
 
@@ -1596,7 +1638,7 @@
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
           <h3 style="margin:0;"><span class="card-sub">${iss ? esc(iss.title) : t`제목만 적어도 저장할 수 있습니다`}</span></h3>
           <div style="display:flex; gap:6px;">
-            <button id="aiFillBtn" class="ai sm" type="button">${t`AI 브리핑·확인 질문`}</button>
+            ${canBrief ? `<button id="aiFillBtn" class="ai sm" type="button">${t`AI 브리핑·확인 질문`}</button>` : ''}
             ${iss ? `<button id="quickVerifyBtn" class="${isVerified ? 'ok' : 'sec'} sm" type="button">${isVerified ? t`✓ 이해완료 서명됨` : t`이해완료 서명`}</button>` : ''}
           </div>
         </div>
@@ -1605,26 +1647,44 @@
         <input id="ed_id" value="${esc(iss ? iss.issue_id : '')}" ${iss ? 'readonly' : ''} placeholder="${t`예: ISS-001`}" />
         <label for="ed_title">${t`제목`}</label>
         <input id="ed_title" value="${esc(iss ? iss.title : draft.title)}" placeholder="${t`이슈 또는 피쳐 제목`}" />
+        ${isRecord ? `
+        ${canRegister ? `
+          <label for="ed_kind">${t`종류 (GitHub에 등록할 때)`}</label>
+          <select id="ed_kind">
+            <option value="">${t`골라 주세요`}</option>
+            <option value="stop">${t`문제 · 현장 중단`}</option>
+            <option value="slow">${t`문제 · 성능 저하`}</option>
+            <option value="minor">${t`문제 · 경미`}</option>
+            <option value="feature">${t`기능 추가`}</option>
+          </select>
+          ${features.length ? `<label for="ed_feature">${t`기능 (선택)`}</label>
+          <select id="ed_feature"><option value="">-</option>${features.map(f => `<option value="${esc(f.key)}">${esc(f.key)}</option>`).join('')}</select>` : ''}` : ''}
+        ${RECORD_FIELDS.map(f => `<label for="${f.field}">${f.label}</label>
+        <textarea id="${f.field}" placeholder="${esc(f.hint)}">${esc(sections[f.key])}</textarea>`).join('')}
+        <div class="repo-meta">${t`비운 칸은 나중에 채워도 됩니다. 파일을 <code>\`app.py\`</code>처럼 적으면 이슈와 연결됩니다.`} ${canRegister ? t`'앱에만 저장'은 GitHub 이슈를 만들지 않습니다.` : t`이 기록은 앱에 저장되며 GitHub 이슈는 만들지 않습니다.`}</div>
+        ` : `
         <label for="ed_files">${t`관련 파일 (쉼표로 구분)`}</label>
-        <input id="ed_files" value="${esc(((iss && iss.mentioned_files) || []).join(', '))}" placeholder="${t`예: app.py, static/index.html`}" />
+        <input id="ed_files" value="${esc((iss.mentioned_files || []).join(', '))}" placeholder="${t`예: app.py, static/index.html`}" />
         <label for="ed_why">${t`1. 근본 원인 (Why — 왜 발생했는지)`}</label>
         <textarea id="ed_why">${noteText('why_summary')}</textarea>
         <label for="ed_how">${t`2. 해결 과정 (How — 어떻게 고쳤는지)`}</label>
         <textarea id="ed_how">${noteText('how_summary')}</textarea>
         <label for="ed_tradeoff">${t`3. 트레이드오프 및 주의사항 (Trade-off — 다음 작업 시 조심할 점)`}</label>
         <textarea id="ed_tradeoff">${noteText('tradeoff_summary')}</textarea>
+        `}
         <label style="display:flex; align-items:center; gap:8px; color:var(--text); cursor:pointer;">
           <input id="ed_verified" type="checkbox" style="width:auto; margin:0;" ${isVerified ? 'checked' : ''} />
           ${t`원인과 해결 과정을 직접 확인하고 이해했습니다 (Human Verified)`}
         </label>
-        <button id="saveEdBtn" class="full-btn" type="button">${t`저장 및 반영`}</button>
+        ${canRegister ? `<button id="registerEdBtn" class="full-btn" type="button">${t`GitHub에 등록`}</button>` : ''}
+        <button id="saveEdBtn" class="${canRegister ? 'sec ' : ''}full-btn" type="button">${canRegister ? t`앱에만 저장` : t`저장 및 반영`}</button>
       `;
       panel.scrollTop = 0;
       panel.querySelectorAll('textarea').forEach(fitTextarea);
 
       const briefingArea = document.getElementById('briefingArea');
       if (draft.briefing) renderBriefing(briefingArea, draft.briefing, true);
-      onClick(document.getElementById('aiFillBtn'), () => loadBriefing(briefingArea, {
+      if (canBrief) onClick(document.getElementById('aiFillBtn'), () => loadBriefing(briefingArea, {
         issue_id: val('ed_id'), title: val('ed_title'), why_summary: val('ed_why'), how_summary: val('ed_how')
       }, true));
 
@@ -1635,12 +1695,34 @@
         await selectRepo(currentRepoId, iss.issue_id);
       });
 
+      const missing = (id, message) => {
+        if (val(id)) return false;
+        showToast(message, 'warn');
+        document.getElementById(id).focus();
+        return true;
+      };
+      const recordSections = () => Object.fromEntries(RECORD_FIELDS.map(f => [f.key, val(f.field)]));
+
+      if (canRegister) onClick(document.getElementById('registerEdBtn'), async () => {
+        if (!repo.github_authenticated) return showToast(t`GitHub에 등록하려면 '브랜치·Token 설정'에서 Issues 쓰기 권한이 있는 토큰을 먼저 저장해 주세요.`, 'warn');
+        if (missing('ed_title', t`제목을 적어 주세요.`) || missing('ed_kind', t`종류를 골라 주세요.`)) return;
+        const verified = document.getElementById('ed_verified').checked;
+        await openIssueRegister(repo, {
+          name: repo.github_name, issue_id: val('ed_id'), title: val('ed_title'), kind: val('ed_kind'),
+          feature: features.length ? val('ed_feature') : '', sections: recordSections()
+        }, async (made) => {
+          closeUnderstandingModal();
+          activeTab = 'issues';
+          await api(`/api/repos/${repo.id}/sync`, { method: 'POST' });   // 새 이슈를 GitHub 에서 읽어 옵니다.
+          if (currentRepoId === repo.id) await selectRepo(repo.id);
+          for (let i = 0; i < 60 && isSyncing(await api(`/api/repos/${repo.id}/status`)); i++) await new Promise(resolve => setTimeout(resolve, 1000));
+          if (verified) await api(`/api/repos/${repo.id}/issues/${made.issue_id}/verify`, { method: 'POST' });
+          if (currentRepoId === repo.id) await selectRepo(repo.id, made.issue_id);
+        });
+      });
+
       onClick(document.getElementById('saveEdBtn'), async () => {
-        if (!val('ed_title')) {
-          showToast(t`제목을 적어 주세요.`, 'warn');
-          document.getElementById('ed_title').focus();
-          return;
-        }
+        if (missing('ed_title', t`제목을 적어 주세요.`)) return;
         const saved = await api(`/api/repos/${currentRepoId}/issues`, {
           method: 'POST',
           body: {
@@ -1648,10 +1730,13 @@
             title: val('ed_title'),
             status: 'open',
             feature: 'unassigned',
-            target_files: val('ed_files').split(',').map(x => x.trim()).filter(Boolean),
-            why_summary: val('ed_why'),
-            how_summary: val('ed_how'),
-            tradeoff_summary: val('ed_tradeoff'),
+            create: !iss,
+            ...(isRecord ? { sections: recordSections() } : {
+              target_files: val('ed_files').split(',').map(x => x.trim()).filter(Boolean),
+              why_summary: val('ed_why'),
+              how_summary: val('ed_how'),
+              tradeoff_summary: val('ed_tradeoff')
+            }),
             verified: document.getElementById('ed_verified').checked,
             write_to_repo_docs: true
           }

@@ -25,6 +25,9 @@ NOTE_SECTIONS = [
     ("tradeoff_summary", TRADEOFF_KEYWORDS, "트레이드오프 및 주의사항 (Trade-off & Side Effect)"),
 ]
 
+# '새 이슈 기록'의 칸 → 본문의 절. GitHub 이슈의 본문 형식(AGENTS.md)과 같은 순서입니다.
+RECORD_SECTIONS = {"symptom": "증상", "cause": "원인", "fix": "해결", "check": "확인", "todo": "남은 일", "log": "경과"}
+
 
 # ── 읽기 ─────────────────────────────────────────────────────────────────────
 
@@ -143,11 +146,19 @@ def file_list_text(files: List[str]) -> str:
     return "\n".join(f"- `{n}`" for n in names if n) or "- (연결된 파일 없음)"
 
 
+def record_body(sections: Dict[str, str]) -> str:
+    """'새 이슈 기록'에 적은 칸들 → 본문. 비운 절은 제목만 남깁니다."""
+    return "\n\n".join(f"## {title}\n\n{section_text(sections.get(key))}".rstrip() for key, title in RECORD_SECTIONS.items())
+
+
 def render_issue_markdown(note: Dict[str, Any]) -> str:
     """새 이슈 문서. 제목 · 상태 · 기능에 따옴표나 줄바꿈이 있어도 frontmatter 가 깨지지 않습니다."""
-    sections = "\n\n".join(
-        f"## {heading}\n{section_text(note.get(key)) or EMPTY_TEXT}" for key, _, heading in NOTE_SECTIONS
-    )
+    if note.get("sections"):
+        content = record_body(note["sections"])
+    else:
+        content = f"## 관련 파일 (Target Files)\n{file_list_text(note.get('target_files') or [])}\n\n" + "\n\n".join(
+            f"## {heading}\n{section_text(note.get(key)) or EMPTY_TEXT}" for key, _, heading in NOTE_SECTIONS
+        )
     return f"""---
 id: {plain_or_quoted(note['issue_id'])}
 title: {quote_scalar(note['title'])}
@@ -159,10 +170,7 @@ updated_at: {quote_scalar(note.get('updated_at'))}
 
 # [{one_line(note['issue_id'])}] {one_line(note['title'])}
 
-## 관련 파일 (Target Files)
-{file_list_text(note.get('target_files') or [])}
-
-{sections}
+{content}
 """
 
 

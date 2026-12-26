@@ -79,6 +79,162 @@ class TrackerTestCase(unittest.TestCase):
         return result
 
 
+class GitHubActionTest(TrackerTestCase):
+    def setUp(self):
+        super().setUp()
+        self.request = Request({"type": "http", "scheme": "http", "path": "/", "headers": [],
+                                "server": ("localhost", 8000), "client": ("127.0.0.1", 1234)})
+
+    def test_conversation(self):
+        repo = self.add_row(self.tmp, False, token=TOKEN)
+        comment = {"id": 42, "body": "hello", "user": {"login": "me"}, "created_at": "today"}
+        with mock.patch("urllib.request.urlopen") as send:
+            send.return_value.__enter__.return_value.read.return_value = json.dumps([comment]).encode()
+            rows = routes.list_comments(repo, 7, page=2)
+            self.assertEqual(send.call_args.args[0].full_url, "https://api.github.com/repos/o/r/issues/7/comments?per_page=50&page=2")
+            send.return_value.__enter__.return_value.read.return_value = json.dumps(comment).encode()
+            req = routes.CommentRequest(name="o/r", body="hello")
+            self.assertEqual(routes.add_comment(repo, 7, req, self.request), rows[0])
+            sent = send.call_args.args[0]
+            self.assertEqual(sent.get_method(), "POST")
+            self.assertEqual(sent.full_url, "https://api.github.com/repos/o/r/issues/7/comments")
+            self.assertEqual(json.loads(sent.data), {"body": "hello"})
+            self.assertEqual(sent.get_header("Authorization"), "Bearer " + TOKEN)
+
+    def test_guard_writes(self):
+        repo = self.add_row(self.tmp, False)
+        with mock.patch("urllib.request.urlopen") as send:
+            for token, body, name in [("", "hello", "o/r"), (TOKEN, " ", "o/r"), (TOKEN, "hello", "other/r")]:
+                with mock.patch.object(config, "ENV_GITHUB_TOKEN", token), self.assertRaises(HTTPException):
+                    routes.add_comment(repo, 1, routes.CommentRequest(name=name, body=body), self.request)
+            send.assert_not_called()
+        self.request.scope["client"] = ("192.168.0.2", 1234)
+        with self.assertRaises(HTTPException) as error:
+            routes.get_github_issue(repo, 1, self.request)
+        self.assertEqual(error.exception.status_code, 403)
+
+    def test_issue_edit_sends_only_the_issue(self):
+        repo = self.add_row(self.tmp, False, token=TOKEN)
+        body = "<!-- vibe-tracker-issue: ISS-003 -->\r\n기능: 화면 / 로그인\r\n\r\n## 증상\r\n\r\n느림"
+        issue = {"number": 7, "title": "[ISS-003] 로그인", "body": body, "state": "open", "user": {"login": "me"},
+                 "labels": [{"name": "이슈 기록"}, {"name": "상태: 발생"}, {"name": "분야: 화면"}]}
+        sent = []
+
+        def github(req, timeout):
+            self.assertEqual(req.full_url, "https://api.github.com/repos/o/r/issues/7")
+            if req.get_method() != "GET":
+                sent.append((req.get_method(), json.loads(req.data)))
+            return mock.MagicMock(__enter__=lambda _: io.BytesIO(json.dumps(issue).encode()))
+
+        def edit(confirmed=False, **values):
+            req = {k: found[k] for k in ("name", "version", "title", "body", "status")}
+            return routes.edit_github_issue(repo, 7, routes.IssueEditRequest(**{**req, **values}, confirmed=confirmed), self.request)
+
+        with mock.patch("urllib.request.urlopen", side_effect=github):
+            found = routes.get_github_issue(repo, 7, self.request)
+            self.assertEqual((found["title"], found["status"], found["issue_id"]), ("로그인", "발생", "ISS-003"))
+            self.assertFalse(edit(confirmed=True)["changed"])   # 줄바꿈 모양만 다른 것은 바뀐 것이 아님
+            new = found["body"].replace("느림", "아주 느림")
+            changes = edit(title="로그인 지연", body=new, status="원인 조사")["changes"]
+            self.assertEqual((changes["title"], changes["status"]), (["로그인", "로그인 지연"], ["발생", "원인 조사"]))
+            self.assertEqual([line for line in changes["diff"] if line[0] in "+-"], ["-느림", "+아주 느림"])
+            for bad in ({"title": " "}, {"status": "해결"}, {"body": new.replace("ISS-003", "ISS-004")},
+                        {"version": "old"}, {"name": "other/r"}):
+                with self.subTest(bad=bad), self.assertRaises(HTTPException):
+                    edit(confirmed=True, **bad)
+            self.assertEqual(sent, [])   # 확인하기 전과 거절한 것은 보내지 않음
+            edit(confirmed=True, title="로그인 지연", body=new, status="원인 조사")
+            self.assertEqual(sent, [("PATCH", {"title": "[ISS-003] 로그인 지연", "body": new, "labels": ["이슈 기록", "분야: 화면", "상태: 원인 조사"]})])
+            issue["state"] = "closed"
+            found = routes.get_github_issue(repo, 7, self.request)
+            with self.assertRaises(HTTPException):
+                edit(confirmed=True, status="보류")
+
+    def test_new_issue_is_created_after_review(self):
+        repo = self.add_row(self.tmp, False, token=TOKEN)
+        with database.get_db() as conn:
+            conn.execute("UPDATE repositories SET snapshot_json = ?", (json.dumps({"issues": {"ISS-008": {}}}),))
+        listed = [{"number": 9, "title": "[ISS-007] 옛것", "body": "", "state": "closed"}, {"number": 3, "title": "번호 없음", "body": None, "state": "open"}]
+        sent = []
+
+        def github(req, timeout):
+            path = req.full_url.replace("https://api.github.com", "").split("?")[0]
+            if req.get_method() == "POST":
+                self.assertEqual(path, "/repos/o/r/issues")
+                sent.append(json.loads(req.data))
+                listed.insert(0, {"number": 10, "state": "open", **sent[-1]})
+                answer = {"number": 10, "labels": [{"name": name} for name in sent[-1]["labels"]]}
+            else:
+                answer = {"/user": {"login": "me"}, "/repos/o/r/issues": listed}[path]
+            return mock.MagicMock(__enter__=lambda _: io.BytesIO(json.dumps(answer).encode()))
+
+        def create(**values):
+            req = {"name": "o/r", "title": "로그인  느림", "kind": "minor", "feature": "화면 / 로그인", "sections": {"symptom": "3초"}, **values}
+            return routes.create_github_issue(repo, routes.IssueCreateRequest(**req), self.request)
+
+        with mock.patch("urllib.request.urlopen", side_effect=github):
+            shown = create()
+            self.assertEqual((shown["issue_id"], shown["author"], sent), ("ISS-009", "me", []))
+            for bad in ({"title": " "}, {"kind": ""}, {"name": "other/r"}, {"issue_id": "7"}, {"issue_id": "ISS-008"}, {"issue_id": "abc"}):
+                with self.subTest(bad=bad), self.assertRaises(HTTPException):
+                    create(confirmed=True, **bad)
+            self.assertEqual(sent, [])
+            made = create(confirmed=True, issue_id=shown["issue_id"])
+            self.assertEqual((made["number"], made["labeled"]), (10, True))
+            self.assertEqual(sent[0]["title"], "[ISS-009] 로그인 느림")
+            self.assertEqual(sent[0]["labels"], ["이슈 기록", "상태: 발생", "심각도: 경미", "분야: 화면"])
+            iid, rec = github_issues.parse_issue({"number": 10, "state": "open", "title": sent[0]["title"], "body": sent[0]["body"],
+                                                  "labels": [{"name": name} for name in sent[0]["labels"]]})
+            self.assertEqual((iid, rec["status"], rec["features"]), ("ISS-009", "발생", ["화면 / 로그인"]))
+            self.assertEqual(re.findall(r"^## (.+)$", rec["body"], re.M), ["증상", "원인", "해결", "확인", "남은 일", "경과"])
+            with self.assertRaises(HTTPException):   # 두 번 눌러도 하나만
+                create(confirmed=True, issue_id=shown["issue_id"])
+            self.assertEqual(len(sent), 1)
+        self.request.scope["client"] = ("192.168.0.2", 1234)
+        with self.assertRaises(HTTPException) as error:
+            create()
+        self.assertEqual(error.exception.status_code, 403)
+
+    def test_code_cannot_be_pushed(self):
+        self.assertEqual([r.path for r in routes.router.routes if r.path.endswith("/push")], [])
+
+
+class NewIssueRecordTest(TrackerTestCase):
+    def save(self, repo, **values):
+        routes.upsert_issue_note(repo, routes.IssueUpsertRequest(**{"title": "느림", **values}))
+        return routes.get_repo_detail(repo)["data"]["issues"]
+
+    def test_sections_are_saved_shown_and_edited(self):
+        repo = self.add_row(self.make_repo(self.tmp / "local"), False)
+        rec = self.save(repo, create=True, sections={"symptom": "`app.py` 가 느림\n## 로그", "cause": "반복", "fix": ""})["ISS-001"]
+        self.assertEqual((rec["why_summary"], rec["mentioned_files"]), ("반복", ["app.py"]))
+        body = routes.get_issue_body(repo, "ISS-001")["body"]
+        self.assertEqual(re.findall(r"^## (.+)$", body, re.M), ["증상", "원인", "해결", "확인", "남은 일", "경과"])
+        self.assertRegex(rec["sections"]["log"], r"^- \d{4}-\d\d-\d\d 발생 기록$")
+        with self.assertRaises(HTTPException) as error:
+            self.save(repo, create=True, issue_id="ISS-001", sections={"symptom": "덮어씀"})
+        self.assertEqual(error.exception.status_code, 409)
+        rec = self.save(repo, issue_id="ISS-001", sections={**rec["sections"], "fix": "ISS-002 처럼 고침"})["ISS-001"]
+        self.assertEqual((rec["how_summary"], rec["sections"]["cause"], rec["refs"]), ("ISS-002 처럼 고침", "반복", ["ISS-002"]))
+        self.assertTrue(rec["sections"]["symptom"].endswith("\n## 로그"))
+
+    def test_new_file_has_the_same_sections(self):
+        path = self.make_repo(self.tmp / "local")
+        repo = self.add_row(path, True, url=str(path))
+        rec = self.save(repo, create=True, sections={"symptom": "느림", "cause": "반복"})["ISS-001"]
+        text = (path / "docs" / "issues" / "ISS-001.md").read_text(encoding="utf-8")
+        self.assertEqual(re.findall(r"^## (.+)$", text, re.M), ["증상", "원인", "해결", "확인", "남은 일", "경과"])
+        self.assertEqual((rec["why_summary"], rec["sections"]), ("반복", {}))   # 파일이 원본이라 이해 정리로 고침
+
+    def test_notes_saved_before_the_update_still_open(self):
+        with database.get_db() as conn:
+            conn.execute("ALTER TABLE issue_notes DROP COLUMN sections_json")
+        database.init_db()
+        repo = self.add_row(self.make_repo(self.tmp / "local"), False)
+        rec = self.save(repo, why_summary="옛 원인", tradeoff_summary="주의")["ISS-001"]
+        self.assertEqual((rec["why_summary"], rec["tradeoff_summary"], rec["sections"]), ("옛 원인", "주의", {}))
+
+
 class IssueDocumentTest(unittest.TestCase):
     NASTY = [
         '따옴표 "안에" 있는 제목', "역슬래시 C:\\new\\path", "끝이 역슬래시 \\", '"전체가 따옴표"', "it's 'quoted'",
