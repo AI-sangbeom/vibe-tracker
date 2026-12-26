@@ -1,0 +1,31 @@
+# 'Issue: ISS-번호' 커밋이 들어오면 그 커밋 메시지를 달고 GitHub 이슈를 닫는다 (AGENTS.md §1).
+# 이슈는 GitHub 에서 관리하므로 본문은 건드리지 않는다.
+# 닫는 커밋은 코드만 바꾸기도 해서 paths 로 거르지 않는다.
+# 개발 브랜치(main)에서만 돈다 — 다른 브랜치에서는 아직 합치지 않은 커밋으로 닫힐 수 있다.
+name: issues-github
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: issues-github
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0       # 닫는 커밋(Issue: ISS-번호)을 git log 에서 찾는다
+          submodules: false
+      - name: 닫는 커밋의 GitHub 이슈 닫기
+        run: python3 tools/docs/issues.py github
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
