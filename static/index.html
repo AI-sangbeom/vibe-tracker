@@ -1672,10 +1672,10 @@
         <label for="ed_tradeoff">${t`3. 트레이드오프 및 주의사항 (Trade-off — 다음 작업 시 조심할 점)`}</label>
         <textarea id="ed_tradeoff">${noteText('tradeoff_summary')}</textarea>
         `}
-        <label style="display:flex; align-items:center; gap:8px; color:var(--text); cursor:pointer;">
+        ${iss ? `<label style="display:flex; align-items:center; gap:8px; color:var(--text); cursor:pointer;">
           <input id="ed_verified" type="checkbox" style="width:auto; margin:0;" ${isVerified ? 'checked' : ''} />
           ${t`원인과 해결 과정을 직접 확인하고 이해했습니다 (Human Verified)`}
-        </label>
+        </label>` : ''}
         ${canRegister ? `<button id="registerEdBtn" class="full-btn" type="button">${t`GitHub에 등록`}</button>` : ''}
         <button id="saveEdBtn" class="${canRegister ? 'sec ' : ''}full-btn" type="button">${canRegister ? t`앱에만 저장` : t`저장 및 반영`}</button>
       `;
@@ -1706,7 +1706,6 @@
       if (canRegister) onClick(document.getElementById('registerEdBtn'), async () => {
         if (!repo.github_authenticated) return showToast(t`GitHub에 등록하려면 '브랜치·Token 설정'에서 Issues 쓰기 권한이 있는 토큰을 먼저 저장해 주세요.`, 'warn');
         if (missing('ed_title', t`제목을 적어 주세요.`) || missing('ed_kind', t`종류를 골라 주세요.`)) return;
-        const verified = document.getElementById('ed_verified').checked;
         await openIssueRegister(repo, {
           name: repo.github_name, issue_id: val('ed_id'), title: val('ed_title'), kind: val('ed_kind'),
           feature: features.length ? val('ed_feature') : '', sections: recordSections()
@@ -1716,7 +1715,6 @@
           await api(`/api/repos/${repo.id}/sync`, { method: 'POST' });   // 새 이슈를 GitHub 에서 읽어 옵니다.
           if (currentRepoId === repo.id) await selectRepo(repo.id);
           for (let i = 0; i < 60 && isSyncing(await api(`/api/repos/${repo.id}/status`)); i++) await new Promise(resolve => setTimeout(resolve, 1000));
-          if (verified) await api(`/api/repos/${repo.id}/issues/${made.issue_id}/verify`, { method: 'POST' });
           if (currentRepoId === repo.id) await selectRepo(repo.id, made.issue_id);
         });
       });
@@ -1737,7 +1735,7 @@
               how_summary: val('ed_how'),
               tradeoff_summary: val('ed_tradeoff')
             }),
-            verified: document.getElementById('ed_verified').checked,
+            verified: Boolean(iss) && document.getElementById('ed_verified').checked,   // 서명은 이해 정리에서 합니다.
             write_to_repo_docs: true
           }
         });
