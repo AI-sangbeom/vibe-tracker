@@ -233,7 +233,7 @@
     const kinds = PARTS.filter(([, , has]) => records.some(has));
     if (!kinds.some(([id]) => id === view)) view = 'all';
     const all = view === 'all', limit = all ? brief() : room ||= PAGE;
-    $('views').hidden = kinds.length < 2;
+    $('views').hidden = !kinds.length;
     $('views').innerHTML = [['all', t`전체`], ...kinds].map(([id, name]) =>
       `<button type="button" data-view="${id}" aria-pressed="${id === view}">${name}${id === 'all' ? '' : ` <small>${$(id + 'Count').textContent}</small>`}</button>`).join('');
     $('more').hidden = true;
