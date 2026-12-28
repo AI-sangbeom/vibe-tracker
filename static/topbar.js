@@ -1,7 +1,7 @@
 /* 모든 화면이 함께 쓰는 맨 위 줄: 사이드바 여닫기 · 화면 탭 · 새 버전 알림 · 언어 · 테마 변경.
    <header id="topbar" data-page="/workflow"></header> 바로 다음에서 읽습니다 (늦게 그리면 화면이 밀려 보입니다). theme.js 와 i18n.js 가 먼저 있어야 합니다. */
 
-const PAGES = [['/workflow', t`워크플로 맵`], ['/', t`기능 맵`], ['/mindmap', t`이슈 맵`], ['/workspace', t`작업 상세`], ['/research', t`연구 노트`]];
+const PAGES = [['/workflow', t`워크플로 맵`], ['/featuremap', t`기능 맵`], ['/mindmap', t`이슈 맵`], ['/workspace', t`작업 상세`], ['/research', t`연구 노트`]];
 // [이름, 표시할 글, 바탕색, 강조색]
 const STYLE_CHOICES = [
   ['linear', t`Linear 톤`, '#141722', '#818cf8'], ['github', t`GitHub 톤`, '#161b22', '#58a6ff'],

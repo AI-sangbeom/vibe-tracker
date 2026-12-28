@@ -922,9 +922,9 @@ class PageTest(unittest.TestCase):
     def open(self, query=""):
         return routes.serve_main_ui(Request({"type": "http", "method": "GET", "path": "/", "headers": [], "query_string": query.encode()}))
 
-    def test_main_page_is_the_feature_map(self):
-        for query in ("", "repo_id=1"):
-            self.assertEqual(self.open(query).body, routes.serve_featuremap_ui().body)
+    def test_main_page_is_the_workflow_map(self):
+        for query, page in (("", "/workflow"), ("repo_id=1", "/workflow?repo_id=1"), ("repo_id=1&feature=A%20/%20B", "/featuremap?repo_id=1&feature=A%20/%20B")):
+            self.assertEqual(self.open(query).headers["location"], page)
         self.assertNotEqual(routes.serve_workspace_ui().body, routes.serve_featuremap_ui().body)
 
     def test_old_issue_and_pull_addresses_go_to_the_workspace(self):

@@ -21,9 +21,9 @@ The user interface is in Korean and English; switch at the top right. The **[gui
 
 | Path           | Page                                                 |
 | -------------- | ---------------------------------------------------- |
-| `/`            | Feature mind map (main page)                         |
+| `/workflow`    | Workflow mind map: what the code runs, in order (Python, JavaScript, TypeScript). The app opens here. |
+| `/featuremap`  | Feature mind map                                     |
 | `/mindmap`     | Issue mind map                                       |
-| `/workflow`    | Workflow mind map: what the code runs, in order (Python, JavaScript, TypeScript) |
 | `/workspace`   | Work details: issue, commit diffs, PRs, AI briefing  |
 | `/research`    | Research notebook: notes, questions, papers, experiments and mind maps |
 

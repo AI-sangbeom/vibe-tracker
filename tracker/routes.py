@@ -160,10 +160,11 @@ def save_experiment(repo_id: int, experiment: Optional[Experiment], record_id=No
 
 @router.get("/", response_class=HTMLResponse)
 def serve_main_ui(request: Request):
-    """메인 화면은 기능 맵입니다. 작업 상세 화면이 '/' 에 있을 때 저장해 둔 이슈 · PR 주소는 그쪽으로 보냅니다."""
+    """첫 화면은 워크플로 맵입니다. 작업 상세나 기능 맵이 '/' 에 있을 때 저장해 둔 이슈 · PR · 기능 주소는 그쪽으로 보냅니다."""
     if "issue_id" in request.query_params or "pull" in request.query_params:
         return RedirectResponse(f"/workspace?{request.url.query}")
-    return serve_page("featuremap.html")
+    page = "/featuremap" if "feature" in request.query_params else "/workflow"
+    return RedirectResponse(page + (f"?{request.url.query}" if request.url.query else ""))
 
 
 @router.get("/workspace", response_class=HTMLResponse)
@@ -178,7 +179,6 @@ def serve_mindmap_ui():
 
 @router.get("/featuremap", response_class=HTMLResponse)
 def serve_featuremap_ui():
-    """메인 화면과 같습니다. 예전 주소로도 열리게 남겨 둡니다."""
     return serve_page("featuremap.html")
 
 

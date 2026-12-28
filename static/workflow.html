@@ -521,7 +521,7 @@
       const feats = ((repo.data || {}).feature_docs || []).filter(f => f.files.includes(path));
       return `
         <div class="sec-title">${t`이 파일의 기능 (${feats.length}개)`}</div>
-        <div>${feats.map(f => `<a class="card" href="/?repo_id=${repoId}&feature=${encodeURIComponent(f.key)}"><b>${esc(f.name)}</b><div class="muted">${esc(f.category)}</div></a>`).join('') || none(t`기능 문서에 이 파일이 적혀 있지 않습니다.`)}</div>
+        <div>${feats.map(f => `<a class="card" href="/featuremap?repo_id=${repoId}&feature=${encodeURIComponent(f.key)}"><b>${esc(f.name)}</b><div class="muted">${esc(f.category)}</div></a>`).join('') || none(t`기능 문서에 이 파일이 적혀 있지 않습니다.`)}</div>
         ${fileHistoryHtml(repo, path)}`;
     }
 

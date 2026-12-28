@@ -38,7 +38,7 @@ If the repository uses the working rules this app made (`AGENTS.md`, `docs/issue
 
 ## 2. Read the feature map
 
-The main page (`/`) shows the repository in the middle, its areas around it, and the features of each area on the outside.
+Open **Feature map** at the top left. It shows the repository in the middle, its areas around it, and the features of each area on the outside.
 
 ![Feature map of the demo shop, with five areas and issue counts on the features](images/feature-map.webp)
 
@@ -75,7 +75,7 @@ On the feature map and the workflow map, each file can be opened in three ways, 
 
 ### Follow what the code runs
 
-Open **Workflow map** at the top left. The boxes around the repository are its entry points: scripts, commands and files with HTTP routes. Outward from there are the functions they call, numbered in the order they appear in the code. The largest flow is open at first.
+The app opens on the **Workflow map**, the first tab at the top left. The boxes around the repository are its entry points: scripts, commands and files with HTTP routes. Outward from there are the functions they call, numbered in the order they appear in the code. The largest flow is open at first.
 
 ![Workflow map of the demo shop's nightly job, with numbered steps in the colors of their feature areas](images/workflow-map.webp)
 
