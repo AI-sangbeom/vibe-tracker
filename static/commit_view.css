@@ -77,3 +77,22 @@
 .dl.del > b { color: var(--danger-text); }
 .dl.hunk { padding: 3px 0; background: rgba(148, 163, 184, 0.09); color: var(--muted); }
 .dl.hunk > span { grid-column: 1 / -1; padding-left: 12px; }
+
+/* 이슈에 이을 커밋 · 고르는 팝업 */
+.commit-picker { margin: 12px 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.pick-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; color: var(--muted); font-size: 0.78rem; font-weight: 600; }
+.pick-head button { padding: 5px 11px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: transparent; color: var(--text); font-size: 0.78rem; font-weight: 700; cursor: pointer; }
+:is(.commit-picker, .commit-list) .pick-row { display: flex; align-items: flex-start; gap: 10px; margin: 0; padding: 8px 4px; color: var(--text); font-size: 0.82rem; font-weight: 500; line-height: 1.45; }
+.pick-row > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.pick-row code { color: var(--accent); }
+.pick-row small { display: block; color: var(--muted); }
+.pick-row.fixed { opacity: 0.75; }
+.pick-off { flex-shrink: 0; width: 26px; height: 26px; padding: 0; justify-content: center; border: none; background: transparent; color: var(--muted); font-size: 1.05rem; cursor: pointer; }
+.pick-off:hover, .pick-off:focus-visible { color: var(--danger-text); }
+.commit-list .pick-list { height: 50vh; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.commit-list .pick-list > .repo-meta { padding: 12px; }
+.commit-list .pick-row { padding: 9px 12px; cursor: pointer; }
+.commit-list .pick-row + .pick-row { border-top: 1px solid var(--border); }
+.commit-list .pick-row:not(.fixed):hover { background: var(--accent-soft); }
+.commit-list .pick-row.fixed { cursor: default; }
+.commit-list .pick-row input { flex-shrink: 0; width: auto; margin: 3px 0 0; accent-color: var(--accent); }

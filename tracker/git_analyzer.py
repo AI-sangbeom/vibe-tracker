@@ -251,6 +251,7 @@ def new_issue(issue_id: str, **values: Any) -> Dict[str, Any]:
         "feature": "unassigned",
         "features": [],
         "related_commits": [],
+        "linked_commits": [],   # 앱에서 직접 골라 이은 커밋
         "refs": [],
         "doc_path": "",
         "why_summary": "",
@@ -280,6 +281,18 @@ def doc_title(meta: Dict[str, str], body: str) -> str:
     h1 = re.search(r"^#\s+(.+)$", body, re.MULTILINE)
     title = meta.get("title") or (h1.group(1).strip() if h1 else "")
     return re.sub(r"^\[ISS-\d+\]\s*", "", title, flags=re.I).strip()
+
+
+def search_commits(repo_dir: Path, query: str, limit: int = 50) -> List[Dict[str, str]]:
+    """이슈에 이을 커밋 고르기. 검색어가 없으면 지금 브랜치의 최근 커밋, 있으면 모든 브랜치에서 메시지나 해시로 찾습니다."""
+    show = ["log", f"-{limit}", "--date=short", "--format=%h%x1f%ad%x1f%an%x1f%s"]
+    texts = []
+    if re.fullmatch(r"[0-9a-fA-F]{4,40}", query):
+        texts.append(git_output(repo_dir, *show[:1], "-1", *show[2:], query, "--"))
+    options = ["--branches", "--remotes", "--fixed-strings", "--regexp-ignore-case", f"--grep={query}"] if query else ["HEAD"]
+    texts.append(git_output(repo_dir, *show, *options, "--"))
+    rows = [line.split("\x1f", 3) for text in texts for line in text.splitlines() if line.count("\x1f") >= 3]
+    return [dict(zip(("hash", "date", "author", "message"), row)) for row in {row[0]: row for row in rows}.values()][:limit]
 
 
 def find_code_mentions(text: str) -> List[str]:
@@ -554,6 +567,7 @@ def merge_issue_notes(issues: Issues, notes: Iterable[Any]) -> None:
                 rec["mentioned_files"] = sorted(set(rec["mentioned_files"]) | set(extra_files))
             rec["verified"] = bool(n["verified"]) or rec["verified"]
             rec["verified_at"] = n["verified_at"] or rec["verified_at"]
+        issues[iid]["linked_commits"] = json.loads(n["commits_json"] or "[]")
         memo = " ".join(n[key] or "" for key in ("title", "why_summary", "how_summary", "tradeoff_summary"))
         memo += "\n" + "\n".join(sections.values())
         issues[iid]["refs"] = sorted(set(issues[iid]["refs"]) | set(find_refs(memo, iid)))
@@ -564,14 +578,16 @@ def complete_issue_commits(history: GitHistory, issues: Issues) -> None:
 
     제목에 ISS-번호가 있는 커밋에, 이슈 문서의 `commits:` 와 닫는 커밋의 `앞선 커밋:` 에 적힌 커밋을 더합니다 —
     실제로 코드를 고친 커밋은 제목에 번호가 없는 경우가 많습니다. 저장소에 없는 해시는 건너뜁니다.
+    앱에서 골라 이은 커밋(linked_commits)에는 manual 을 달아, 화면에서 연결을 풀 수 있게 합니다.
     """
-    related = history.find_commits(h for rec in issues.values() for h in rec["related_commits"])
+    related = history.find_commits(h for rec in issues.values() for h in rec["related_commits"] + rec["linked_commits"])
     for rec in issues.values():
-        for h in dict.fromkeys(rec["related_commits"]):
+        found_by_text = set(rec["related_commits"])
+        for h in dict.fromkeys(rec["related_commits"] + rec["linked_commits"]):
             if h not in related or any(c["hash"].startswith(h) or h.startswith(c["hash"]) for c in rec["commits"]):
                 continue
             c = related[h]
-            rec["commits"].append({"hash": c.hash, "date": c.date, "message": c.subject})
+            rec["commits"].append({"hash": c.hash, "date": c.date, "message": c.subject, "manual": h not in found_by_text})
 
     files_of = history.changed_files(c["hash"] for rec in issues.values() for c in rec["commits"])
     for iid, rec in issues.items():

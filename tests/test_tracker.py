@@ -190,6 +190,10 @@ class GitHubActionTest(TrackerTestCase):
             with self.assertRaises(HTTPException):   # 두 번 눌러도 하나만
                 create(confirmed=True, issue_id=shown["issue_id"])
             self.assertEqual(len(sent), 1)
+            create(confirmed=True, commits=["abc1234", "ABC1234", "def5678"])
+            self.assertIn("\n기능: 화면 / 로그인\n앞선 커밋: abc1234, def5678\n\n## 증상", sent[1]["body"])
+            with self.assertRaises(HTTPException):
+                create(commits=["abc1234\n## 원인"])
         self.request.scope["client"] = ("192.168.0.2", 1234)
         with self.assertRaises(HTTPException) as error:
             create()
@@ -217,6 +221,27 @@ class NewIssueRecordTest(TrackerTestCase):
         rec = self.save(repo, issue_id="ISS-001", sections={**rec["sections"], "fix": "ISS-002 처럼 고침"})["ISS-001"]
         self.assertEqual((rec["how_summary"], rec["sections"]["cause"], rec["refs"]), ("ISS-002 처럼 고침", "반복", ["ISS-002"]))
         self.assertTrue(rec["sections"]["symptom"].endswith("\n## 로그"))
+
+    def test_picked_commits_are_linked_and_unlinked(self):
+        path = self.make_repo(self.tmp / "local")
+        first = git(path, "rev-parse", "--short", "HEAD").strip()
+        git(path, "commit", "-q", "--allow-empty", "-m", "ISS-001 고침")
+        auto = git(path, "rev-parse", "--short", "HEAD").strip()
+        git(path, "checkout", "-qb", "other")
+        git(path, "commit", "-q", "--allow-empty", "-m", "Other [work]")
+        other = git(path, "rev-parse", "--short", "HEAD").strip()
+        git(path, "checkout", "-q", "main")
+        repo = self.add_row(path, False)
+        found = lambda q="": [c["hash"] for c in routes.list_commits(repo, q)]
+        self.assertEqual((found(), found("other [WORK]"), found(first), found("--all"), found("없음")), ([auto, first], [other], [first], [], []))
+
+        linked = lambda issues: {c["hash"]: bool(c.get("manual")) for c in issues["ISS-001"]["commits"]}
+        self.assertEqual(linked(self.save(repo, issue_id="ISS-001", commits=[first, other, auto])), {auto: False, first: True, other: True})
+        self.assertEqual(linked(self.save(repo, issue_id="ISS-001")), {auto: False, first: True, other: True})   # 보내지 않으면 그대로
+        self.assertEqual(linked(self.save(repo, issue_id="ISS-001", commits=[other])), {auto: False, other: True})
+        self.assertEqual(linked(self.save(repo, issue_id="ISS-001", commits=[])), {auto: False})
+        with self.assertRaises(HTTPException):
+            self.save(repo, issue_id="ISS-001", commits=["--all"])
 
     def test_new_file_has_the_same_sections(self):
         path = self.make_repo(self.tmp / "local")
@@ -1314,6 +1339,15 @@ class GithubIssueTest(TrackerTestCase):
         head = git(self.repo, "rev-parse", "HEAD~1").strip()[:7]
         raw = {**self.raw(5), "body": f"기능: 가 / 나\n\n## 경과\n\n- 2026-01-02 옮김 — 발생일 2026-01-01 · 앞선 커밋 {head} · 브랜치 x"}
         self.assertEqual([c["hash"][:7] for c in self.sync([raw])[1]["ISS-005"]["commits"]], [head])
+
+    def test_commits_picked_for_a_github_issue_are_linked(self):
+        head = git(self.repo, "rev-parse", "HEAD~1").strip()[:7]
+        table = "| 상태 | 앞선 커밋 |\n|---|---|\n| 발생 | - |\n"
+        for top in ("기능: 가 / 나\n", "", table + "\n"):
+            with self.subTest(top=top):
+                rec = self.sync([{**self.raw(5), "body": f"{top}앞선 커밋: {head}\n\n## 증상\n\n느림"}])[1]["ISS-005"]
+                self.assertEqual([(c["hash"][:7], c["manual"]) for c in rec["commits"]], [(head, False)])
+                self.assertEqual(routes.get_issue_body(self.repo_id, "ISS-005")["body"].strip(), "## 증상\n\n느림")
 
     def test_note_title_does_not_replace_the_github_title(self):
         self.sync([self.raw(3)])

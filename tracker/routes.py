@@ -19,7 +19,7 @@ from . import app_update, code_flow, config, doc_kit, feature_doc_generator, kit
 from .ai_client import PROVIDER_NAMES, usable_providers
 from .briefing_service import create_briefing
 from .database import get_ai_config, get_db, now_text, require_repo
-from .git_analyzer import apply_issue_links, apply_issue_stars, existing_code_files, find_code_mentions, git_bytes, git_output
+from .git_analyzer import apply_issue_links, apply_issue_stars, existing_code_files, find_code_mentions, git_bytes, git_output, search_commits
 from . import github_actions
 from .github_client import fetch_pull_detail, fetch_pulls, find_github_name, get_github_target
 from .issue_docs import RECORD_SECTIONS, save_issue_document
@@ -128,6 +128,7 @@ class IssueUpsertRequest(BaseModel):
     write_to_repo_docs: bool = True
     sections: Dict[str, str] = {}   # '새 이슈 기록'의 칸들 (issue_docs.RECORD_SECTIONS). 있으면 원인 · 해결은 여기서 가져옵니다.
     create: bool = False
+    commits: Optional[List[str]] = None   # 직접 골라 이은 커밋. None 이면 전에 이은 것을 그대로 둡니다.
 
 
 class IssueLinkRequest(BaseModel):
@@ -392,6 +393,11 @@ def git_show(local_path: str, commit_hash: str, *options: str, file_path: Option
     return res.stdout
 
 
+@router.get("/api/repos/{repo_id}/commits")
+def list_commits(repo_id: int, q: str = Query("", max_length=200)):
+    return search_commits(Path(require_repo(repo_id, "local_path")["local_path"]), q.strip())
+
+
 @router.get("/api/repos/{repo_id}/commits/{commit_hash}/diff")
 def get_commit_diff(repo_id: int, commit_hash: str, file_path: Optional[str] = None):
     if not HASH_PATTERN.fullmatch(commit_hash):
@@ -423,6 +429,7 @@ class IssueCreateRequest(BaseModel):
     kind: str
     feature: str = ""
     sections: Dict[str, str]
+    commits: List[str] = []
     confirmed: bool = False
 
 
@@ -461,7 +468,7 @@ def edit_github_issue(repo_id: int, number: int, req: IssueEditRequest, request:
 def create_github_issue(repo_id: int, req: IssueCreateRequest, request: Request):
     require_github_action(request)
     known = json.loads(require_repo(repo_id)["snapshot_json"] or "{}").get("issues", {})
-    return github_actions.create_issue(*get_github_target(repo_id), req.model_dump(), clean_sections(req.sections, True), set(known))
+    return github_actions.create_issue(*get_github_target(repo_id), req.model_dump(), clean_sections(req.sections, True), clean_commits(req.commits), set(known))
 
 
 @router.get("/api/repos/{repo_id}/pulls")
@@ -727,6 +734,13 @@ def clean_sections(raw: Dict[str, str], is_new: bool) -> Dict[str, str]:
     return sections
 
 
+def clean_commits(raw: List[str]) -> List[str]:
+    commits = list(dict.fromkeys(h.strip().lower() for h in raw))
+    if len(commits) > 100 or not all(re.fullmatch(r"[0-9a-f]{7,40}", h) for h in commits):
+        raise HTTPException(status_code=400, detail="유효하지 않은 커밋 해시입니다.")
+    return commits
+
+
 def find_issue_doc(repo_dir: Path, issue_id: str, existing: Dict[str, Any]) -> Optional[Path]:
     """이해 정리를 적을 이슈 문서. 이 브랜치에 파일이 없는 이슈(git 기록 · GitHub 에만 있음)는 파일을 만들지 않도록 None."""
     doc_path = (existing.get(issue_id) or {}).get("doc_path", "")
@@ -753,6 +767,7 @@ def upsert_issue_note(repo_id: int, req: IssueUpsertRequest):
         req.why_summary, req.how_summary = sections["cause"], sections["fix"]
         # 관련 파일 칸 대신, 글에 `경로/파일.py` 로 적은 파일을 이슈와 잇습니다.
         req.target_files = existing_code_files(Path(repo["local_path"]), find_code_mentions("\n".join(sections.values())))
+    commits = None if req.commits is None else json.dumps(clean_commits(req.commits))
     note = {
         "issue_id": issue_id,
         "title": " ".join(req.title.split()),
@@ -773,8 +788,8 @@ def upsert_issue_note(repo_id: int, req: IssueUpsertRequest):
             INSERT INTO issue_notes (
                 repo_id, issue_id, title, status, feature,
                 why_summary, how_summary, tradeoff_summary,
-                target_files_json, verified, verified_at, updated_at, sections_json
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                target_files_json, verified, verified_at, updated_at, sections_json, commits_json
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(repo_id, issue_id) DO UPDATE SET
                 title = excluded.title,
                 status = excluded.status,
@@ -786,14 +801,15 @@ def upsert_issue_note(repo_id: int, req: IssueUpsertRequest):
                 verified = excluded.verified,
                 verified_at = CASE WHEN excluded.verified = 1 THEN excluded.verified_at ELSE '' END,
                 updated_at = excluded.updated_at,
-                sections_json = excluded.sections_json
+                sections_json = excluded.sections_json,
+                commits_json = COALESCE(excluded.commits_json, issue_notes.commits_json)
             """,
             (
                 repo_id, issue_id, note["title"], note["status"], note["feature"],
                 note["why_summary"], note["how_summary"], note["tradeoff_summary"],
                 json.dumps(note["target_files"], ensure_ascii=False),
                 int(req.verified), now if req.verified else "", now,
-                json.dumps(sections, ensure_ascii=False) if sections else "",
+                json.dumps(sections, ensure_ascii=False) if sections else "", commits,
             ),
         )
 

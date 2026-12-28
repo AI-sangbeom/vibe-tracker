@@ -105,7 +105,7 @@ def pick_issue_id(name: str, token: str, wanted: str, known: set) -> str:
     return issue_id
 
 
-def create_issue(name: str, token: str, new: dict, sections: dict, known: set):
+def create_issue(name: str, token: str, new: dict, sections: dict, commits: list, known: set):
     """등록할 내용을 돌려주고, confirmed 이면 GitHub 이슈를 만듭니다. 본문 형식과 라벨은 AGENTS.md 1절을 따릅니다."""
     require_token(token)
     if new["name"] != name:
@@ -116,13 +116,14 @@ def create_issue(name: str, token: str, new: dict, sections: dict, known: set):
     # 확인 창에 보여 준 번호를 그대로 받아, 그사이 쓰였으면(두 번 눌렀을 때도) 만들지 않습니다.
     issue_id = pick_issue_id(name, token, new["issue_id"], known)
     content = record_body(sections)
-    body = f"<!-- vibe-tracker-issue: {issue_id} -->\n" + (f"기능: {feature}\n" if feature else "") + f"\n{content}\n"
+    body = f"<!-- vibe-tracker-issue: {issue_id} -->\n" + (f"기능: {feature}\n" if feature else "")
+    body += (f"앞선 커밋: {', '.join(commits)}\n" if commits else "") + f"\n{content}\n"   # github_issues.py 가 이 줄로 커밋을 잇습니다
     if not title or len(title) > 200 or len(body) > 65536:
         raise HTTPException(400, detail="제목은 1~200자, 본문은 65,536자까지 적을 수 있습니다.")
     labels = [ISSUE_LABEL, STATUS_LABEL + STATUSES[0], KIND_LABELS[new["kind"]]]
     if feature:
         labels.append("분야: " + feature.split(" / ")[0])
-    result = {"issue_id": issue_id, "title": title, "feature": feature, "content": content, "labels": labels}
+    result = {"issue_id": issue_id, "title": title, "feature": feature, "content": content, "labels": labels, "commits": commits}
     if not new["confirmed"]:
         return {**result, "author": github_get("/user", token, permission="Issues").get("login", "")}
     made = github_request(f"/repos/{name}/issues", token, 1, "Issues", {"title": f"[{issue_id}] {title}", "body": body, "labels": labels})

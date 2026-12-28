@@ -202,7 +202,7 @@ Pick an issue on the left to read it. Each status has its own color. The details
 - **Linked commits** lists its commits. The code change of the latest commit that touched code opens by itself.
 - **Linked issues** lists related issues. Click one to open it.
 
-A commit belongs to an issue when its title contains the issue number, its message has an `Issue: ISS-<number>` line, or the issue lists its hash after `앞선 커밋` (earlier commits).
+A commit belongs to an issue when its title contains the issue number, its message has an `Issue: ISS-<number>` line, or the issue lists its hash after `앞선 커밋` (earlier commits). You can also choose commits yourself: press **Choose commits** in **+ New issue**, **Understanding notes** or **Edit GitHub issue**, tick them in the list and press **Link**. Search looks through all branches. Commits chosen in **Understanding notes** are saved in this app only; the ones chosen when you create or edit a GitHub issue are written in the issue, so everyone sees them.
 
 ### Write down what you learned and sign off
 

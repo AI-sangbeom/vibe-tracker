@@ -335,3 +335,69 @@ function renderCommitView(box, text, { showTitle = true, issues = {}, onIssue = 
   box.querySelector('[data-copy-hash]').addEventListener('click', () => copyText(commit.hash));
   box.querySelectorAll('[data-issue]').forEach(b => b.addEventListener('click', () => onIssue(b.dataset.issue)));
 }
+
+/* 이슈에 이을 커밋 (새 이슈 기록 · 이해 정리 · GitHub 이슈 수정). box 에는 이어진 커밋만 보이고, '커밋 선택'을 누르면 고르는 팝업이 뜹니다.
+   linked 는 이미 이어진 커밋, isPicked(커밋)이 참이면 여기서 풀 수 있고 나머지는 커밋 메시지 등으로 저절로 이어진 것입니다.
+   돌려주는 함수를 부르면 지금 골라 둔 해시 목록이 나옵니다. */
+const sameHash = (a, b) => a.startsWith(b) || b.startsWith(a);
+const commitText = (c, note = '') => `<span><code>${esc(c.hash.slice(0, 10))}</code> ${esc(c.message || t`이 저장소에서 찾지 못한 커밋`)}
+  <small>${[c.date, c.author, note].filter(Boolean).map(esc).join(' · ')}</small></span>`;
+
+function mountCommitPicker(box, repoId, linked = [], isPicked = () => false) {
+  let picked = linked.filter(isPicked);
+  const fixed = linked.filter(c => !isPicked(c));
+  box.classList.add('commit-picker');
+  function paint() {
+    box.innerHTML = `
+      <div class="pick-head"><span>${t`연결된 커밋`} <b>${fixed.length + picked.length}</b></span><button type="button" class="sec sm" data-open>${t`커밋 선택`}</button></div>
+      ${picked.map(c => `<div class="pick-row">${commitText(c)}<button type="button" class="pick-off" data-off="${esc(c.hash)}" aria-label="${t`${esc(c.hash)} 연결 풀기`}" title="${t`연결 풀기`}">×</button></div>`).join('')}
+      ${fixed.map(c => `<div class="pick-row fixed">${commitText(c, t`자동으로 연결됨`)}</div>`).join('')}`;
+    box.querySelector('[data-open]').addEventListener('click', () => openCommitList(repoId, picked, fixed, (chosen) => { picked = chosen; paint(); }));
+    box.querySelectorAll('[data-off]').forEach(b => b.addEventListener('click', () => {
+      picked = picked.filter(c => c.hash !== b.dataset.off);
+      paint();
+      box.querySelector('[data-open]').focus();
+    }));
+  }
+  paint();
+  return () => picked.map(c => c.hash);
+}
+
+// 커밋 목록 팝업. '연결하기'를 눌러야 onDone(고른 커밋들)을 부르고, 그냥 닫으면 바뀌지 않습니다.
+function openCommitList(repoId, picked, fixed, onDone) {
+  let chosen = [...picked], rows = [], asked = 0, typing;
+  const dialog = openAppDialog(t`연결할 커밋 선택`, `
+    <input type="search" data-query placeholder="${t`커밋 메시지나 해시로 검색 (모든 브랜치)`}" aria-label="${t`커밋 검색`}" />
+    <div class="pick-list" data-rows><div class="repo-meta">${t`커밋을 불러오는 중...`}</div></div>
+    <div class="confirm-buttons"><button type="button" class="main" data-done></button></div>`, true);
+  dialog.classList.add('commit-list');
+  const find = (name) => dialog.querySelector(`[data-${name}]`);
+  const isChosen = (c) => chosen.some(x => sameHash(x.hash, c.hash));
+  const paintButton = () => { find('done').textContent = t`${chosen.length}개 연결하기`; };
+
+  async function search() {
+    const turn = ++asked;
+    try {
+      const found = await api(`/api/repos/${repoId}/commits?q=${encodeURIComponent(find('query').value.trim())}`);
+      if (turn !== asked) return;   // 그사이 검색어를 더 적었음
+      rows = found;
+      find('rows').innerHTML = rows.map((c, i) => {
+        const auto = fixed.some(x => sameHash(x.hash, c.hash));
+        return `<label class="pick-row${auto ? ' fixed' : ''}"><input type="checkbox" data-row="${i}" ${auto || isChosen(c) ? 'checked' : ''} ${auto ? 'disabled' : ''} />${commitText(c, auto ? t`자동으로 연결됨` : '')}</label>`;
+      }).join('') || `<div class="repo-meta">${t`찾은 커밋이 없습니다.`}</div>`;
+      find('rows').scrollTop = 0;
+    } catch (err) {
+      if (turn === asked) find('rows').innerHTML = `<div class="repo-meta">${esc(err.message)}</div>`;
+    }
+  }
+  find('query').addEventListener('input', () => { clearTimeout(typing); typing = setTimeout(search, 250); });
+  find('rows').addEventListener('change', (e) => {
+    const c = rows[Number(e.target.dataset.row)];
+    chosen = e.target.checked ? [...chosen, c] : chosen.filter(x => !sameHash(x.hash, c.hash));
+    paintButton();
+  });
+  find('done').addEventListener('click', () => { onDone(chosen); dialog.close(); });
+  paintButton();
+  find('query').focus();
+  search();
+}

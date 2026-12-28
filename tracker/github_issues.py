@@ -28,7 +28,8 @@ TITLE_PATTERN = re.compile(r"^\[(ISS-\d+)\]\s*", re.I)
 # 파일 없이 닫는 커밋만 남은 이슈는 도구가 커밋 메시지를 코드 칸에 넣어 올립니다.
 CLOSING_PATTERN = re.compile(r"^(`{3,})text\n(.*)\n\1\s*$", re.S | re.M)
 # 표 없이 GitHub 에 바로 적은 이슈는 본문 첫 줄에 기능을 적습니다. 화면에는 이슈 제목 아래에 따로 나옵니다.
-FEATURE_LINE = re.compile(r"\A기능:.*\n*")
+# 앱에서 고른 커밋은 그 아래 '앞선 커밋:' 줄에 있고, 화면에는 연결된 커밋으로 나옵니다.
+FEATURE_LINE = re.compile(r"\A(?:기능:.*\n*)?(?:앞선 커밋:.*(?:\n+|\Z))?")
 # 이슈 파일을 GitHub 로 옮기며 경과에 남긴 줄: "… 앞선 커밋 abc1234, def5678 …"
 PRIOR_PATTERN = re.compile(r"앞선 커밋:?\s*(`?[0-9a-f]{7,40}`?(?:\s*,\s*`?[0-9a-f]{7,40}`?)*)")
 BRANCH_PATTERN = re.compile(r"/blob/([^)\s]+?)/docs/issues/")
@@ -80,7 +81,7 @@ def parse_issue(raw: Dict[str, Any]) -> Optional[Tuple[str, Dict[str, Any]]]:
         "title": TITLE_PATTERN.sub("", title).strip() or iid,
         "status": read_status(raw, table),
         "features": split_features(features.replace(", ", "\n")),
-        "related_commits": COMMIT_HASH_PATTERN.findall(table.get("앞선 커밋", "") or " ".join(PRIOR_PATTERN.findall(text))),
+        "related_commits": COMMIT_HASH_PATTERN.findall(" ".join([table.get("앞선 커밋", ""), *PRIOR_PATTERN.findall(body)])),
         "refs": find_refs(f"{title}\n{body}", iid),
         "why_summary": extract_section(text, WHY_KEYWORDS),
         "how_summary": extract_section(text, HOW_KEYWORDS),

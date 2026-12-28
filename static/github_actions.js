@@ -97,12 +97,19 @@ function splitIssueBody(body, standard) {
 }
 
 // GitHub 이슈의 제목 · 상태 · 본문을 고칩니다. 바뀐 곳을 확인한 뒤에 올리며, 코드는 올리지 않습니다.
-async function openIssueEdit(repo, number, done) {
+// linked 는 지금 이슈에 이어진 커밋. 여기서 고른 커밋은 본문의 '앞선 커밋:' 줄에 적혀, 이 저장소를 보는 모두에게 이어져 보입니다.
+const PICKED_LINE = /^앞선 커밋:[ \t]*(`?[0-9a-f]{7,40}`?(?:[ \t]*,[ \t]*`?[0-9a-f]{7,40}`?)*)[ \t]*(?:\n|$)/m;
+async function openIssueEdit(repo, number, linked, done) {
   if (!repo.github_authenticated) return openRepoSettingsModal();
   const path = `/api/repos/${repo.id}/github/${number}/issue`;
   const issue = await api(path);
   const statuses = issue.statuses.includes(issue.status) ? issue.statuses : [issue.status, ...issue.statuses];
   const { fields, compose } = splitIssueBody(issue.body, issue.sections);
+  const top = fields[0].value;   // 첫 '## 절' 앞의 글. '앞선 커밋:' 줄은 글 칸 대신 커밋 고르는 칸으로 보여 줍니다.
+  const written = ((top.match(PICKED_LINE) || ['', ''])[1].match(/[0-9a-f]{7,40}/g) || []);
+  const topText = top.replace(PICKED_LINE, '').trimEnd();
+  const isWritten = (c) => written.some(h => h.startsWith(c.hash) || c.hash.startsWith(h));
+  const missing = written.filter(h => !linked.some(c => h.startsWith(c.hash) || c.hash.startsWith(h))).map(hash => ({ hash }));
   const hintOf = (key) => (RECORD_FIELDS.find(f => f.key === key) || { hint: '' }).hint;
   const dialog = openAppDialog(t`[${issue.issue_id}] GitHub 이슈 수정`, `
     <p>${t`이슈 내용만 GitHub Issues에 올립니다. 코드와 커밋은 올라가지 않습니다.`}</p>
@@ -110,6 +117,7 @@ async function openIssueEdit(repo, number, done) {
       <label>${t`제목`}<input data-title maxlength="200" /></label>
       ${issue.closed ? '' : `<label>${t`상태`}<select data-status>${statuses.map(s => `<option value="${esc(s)}">${esc(s ? tMsg(s) : '-')}</option>`).join('')}</select></label>`}
       ${fields.map(f => `<label>${f.title ? esc(tMsg(f.title)) : t`기능 · 앞부분`}<textarea data-section rows="${f.title ? 3 : 2}" placeholder="${esc(hintOf(f.key))}" spellcheck="false"></textarea></label>`).join('')}
+      <div data-commits style="margin:0"></div>
       <div class="confirm-buttons"><button type="button" class="main" data-review>${t`변경 내용 확인`}</button></div>
     </div>
     <div data-step="review" style="display:grid;gap:12px" hidden>
@@ -121,9 +129,18 @@ async function openIssueEdit(repo, number, done) {
     </div>`, true);
   const find = (name) => dialog.querySelector(`[data-${name}]`);
   const title = find('title'), status = find('status'), areas = [...dialog.querySelectorAll('[data-section]')];
-  const bodyText = () => compose(areas.map(area => area.value));
+  // 앱에서만 이은 커밋(manual)은 GitHub 이슈에 없으므로, 여기서 골라 남길 수 있게 이어진 것으로 치지 않습니다.
+  const pickedCommits = mountCommitPicker(find('commits'), repo.id, [...linked.filter(c => !c.manual), ...missing], isWritten);
+  const before = pickedCommits().join();
+  const topValue = () => {
+    const text = areas[0].value.trimEnd(), hashes = pickedCommits();
+    if (text === topText && hashes.join() === before) return top;   // 고치지 않았으면 원문 그대로
+    const line = hashes.length ? `앞선 커밋: ${hashes.join(', ')}` : '';
+    return [text, line].filter(Boolean).join(/\|\s*$/.test(text) ? '\n\n' : '\n');   // 표 바로 아래에 붙으면 표의 한 줄이 됩니다.
+  };
+  const bodyText = () => compose(areas.map((area, i) => i ? area.value : topValue()));
   title.value = issue.title;
-  areas.forEach((area, i) => { area.value = fields[i].value; fitTextarea(area); });
+  areas.forEach((area, i) => { area.value = i ? fields[i].value : topText; fitTextarea(area); });
   if (status) status.value = issue.status;
   const edited = () => ({ name: issue.name, version: issue.version, title: title.value, body: bodyText(), status: status ? status.value : issue.status });
   const show = (step) => dialog.querySelectorAll('[data-step]').forEach(el => { el.style.display = el.dataset.step === step ? 'grid' : 'none'; });
@@ -164,6 +181,7 @@ async function openIssueRegister(repo, draft, done) {
       <div class="repo-meta">${esc(repo.github_name)} · ${t`등록하는 계정: ${esc(preview.author)}`}${preview.feature ? ` · ${t`기능: ${esc(preview.feature)}`}` : ''}</div></div>
     <div style="display:flex;flex-wrap:wrap;gap:6px">${preview.labels.map(name => `<span class="pill">${esc(name)}</span>`).join('')}</div>
     <div class="issue-body" style="margin-top:0">${issueBodyHtml(preview.content, {})}</div>
+    ${preview.commits.length ? `<div>${t`연결할 커밋`}: ${preview.commits.map(h => `<code>${esc(h)}</code>`).join(', ')}</div>` : ''}
     <p>${t`이 저장소를 볼 수 있는 모든 사람에게 보입니다. 코드와 커밋은 올라가지 않습니다.`}</p>
     <div class="confirm-buttons"><button type="button" class="main" data-send>${t`GitHub에 등록`}</button></div>`, true);
   onClick(dialog.querySelector('[data-send]'), async () => {

@@ -87,6 +87,9 @@ def init_db() -> None:
         cols = {r["name"] for r in conn.execute("PRAGMA table_info(issue_notes)").fetchall()}
         if "sections_json" not in cols:
             conn.execute("ALTER TABLE issue_notes ADD COLUMN sections_json TEXT DEFAULT ''")
+        # 화면에서 직접 골라 이은 커밋의 해시 목록
+        if "commits_json" not in cols:
+            conn.execute("ALTER TABLE issue_notes ADD COLUMN commits_json TEXT DEFAULT ''")
 
         # 마인드 맵에서 사람이 정한 연결. kind: manual = 직접 연결, hidden = 자동 연결을 끊음
         # (issue_a < issue_b 로 정렬해 한 쌍에 한 줄만 둡니다)

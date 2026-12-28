@@ -52,6 +52,7 @@
 ### 동작
 
 - 새 이슈의 경과를 비우면 `- 날짜 발생 기록`을 넣습니다. 글에 백틱으로 적은 파일이 저장소에 있으면 이슈와 연결합니다. 이미 있는 번호로는 새로 만들 수 없습니다.
+- 연결된 커밋에서 커밋 선택을 누르면 목록 팝업이 뜹니다. 처음에는 지금 브랜치의 최근 커밋 50건이 나오고, 메시지나 해시로 검색하면 모든 브랜치에서 찾습니다. 고른 커밋은 앱에 저장하고, 커밋 메시지나 이슈 본문으로 저절로 이어진 커밋은 여기서 풀 수 없습니다.
 - 앱에서 새로 기록한 이슈는 이해 정리를 눌러 같은 칸으로 다시 고칩니다.
 - 문서 쓰기를 요청한 로컬 저장소에서는 해당 이슈 문서도 갱신합니다. GitHub에 연결된 저장소에서는 이미 있는 문서만 갱신합니다.
 
@@ -61,11 +62,11 @@
 
 ### 확인
 
-- 저장 후 같은 이슈를 다시 열어 입력한 내용과 검증 여부를 확인합니다. `tests/test_tracker.py`의 `NewIssueRecordTest`가 저장과 다시 고치기를 검사합니다.
+- 저장 후 같은 이슈를 다시 열어 입력한 내용과 검증 여부를 확인합니다. `tests/test_tracker.py`의 `NewIssueRecordTest`가 저장과 다시 고치기, 커밋을 잇고 푸는 것을 검사합니다.
 
 ### 관련 코드 · 문서
 
-- `static/index.html`, `tracker/routes.py`, `tracker/database.py`, `tracker/issue_docs.py`
+- `static/index.html`, `static/commit_view.js`, `tracker/routes.py`, `tracker/database.py`, `tracker/git_analyzer.py`, `tracker/issue_docs.py`
 
 ## 이해완료 서명
 

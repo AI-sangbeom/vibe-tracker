@@ -1137,7 +1137,7 @@
         briefing = await loadBriefing(box, { commit_hash: commitObj.hash, title: commitObj.message });
       });
       document.getElementById('promoteIssueBtn').addEventListener('click', () => {
-        openUnderstandingModal(null, { title: commitObj.message, briefing });
+        openUnderstandingModal(null, { title: commitObj.message, briefing, commits: [commitObj] });
       });
 
       await showCommit(document.getElementById('commitBox'), commitObj.hash, { showTitle: false });
@@ -1526,7 +1526,7 @@
             `).join('')}
           </div>
           <div id="issueCommitBox"></div>
-        ` : `<div class="repo-meta" style="margin-top:6px;">${t`아직 연결된 커밋이 없습니다. 커밋 제목에 이슈 번호를 넣거나 메시지에 Issue: ISS-번호 를 적으면 여기에 나옵니다.`}</div>`}
+        ` : `<div class="repo-meta" style="margin-top:6px;">${t`아직 연결된 커밋이 없습니다. 커밋 제목에 이슈 번호를 넣거나 메시지에 Issue: ISS-번호 를 적으면 여기에 나옵니다. '이해 정리'에서 직접 고를 수도 있습니다.`}</div>`}
         </div>
 
         <div class="conn-list" id="issueConnChips" data-detail-pane="links">
@@ -1546,7 +1546,7 @@
       document.getElementById('openUnderstandingBtn').addEventListener('click', () => openUnderstandingModal(iss));
       const editBtn = document.getElementById('editIssueBtn');
       const repo = currentRepoMeta;
-      if (editBtn) onClick(editBtn, () => openIssueEdit(repo, iss.github_number, async () => {
+      if (editBtn) onClick(editBtn, () => openIssueEdit(repo, iss.github_number, commits, async () => {
         await api(`/api/repos/${repo.id}/sync`, { method: 'POST' });   // 고친 내용을 GitHub 에서 다시 읽습니다.
         if (currentRepoId === repo.id) await selectRepo(repo.id, iss.issue_id);
       }));
@@ -1638,6 +1638,8 @@
         <label for="ed_tradeoff">${t`3. 트레이드오프 및 주의사항 (Trade-off — 다음 작업 시 조심할 점)`}</label>
         <textarea id="ed_tradeoff">${noteText('tradeoff_summary')}</textarea>
         `}
+        <div id="ed_commits"></div>
+        ${iss && iss.github_number ? `<div class="repo-meta">${t`여기서 고른 커밋은 이 앱에만 저장됩니다. GitHub 이슈에도 남기려면 'GitHub 이슈 수정'에서 고르세요.`}</div>` : ''}
         ${iss ? `<label style="display:flex; align-items:center; gap:8px; color:var(--text); cursor:pointer;">
           <input id="ed_verified" type="checkbox" style="width:auto; margin:0;" ${isVerified ? 'checked' : ''} />
           ${t`원인과 해결 과정을 직접 확인하고 이해했습니다 (Human Verified)`}
@@ -1647,6 +1649,10 @@
       `;
       panel.scrollTop = 0;
       panel.querySelectorAll('textarea').forEach(fitTextarea);
+
+      const linked = iss ? iss.commits || [] : draft.commits || [];
+      const gone = (iss && iss.linked_commits || []).filter(h => !linked.some(c => h.startsWith(c.hash) || c.hash.startsWith(h))).map(hash => ({ hash, manual: true }));
+      const pickedCommits = mountCommitPicker(document.getElementById('ed_commits'), repo.id, [...linked, ...gone], c => !iss || c.manual);
 
       const briefingArea = document.getElementById('briefingArea');
       if (draft.briefing) renderBriefing(briefingArea, draft.briefing, true);
@@ -1674,7 +1680,7 @@
         if (missing('ed_title', t`제목을 적어 주세요.`) || missing('ed_kind', t`종류를 골라 주세요.`)) return;
         await openIssueRegister(repo, {
           name: repo.github_name, issue_id: val('ed_id'), title: val('ed_title'), kind: val('ed_kind'),
-          feature: features.length ? val('ed_feature') : '', sections: recordSections()
+          feature: features.length ? val('ed_feature') : '', sections: recordSections(), commits: pickedCommits()
         }, async (made) => {
           closeUnderstandingModal();
           activeTab = 'issues';
@@ -1695,6 +1701,7 @@
             status: 'open',
             feature: 'unassigned',
             create: !iss,
+            commits: pickedCommits(),
             ...(isRecord ? { sections: recordSections() } : {
               target_files: val('ed_files').split(',').map(x => x.trim()).filter(Boolean),
               why_summary: val('ed_why'),
