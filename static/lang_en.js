@@ -218,6 +218,7 @@ const EN = {
   "GitHub Token (비공개 저장소용, 선택)": "GitHub token (if private)",
   "저장 및 추적 시작": "Save and start tracking",
   "저장소 변경": "Switch repository",
+  "1초쯤 누르고 있다가 끌면 순서를 바꿀 수 있습니다": "Hold for about a second, then drag to reorder",
   "브랜치 변경": "Switch branch",
   "지금 동기화": "Sync now",
   "동기화를 시작했습니다. 끝나면 화면이 바뀝니다.": "Sync started. The page updates when it finishes.",

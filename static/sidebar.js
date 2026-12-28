@@ -5,6 +5,8 @@
    onPick(id)      저장소를 눌렀거나, 새로 등록했거나, 브랜치를 바꿨을 때
    onRefresh(id)   새로고침을 눌렀을 때 (없으면 onPick)
    onList(repos)   저장소 목록을 새로 읽었을 때 */
+const REPO_ORDER_KEY = 'vibe_tracker_repo_order';   // 끌어서 정한 저장소 순서(번호 목록). 이 브라우저에만 남습니다.
+const REPO_HOLD_MS = 1000;   // 저장소를 이만큼 누르고 있으면 끌 수 있습니다.
 const SIDEBAR_OPEN_KEY = 'vibe_tracker_sidebar_open';   // 열고 닫은 상태. 모든 화면이 함께 씁니다.
 
 function createSidebar({ getCurrentId, onPick, onRefresh = onPick, onList = () => {} }) {
@@ -32,11 +34,26 @@ function createSidebar({ getCurrentId, onPick, onRefresh = onPick, onList = () =
     return r.has_token ? ['pill-ok', 'TOKEN'] : ['pill-info', r.status];
   }
 
+  // 끌어서 정한 순서대로. 아직 순서를 정하지 않은 저장소(새로 연결한 것)는 맨 위에 둡니다.
+  function inOrder() {
+    const saved = readStore(REPO_ORDER_KEY), order = Array.isArray(saved) ? saved : [];
+    return [...repos].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+  }
+
+  let dragging = false, stale = false;   // 끄는 동안에는 목록을 다시 그리지 않고, 놓은 뒤에 그립니다.
+
   function paint() {
-    $('repoList').innerHTML = repos.map(r => {
+    if (dragging) stale = true;
+    else paintList();
+    paintCurrent(repos.find(r => r.id === getCurrentId()));
+  }
+
+  function paintList() {
+    stale = false;
+    $('repoList').innerHTML = inOrder().map(r => {
       const [cls, text] = badge(r);
       return `
-        <div class="repo-item${r.id === getCurrentId() ? ' active' : ''}" data-id="${r.id}">
+        <div class="repo-item${r.id === getCurrentId() ? ' active' : ''}" data-id="${r.id}" title="${t`1초쯤 누르고 있다가 끌면 순서를 바꿀 수 있습니다`}">
           <div class="repo-item-hd"><span>${esc(r.name)}</span><span class="pill ${cls}">${esc(text)}</span></div>
           <div class="repo-item-ft">
             <div class="repo-meta">${t`브랜치: <b>${esc(r.branch || t`기본`)}</b> · 이슈 ${(r.summary || {}).total_issues ?? 0}건`}</div>
@@ -44,7 +61,85 @@ function createSidebar({ getCurrentId, onPick, onRefresh = onPick, onList = () =
           </div>
         </div>`;
     }).join('') || `<div class="repo-meta">${t`등록된 저장소가 없습니다.`}</div>`;
-    paintCurrent(repos.find(r => r.id === getCurrentId()));
+  }
+
+  // 저장소를 1초쯤 누르고 있으면 집히고, 끌어 놓으면 그 자리로 옮깁니다. 짧게 누르면 그대로 저장소를 엽니다.
+  function setupReorder(list) {
+    let item = null, timer = 0, startX = 0, startY = 0, grabY = 0, moved = false, dropped = false;
+    const glideMs = () => matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 200;
+    // 움직이는 중에도 흔들리지 않게, 보이는 자리가 아니라 놓일 자리로 잽니다.
+    const placeOf = (el) => list.getBoundingClientRect().top + el.offsetTop - list.offsetTop;
+
+    // change 로 순서를 바꾸고, 자리가 달라진 칸은 보이던 곳에서 새 자리로 미끄러지게 합니다.
+    function glide(change, skip = null) {
+      const seen = [...list.children].filter(el => el !== skip).map(el => [el, el.getBoundingClientRect().top]);
+      change();
+      for (const [el, top] of seen) {
+        el.getAnimations().filter(a => a.id === 'glide').forEach(a => a.cancel());
+        const from = top - placeOf(el);
+        if (Math.abs(from) > 0.5) el.animate([{ transform: `translateY(${from}px)` }, { transform: 'none' }], { id: 'glide', duration: glideMs(), easing: 'cubic-bezier(0.2, 0, 0, 1)' });
+      }
+    }
+
+    function finish(save) {
+      clearTimeout(timer);
+      if (!item) return;
+      const wasDragging = dragging, kept = list.contains(item);   // 목록을 읽지 못해 칸이 사라졌으면 저장하지 않습니다.
+      const held = item;
+      item = null;
+      dragging = false;
+      if (!wasDragging) return;
+      const keep = save && moved && kept;
+      glide(() => {
+        held.classList.remove('dragging');
+        held.style.transform = '';
+        if (!keep && moved && kept) list.append(...inOrder().map(r => list.querySelector(`.repo-item[data-id="${r.id}"]`)).filter(Boolean));   // 취소하면 원래 순서로
+      });
+      if (stale) setTimeout(() => { if (stale && !dragging) paintList(); }, glideMs() + 50);
+      if (keep) {
+        writeStore(REPO_ORDER_KEY, [...list.querySelectorAll('.repo-item')].map(el => Number(el.dataset.id)));
+        dropped = true;   // 놓을 때 이어서 생기는 click 으로 저장소가 열리지 않게 합니다.
+        setTimeout(() => { dropped = false; }, 50);
+      }
+    }
+
+    list.addEventListener('pointerdown', (e) => {
+      finish(false);
+      const target = e.target.closest('.repo-item');
+      if (!target || e.button || !e.isPrimary || e.target.closest('.repo-delete') || list.children.length < 2) return;
+      [item, startX, startY, moved] = [target, e.clientX, e.clientY, false];
+      grabY = e.clientY - target.getBoundingClientRect().top;
+      timer = setTimeout(() => {
+        // 누르는 사이 목록을 다시 그렸으면 같은 저장소의 새 칸을 집습니다.
+        item = list.querySelector(`.repo-item[data-id="${target.dataset.id}"]`);
+        if (!item) return;
+        dragging = true;
+        item.classList.add('dragging');
+      }, REPO_HOLD_MS);
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (!item) return;
+      const far = Math.hypot(e.clientX - startX, e.clientY - startY) > 6;
+      if (!dragging) { if (far) finish(false); return; }   // 집히기 전에 움직이면 스크롤이나 잘못 누른 것입니다.
+      if (!moved && !far) return;
+      moved = true;
+      const top = e.clientY - grabY, middle = top + item.offsetHeight / 2;
+      const next = [...list.querySelectorAll('.repo-item:not(.dragging)')].find(el => {
+        return middle < placeOf(el) + el.offsetHeight / 2;
+      }) || null;
+      if (item.nextElementSibling !== next) {
+        glide(() => list.insertBefore(item, next), item);
+        item.scrollIntoView({ block: 'nearest' });
+      }
+      item.style.transform = `translateY(${top - placeOf(item)}px)`;
+    });
+    window.addEventListener('pointerup', () => finish(true));
+    window.addEventListener('pointercancel', () => finish(false));
+    window.addEventListener('blur', () => finish(false));
+    window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && dragging) finish(false); });
+    list.addEventListener('touchmove', (e) => { if (dragging) e.preventDefault(); }, { passive: false });   // 끄는 동안 화면이 스크롤되지 않게
+    list.addEventListener('contextmenu', (e) => { if (dragging) e.preventDefault(); });
+    list.addEventListener('click', (e) => { if (dropped) e.stopImmediatePropagation(); });
   }
 
   function paintCurrent(repo) {
@@ -227,6 +322,7 @@ function createSidebar({ getCurrentId, onPick, onRefresh = onPick, onList = () =
   $('openGuideBtn').addEventListener('click', openGuide);
   $('addRepoBtn').addEventListener('click', openAddRepo);
   $('reloadReposLink').addEventListener('click', load);
+  setupReorder($('repoList'));   // 아래 click 보다 먼저 걸어야, 끌어 놓은 뒤의 click 을 막을 수 있습니다.
   $('repoList').addEventListener('click', (e) => {
     const item = e.target.closest('.repo-item');
     if (!item) return;

@@ -27,7 +27,7 @@ Press **+ Connect a repository** in the sidebar and fill in the window that open
 
 The first sync can take a minute or two for a large repository. After that, the app syncs every 5 minutes.
 
-To switch branches, pick one under **Switch branch** at the top of the sidebar and press **Change**. If you connected a local folder, this also switches the branch in that folder. To switch repositories, click one under **Switch repository**. **Settings** in the **Token** row, below the work folder, saves a GitHub token and starts a sync. **Sync now** syncs right away. The **Refresh** icon next to the repository name reloads what is already synced. The sidebar is on every page.
+To switch branches, pick one under **Switch branch** at the top of the sidebar and press **Change**. If you connected a local folder, this also switches the branch in that folder. To switch repositories, click one under **Switch repository**. To change their order, hold one for about a second and drag it. The order is kept in this browser. **Settings** in the **Token** row, below the work folder, saves a GitHub token and starts a sync. **Sync now** syncs right away. The **Refresh** icon next to the repository name reloads what is already synced. The sidebar is on every page.
 
 To open code in VS Code from the maps, connect the folder you work in under **Work folder**, just below the branch. The app draws the maps from its own copy of the repository, so it needs to know where yours is. This shows only in a browser on the PC that runs the app, and not for a repository you added as a local folder, because that folder is used as it is.
 
