@@ -52,6 +52,14 @@ def init_db() -> None:
             )
             """
         )
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS experiments (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                repo_id INTEGER NOT NULL,
+                created TEXT NOT NULL,
+                record TEXT NOT NULL
+            )
+        """)
         cols = {r["name"] for r in conn.execute("PRAGMA table_info(repositories)").fetchall()}
         if "is_local_source" not in cols:
             conn.execute("ALTER TABLE repositories ADD COLUMN is_local_source INTEGER DEFAULT 0")

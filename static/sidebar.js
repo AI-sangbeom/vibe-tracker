@@ -296,6 +296,7 @@ function createSidebar({ getCurrentId, onPick, onRefresh = onPick, onList = () =
         <ul>
           <li>${t`이 앱에 저장한 이해 정리와 이해완료 서명`}</li>
           <li>${t`직접 잇거나 끊은 이슈 연결`}</li>
+          <li>${t`팀 공유 실험 기록`}</li>
           ${repo.has_token ? `<li>${t`저장한 GitHub Token`}</li>` : ''}
         </ul>
         <div class="keep">${repo.is_local_source ? t`연결한 내 PC 폴더와 그 안의 파일은 지우지 않습니다.` : t`GitHub 에 있는 저장소는 지우지 않습니다.`}</div>`,

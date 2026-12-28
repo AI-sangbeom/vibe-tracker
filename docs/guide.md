@@ -12,7 +12,8 @@ The app translates its own text, not yours: issues, commits and feature docs app
 4. [See how issues relate](#4-see-how-issues-relate)
 5. [Work through an issue](#5-work-through-an-issue)
 6. [Check commits, files and pull requests](#6-check-commits-files-and-pull-requests)
-7. [Troubleshooting](#7-troubleshooting)
+7. [Keep a research notebook](#7-keep-a-research-notebook)
+8. [Troubleshooting](#8-troubleshooting)
 
 ## 1. Connect a repository
 
@@ -266,7 +267,79 @@ Pull requests from GitHub with their description, reviews, commits and changed f
 
 ![Pull request list with the details and code changes of the selected one](images/workspace-pulls.webp)
 
-## 7. Troubleshooting
+## 7. Keep a research notebook
+
+Open **Research notebook** at the top left to keep notes and experiments for the selected repository.
+
+![Research notebook with a question, its hypotheses, a mind map and experiment cards with charts](images/research-notebook.webp)
+
+**Personal** and **Team** at the top choose where records are kept:
+
+| Choice | Where records are kept |
+|---|---|
+| **Personal** | In this browser only. Clearing the site data removes them. |
+| **Team** | In the app. Anyone who can open the app can read, add, edit and delete them. Removing the repository from the app deletes them. |
+
+**Copy to team** on a personal record makes a team copy, after you review it. The two are not kept in sync.
+
+### Add a note
+
+Press **+ New note**. It opens as **Free form**: a title and text. Pick another template to change the fields; what you already wrote stays.
+
+| Template | Use it for |
+|---|---|
+| **Research question** | A question, a hypothesis and the plan. Records with the same question are grouped together. |
+| **Paper** | A link, DOI or arXiv ID with your notes. **Extract PDF text** reads the text of a PDF; scanned pages are not read. |
+| **Log experiment** | Conditions, results, dataset, code revision and what to try next |
+
+Write results as `loss=0.41`, one per line. The card shows the last value, and draws a chart when the same name appears more than once.
+
+Tick **Compare** on two or more experiments to see them side by side. **Record conclusion** then links the ones for the same question as evidence.
+
+Use the search box and **Failures only** to narrow the records. **Edit** and **Delete** are on each record. Deleting cannot be undone.
+
+### Draw a mind map or diagram
+
+Press **+ New note**, then **Draw a mind map**.
+
+![Drawing window with a model structure: shapes on the left, alignment tools above, arrows between the shapes](images/mind-map.webp)
+
+- Click a shape on the left, or drag it into place. **Insert an example** adds a workflow or a model structure to start from.
+- Double-click a shape or line to write on it. Click the **+** beside a shape to add the next one, or drag it onto another shape to connect them.
+- Add an image from a file, by dropping it, or with Ctrl+V.
+- With several shapes selected, use the alignment tools. **Auto layout** arranges everything along the arrows.
+- **Guides** shows the grid and alignment lines. **Snap** lines shapes up while you drag. Both can be turned off.
+
+| Do this | To |
+|---|---|
+| Drag on an empty spot | Select several shapes; hold Shift to add to the selection |
+| Drag with the right mouse button | Move around the map |
+| Ctrl + mouse wheel | Zoom |
+| Alt + drag, Alt + arrow keys | Move in fine steps, without snapping |
+| Ctrl + drag a shape | Copy it |
+| Shift + drag a shape | Move only horizontally or vertically |
+| Tab / Enter / F2 / Delete | Add the next one / add one beside it or write / edit the text / delete |
+| Ctrl+Z / Ctrl+Y | Undo / redo |
+
+Press **Save locally** (**Share with team** in team records) to keep the map in the notebook, and click its card to edit it again. Personal maps share the browser's storage, often about 5 MB, so a map with many images may not fit. If so, the window stays open and says so.
+
+### Track a run
+
+Open **Track a run** and download `vibe_run.py`. Put it before your usual command:
+
+```bash
+python vibe_run.py -- python train.py --lr 0.001
+```
+
+It records the command, code revision, time, exit code, packages, GPU and the measurements printed as `name=number`. The JSON file is saved in `vibe-runs` in your home folder. Load it with **Import a run**. Some keys and tokens are masked, but not all: check the command and log before you share them.
+
+### Write a report
+
+Choose **Today** or **Last 7 days** and press **Create report**. The draft lists your records and the recent commits. Edit it, then save it or download it as Markdown.
+
+> **Send to AI for summary** sends the text in the box to the AI provider set under **AI keys**. Nothing is sent until you press it.
+
+## 8. Troubleshooting
 
 | Problem | What to do |
 |---|---|
@@ -275,4 +348,5 @@ Pull requests from GitHub with their description, reviews, commits and changed f
 | An issue made on another branch doesn't show up | Check that the issue is on GitHub with the `이슈 기록` label and an `[ISS-<number>]` title, and that the token has read access to Issues. If GitHub can't be read, the sidebar says why and the app shows what it last read. |
 | Pull requests can't be read | Check that the token saved under **Token** in the sidebar has read access to Pull requests. Only GitHub repositories are supported. |
 | An issue is missing from the feature map | The `기능:` line at the top of the issue must match the feature docs exactly, as `Area / Feature`. |
+| Personal research notes are gone | They are kept only in the browser you wrote them in, for that address. Open the app in the same browser at the same address. If the site data was cleared, they cannot be recovered. |
 | Another PC can't connect | Start the app with `--port` (for example `--port 9000`) and without `--local`. Otherwise it is open on this PC only. The address is printed in the terminal when it starts, and so is the password if one was set with `--pw`. |

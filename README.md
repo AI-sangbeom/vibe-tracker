@@ -9,6 +9,7 @@ Register a Git repository and the app pulls and analyzes it on a schedule. It sh
 - which issues are bugs (**BUG**) and which are new features (**FEA**); both use the same `ISS-<number>`
 - the GitHub pull requests linked to each issue
 - the order in which the code runs, read from the Python, JavaScript and TypeScript source, as a workflow map
+- your research notes next to the code: questions, papers, experiments, conclusions, reports, and mind maps or diagrams you draw
 
 Pick an issue to see its commit diffs and pull requests, or ask for an AI briefing.
 
@@ -24,6 +25,27 @@ The user interface is in Korean and English; switch at the top right. The **[gui
 | `/mindmap`     | Issue mind map                                       |
 | `/workflow`    | Workflow mind map: what the code runs, in order (Python, JavaScript, TypeScript) |
 | `/workspace`   | Work details: issue, commit diffs, PRs, AI briefing  |
+| `/research`    | Research notebook: notes, questions, papers, experiments and mind maps |
+
+### Research notebook
+
+Press **+ New note** in **Research notebook** and write freely, or pick a template: research question, paper or experiment.
+**Draw a mind map** opens a drawing window for mind maps, workflows and model structures, with shapes, arrows and images.
+Add hypotheses and experiments under a question, and select experiments with **Compare** to link the evidence to a conclusion.
+Personal entries stay in this browser. Anyone with server access can edit or delete team entries.
+Deleting an experiment removes its evidence links while keeping the conclusions. Deletion is permanent.
+
+For automatic capture, download `vibe_run.py` from **Track a run** and prefix your usual command
+with `python vibe_run.py --`, for example `python vibe_run.py -- python train.py --lr 0.001`.
+Import the resulting JSON from `~/vibe-runs`. Review command arguments and log output for
+sensitive content before sharing. The [guide](docs/guide.md#7-keep-a-research-notebook) shows how to use the page,
+and the [feature doc](docs/features/research.md) has the details (in Korean).
+
+Search past runs, filter failures, or copy a reviewed personal record to the team.
+Add papers via DOI, arXiv ID or a text PDF (requires `pypdf`). Create daily or weekly drafts
+from notebook entries and recent commits. AI summarization sends the reviewed draft to the configured
+provider only when requested. Use `--dataset "sample v1" --data-file manifest.csv` before `--`
+to record a dataset label and file hash. Run the tracker in the same Python environment as the experiment.
 
 ## Install and run
 
@@ -124,6 +146,7 @@ tracker/              server code (module list in tracker/__init__.py)
   flow_python.py      the Python reader
   flow_js.py          the JavaScript and TypeScript reader (js_tree.py parses the files)
   flow_graph.py       what the readers share, and how to add a language
+  research.py         paper text, recent commits and AI summaries for the research notebook
   run_trace.py        places error logs and run recordings on the map
   work_folder.py      finds a step in your own folder for VS Code
   tools/              the recorders people download: vibe_record.py (Python), vibe_record_web.py (browser pages)
@@ -135,7 +158,7 @@ tracker/              server code (module list in tracker/__init__.py)
   ai_client.py        Gemini, OpenAI and Claude calls
   doc_kit.py, kit/    templates for the doc bundle added to repositories
   security.py         password, token masking
-static/               the pages (HTML, JS, CSS)
+static/               the pages (HTML, JS, CSS), and vibe_run.py, the script people download to track an experiment
 tests/                tests
 docs/                 guide and screenshots
 ```

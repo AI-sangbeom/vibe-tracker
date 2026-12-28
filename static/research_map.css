@@ -1,0 +1,93 @@
+/* 연구 노트의 마인드 맵 (research_map.js) */
+.mm { display: block; width: 100%; height: 100%; }
+.mm text { fill: var(--text); font-size: 14px; font-weight: 600; text-anchor: middle; dominant-baseline: central; pointer-events: none; user-select: none; }
+.mm-node .shape { fill: color-mix(in srgb, var(--tone) 15%, var(--panel)); stroke: color-mix(in srgb, var(--tone) 65%, transparent); stroke-width: 1.5; stroke-linejoin: round; }
+.mm-node .crease { fill: none; stroke: color-mix(in srgb, var(--tone) 65%, transparent); stroke-width: 1.5; stroke-linejoin: round; }
+.mm-node.root .shape { fill: color-mix(in srgb, var(--tone) 28%, var(--panel)); stroke: var(--tone); stroke-width: 2; }
+.mm-node.text .shape { fill: transparent; stroke: transparent; }
+.mm-node.group .shape { fill: color-mix(in srgb, var(--tone) 7%, transparent); stroke-dasharray: 7 5; }
+.mm-node.group text { text-anchor: start; fill: var(--muted); }
+.mm-node.image .shape { fill: transparent; stroke: transparent; }
+.map-area .mm-node.image .shape { pointer-events: all; }
+.mm-node.op text { font-size: 20px; }
+.mm-link path { fill: none; }
+.mm-link .line { stroke: color-mix(in srgb, var(--tone) 75%, transparent); stroke-width: 2; }
+.mm-link.dash .line { stroke-dasharray: 7 5; }
+.mm-link .head { fill: var(--tone); }
+.mm-link .hit { stroke: transparent; stroke-width: 14; }
+.mm-label rect { fill: var(--bg); }
+.mm .mm-label text { font-size: 12px; }
+.mm-port { display: none; }
+
+.map-dialog { width: 96vw; max-width: none; height: 94vh; max-height: none; margin: auto; padding: 0; border: 1px solid var(--border); border-radius: 16px; background: var(--panel); color: var(--text); overflow: hidden; }
+.map-dialog [hidden] { display: none !important; }
+.map-dialog[open] { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; }
+.map-dialog::backdrop { background: #0009; }
+.map-hd, .map-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--border); }
+.map-bar { padding-block: 8px; }
+.map-bar > i { flex-basis: 100%; }   /* 정렬 · 배치는 둘째 줄에 */
+.map-hd input { min-width: 0; padding: 9px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--field); color: var(--text); font-size: 0.88rem; }
+.map-hd [data-title] { flex: 1 1 220px; font-weight: 700; }
+.map-hd [data-author] { flex: 0 1 140px; }
+.map-hd .main { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+.map-hd input:focus-visible { border-color: var(--accent); outline: none; }
+.swatches { display: inline-flex; gap: 5px; margin: 0 4px; }
+.swatches button { width: 22px; height: 22px; padding: 0; border: 2px solid var(--panel); border-radius: 50%; background: var(--tone); box-shadow: 0 0 0 1px var(--border); }
+.swatches button[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--text); }
+.map-zoom { display: inline-flex; gap: 4px; margin-left: auto; }
+.map-bar > button[aria-pressed="true"] { border-color: var(--border-strong); background: var(--accent-soft); }
+.align-tools { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); }
+.align-tools button { padding: 5px; border: 0; background: transparent; }
+.align-tools button:hover:not(:disabled), .align-tools button:focus-visible { background: var(--accent-soft); outline: none; }
+.align-tools svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linejoin: round; }
+.link-tools { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 0.78rem; }
+.link-tools label { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; cursor: pointer; }
+.map-body { display: grid; grid-template-columns: 148px minmax(0, 1fr); min-height: 0; }
+.map-shapes { display: grid; grid-template-columns: 1fr 1fr; align-content: start; gap: 4px; padding: 10px 8px; border-right: 1px solid var(--border); overflow-y: auto; }
+.map-shapes button { flex-direction: column; justify-content: center; gap: 2px; min-width: 0; padding: 7px 2px 5px; border-color: transparent; background: transparent; color: var(--muted); font-size: 0.68rem; cursor: grab; touch-action: none; user-select: none; }
+.map-shapes button:hover, .map-shapes button:focus-visible { border-color: var(--border-strong); background: var(--accent-soft); color: var(--text); outline: none; }
+.map-shapes svg, .map-ghost { --tone: var(--accent); width: 38px; height: 32px; pointer-events: none; }
+.map-shapes .shape, .map-shapes .crease, .map-ghost .shape, .map-ghost .crease { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.5; stroke-linejoin: round; }
+.map-shapes .crease, .map-ghost .crease { fill: none; }
+.map-shapes svg text, .map-ghost text { fill: var(--accent); font: 700 19px serif; text-anchor: middle; dominant-baseline: central; }
+.map-ghost { position: fixed; z-index: 5; width: 76px; height: 64px; transform: translate(-50%, -50%); opacity: 0.8; }
+@media (max-width: 700px) {
+  .map-body { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
+  .map-shapes { display: flex; padding: 6px; border-right: 0; border-bottom: 1px solid var(--border); overflow: auto hidden; }
+  .map-shapes button { flex: 0 0 62px; touch-action: pan-x; }
+  .map-bar { flex-wrap: nowrap; overflow-x: auto; }
+  .map-bar > * { flex-shrink: 0; }
+  .map-bar > i { display: none; }
+  .map-bar .link-tools { flex-wrap: nowrap; }
+  .map-help { max-height: 4.8em; overflow-y: auto; }
+}
+.map-area { position: relative; overflow: hidden; background-color: var(--bg); }
+.map-area.grid { background-image: linear-gradient(color-mix(in srgb, var(--dots) 60%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in srgb, var(--dots) 60%, transparent) 1px, transparent 1px); }
+.map-area svg { cursor: default; touch-action: none; outline: none; }
+.map-area svg:focus-visible { box-shadow: inset 0 0 0 2px var(--accent-soft); }
+.map-area svg.panning, .map-area svg.panning * { cursor: grabbing; }
+.map-area .mm-node { cursor: move; }
+.map-area svg.copying, .map-area svg.copying * { cursor: copy; }
+.map-area .mm-link { cursor: pointer; }
+.map-area .mm-link:hover .line, .map-area .mm-link.on .line { stroke: var(--accent); stroke-width: 3; }
+.map-area .mm-link:is(:hover, .on) .head { fill: var(--accent); }
+.map-area .mm-node.on .shape { stroke: var(--accent); stroke-width: 2.6; }
+.map-area .mm-node.over .shape { stroke: var(--ok); stroke-width: 3; stroke-dasharray: 6 4; }
+.map-area .mm-node:hover .mm-port, .map-area .mm-node.only .mm-port { display: block; cursor: crosshair; }
+.mm-port circle { fill: var(--accent); }
+.mm-port path { stroke: var(--on-accent); stroke-width: 2; stroke-linecap: round; }
+.mm-size { fill: var(--panel); stroke: var(--accent); stroke-width: 2; }
+.mm-pick { fill: var(--accent-soft); stroke: var(--accent); stroke-dasharray: 5 4; }
+.mm-guide { stroke: var(--danger); stroke-width: 1; stroke-dasharray: 4 3; pointer-events: none; }
+.mm-draft { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-dasharray: 6 5; pointer-events: none; }
+.map-area textarea { position: absolute; margin: 0; border: 2px solid var(--accent); border-radius: 11px; background: var(--panel); color: var(--text); font-family: inherit; font-weight: 600; text-align: center; resize: none; overflow: hidden; outline: none; }
+.map-help { margin: 0; padding: 8px 16px; border-top: 1px solid var(--border); color: var(--muted); font-size: 0.74rem; line-height: 1.6; }
+
+#maps:not(:empty) { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 310px), 1fr)); gap: 14px; }
+.map-card { min-width: 0; border: 1px solid var(--border); border-radius: 14px; background: var(--panel); overflow: hidden; }
+.map-card:hover { border-color: var(--border-strong); }
+.book .map-card .shot { display: block; width: 100%; height: 180px; padding: 0; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; background: var(--bg); }
+.map-card .shot:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.map-card .info { padding: 12px 16px 8px; overflow-wrap: anywhere; }
+.map-card h4 { margin: 0; font-size: 0.95rem; }
+.map-card .quiet { margin: 6px -8px 0; }

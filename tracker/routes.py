@@ -13,11 +13,12 @@ from typing import Any, Dict, List, Literal, Optional, Tuple
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from . import app_update, code_flow, config, doc_kit, feature_doc_generator, kit_update, run_trace, work_folder
 from .ai_client import PROVIDER_NAMES, usable_providers
 from .briefing_service import create_briefing
+from . import research
 from .database import get_ai_config, get_db, now_text, require_repo
 from .git_analyzer import apply_issue_links, apply_issue_stars, existing_code_files, find_code_mentions, git_bytes, git_output, search_commits
 from . import github_actions
@@ -29,6 +30,9 @@ from .security import is_own_page, is_this_pc, mask_secrets, split_url_credentia
 from .update_check import find_update, read_notes
 
 router = APIRouter()
+router.get("/api/repos/{repo_id}/research/commits")(research.recent_history)
+router.post("/api/repos/{repo_id}/research/draft")(research.draft)
+router.post("/api/repos/{repo_id}/research/pdf")(research.paper_pdf)
 
 
 # ── 화면 ─────────────────────────────────────────────────────────────────────
@@ -45,6 +49,113 @@ class FreshStaticFiles(StaticFiles):
 def serve_page(name: str) -> HTMLResponse:
     html = (config.STATIC_DIR / name).read_text(encoding="utf-8")
     return HTMLResponse(html, headers={"Cache-Control": "no-cache"})
+
+
+@router.get("/research", response_class=HTMLResponse)
+def research_page():
+    return serve_page("research.html")
+
+
+class Experiment(BaseModel):
+    kind: Literal["experiment", "question", "conclusion", "paper", "report", "mindmap", "note"] = "experiment"
+    title: str = Field(min_length=1, max_length=160, pattern=r"\S")
+    question: str = Field("", max_length=2000)
+    hypothesis: str = Field("", max_length=500)
+    reference: str = Field("", max_length=1000)
+    evidence: List[int] = Field(default_factory=list, max_length=100)
+    conditions: str = Field("", max_length=4000)
+    results: str = Field("", max_length=4000)
+    notes: str = Field("", max_length=32000)
+    revision: str = Field("", max_length=128)
+    author: str = Field("", max_length=100)
+    dataset: str = Field("", max_length=1000)
+    environment: str = Field("", max_length=32000)
+    failed: bool = False
+    summary: str = Field("", max_length=32000)
+    mindmap: str = Field("", max_length=2_000_000)   # 마인드 맵의 칸 · 연결선 · 그림(JSON). 모양은 static/research_map.js
+
+
+@router.get("/api/repos/{repo_id}/experiments")
+def list_experiments(repo_id: int):
+    require_repo(repo_id, "id")
+    with get_db() as conn:
+        rows = conn.execute("SELECT * FROM experiments WHERE repo_id = ? ORDER BY id DESC", (repo_id,))
+        return [dict(json.loads(r["record"]), id=r["id"], created=r["created"]) for r in rows]
+
+
+@router.post("/api/repos/{repo_id}/experiments", status_code=201)
+def add_experiment(repo_id: int, experiment: Experiment):
+    return save_experiment(repo_id, experiment)
+
+
+@router.put("/api/repos/{repo_id}/experiments/{record_id}")
+def edit_experiment(repo_id: int, record_id: int, experiment: Experiment, version: int):
+    return save_experiment(repo_id, experiment, record_id, version)
+
+
+@router.delete("/api/repos/{repo_id}/experiments/{record_id}")
+def delete_experiment(repo_id: int, record_id: int, version: int):
+    return save_experiment(repo_id, None, record_id, version)
+
+
+def save_experiment(repo_id: int, experiment: Optional[Experiment], record_id=None, version=None):
+    with get_db() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        require_repo(repo_id, "id")
+        if record_id is not None:
+            row = conn.execute("SELECT record FROM experiments WHERE repo_id = ? AND id = ?",
+                               (repo_id, record_id)).fetchone()
+            if row is None:
+                raise HTTPException(404, "Record not found.")
+            old = json.loads(row["record"])
+            if old.get("version", 1) != version:
+                raise HTTPException(409, "Record changed.")
+            kind = old.get("kind", "experiment")
+            if experiment and kind != experiment.kind:
+                raise HTTPException(422, "Record type cannot change.")
+            if kind == "experiment" and (not experiment or old.get("question") != experiment.question):
+                # References are scoped to one question. Keep the conclusion itself.
+                rows = conn.execute("SELECT id, record FROM experiments WHERE repo_id = ?", (repo_id,))
+                for source in rows.fetchall():
+                    item = json.loads(source["record"])
+                    if record_id in item.get("evidence", []):
+                        item["evidence"] = [n for n in item["evidence"] if n != record_id]
+                        item["version"] = item.get("version", 1) + 1
+                        conn.execute("UPDATE experiments SET record = ? WHERE id = ?",
+                                     (json.dumps(item, ensure_ascii=False), source["id"]))
+            if experiment is None:
+                conn.execute("DELETE FROM experiments WHERE repo_id = ? AND id = ?", (repo_id, record_id))
+                return {"id": record_id}
+        if experiment.kind in ("question", "conclusion") and not experiment.question.strip():
+            raise HTTPException(422, "A research question is required.")
+        if experiment.kind == "mindmap":
+            try:
+                nodes = json.loads(experiment.mindmap)["nodes"]
+            except (ValueError, TypeError, KeyError, RecursionError):
+                nodes = None
+            if not isinstance(nodes, list) or not nodes:
+                raise HTTPException(422, "The mind map is empty or broken.")
+        if experiment.evidence:
+            ids = set(experiment.evidence)
+            placeholders = ",".join("?" for _ in ids)
+            rows = conn.execute(
+                f"SELECT record FROM experiments WHERE repo_id = ? AND id IN ({placeholders})",
+                (repo_id, *ids),
+            )
+            sources = [json.loads(row["record"]) for row in rows]
+            if experiment.kind != "conclusion" or len(sources) != len(ids) or any(
+                r.get("kind", "experiment") != "experiment" or r.get("question") != experiment.question
+                for r in sources
+            ):
+                raise HTTPException(422, "Choose experiments from the same research question.")
+        if record_id is not None:
+            data = dict(experiment.model_dump(), version=version + 1)
+            conn.execute("UPDATE experiments SET record = ? WHERE repo_id = ? AND id = ?",
+                         (json.dumps(data, ensure_ascii=False), repo_id, record_id))
+            return {"id": record_id, "version": version + 1}
+        row = conn.execute("INSERT INTO experiments(repo_id, created, record) VALUES (?, ?, ?)",
+                           (repo_id, now_text(), experiment.model_dump_json()))
+        return {"id": row.lastrowid}
 
 
 @router.get("/", response_class=HTMLResponse)
@@ -365,6 +476,7 @@ def delete_repo(repo_id: int, bg: BackgroundTasks):
         row = conn.execute("SELECT local_path, is_local_source FROM repositories WHERE id = ?", (repo_id,)).fetchone()
         conn.execute("DELETE FROM issue_notes WHERE repo_id = ?", (repo_id,))
         conn.execute("DELETE FROM issue_links WHERE repo_id = ?", (repo_id,))
+        conn.execute("DELETE FROM experiments WHERE repo_id = ?", (repo_id,))
         conn.execute("DELETE FROM issue_stars WHERE repo_id = ?", (repo_id,))
         conn.execute("DELETE FROM repositories WHERE id = ?", (repo_id,))
     if row:
