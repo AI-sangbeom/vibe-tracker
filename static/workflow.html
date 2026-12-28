@@ -281,6 +281,8 @@
         s.alt && ['cond', t`택1`, t`같은 자리의 후보 ${s.alt}개 가운데 설정이나 상태에 맞는 것이 실행됨`],
         s.how === 'background' && ['aside', t`별도`, t`별도 스레드 · 작업에서 동시에 실행`],
         s.how === 'callback' && ['aside', t`콜백`, t`함수를 넘겨 두고, 받은 쪽이 필요할 때 부름`],
+        s.how === 'registry' && ['aside', t`이름`, t`등록해 둔 이름을 설정이나 코드에 적어 만듦. 설정 파일이 여러 개면 어느 것을 쓰는지에 따라 실행되지 않을 수 있음`],
+        s.how === 'outside' && ['aside', t`외부`, t`저장소에는 부르는 곳이 없고, 물려받은 외부 패키지가 때가 되면 부름`],
         s.found && ['found', t`실행에서 찾음`, t`코드에는 이름이 바로 적혀 있지 않아, 실행 기록을 보고 이은 단계. 순서는 알 수 없어 맨 뒤에 번호 없이 둠`],
         s.how === 'request' && ['aside', t`요청`, t`HTTP 요청을 보내 서버의 이 함수를 부름`],
         s.phase === 'error' && ['fail', t`오류`, t`오류가 났을 때 실행`],
@@ -466,6 +468,16 @@
     const missingHtml = (found) => Object.entries(found.missing).map(([name, packages]) =>
       `<div class="box" style="color:var(--warn-text);">${t`${name} 파일도 있지만 읽는 데 필요한 패키지가 없습니다. Python 3.10 이상에서 <code>python -m pip install ${packages}</code>를 실행한 뒤 서버를 다시 켜 주세요.`}</div>`).join('');
 
+    // 어느 진입점에서도 이어지지 않은 함수. 지도에 없는 것을 조용히 숨기지 않고 파일별로 알립니다.
+    function looseHtml() {
+      const files_ = Object.entries(flow.loose || {}).map(([path, all]) => [path, all.filter(f => !Object.values(flow.nodes).some(n => n.path === path && n.name === f.name))]).filter(([, all]) => all.length);
+      const count = files_.reduce((n, [, all]) => n + all.length, 0);
+      return !count ? '' : `<div class="sec-title">${t`지도에 이어지지 않은 함수 (${count}개)`}</div>
+        <div class="muted">${t`부르는 곳을 찾지 못한 함수와 클래스입니다. 쓰지 않는 코드이거나, 실행할 때 이름을 정해 부르는 코드일 수 있습니다.`}</div>
+        ${files_.map(([path, all]) => `<details class="box"><summary><code>${esc(path)}</code> <span class="muted">${t`${all.length}개`}</span></summary>
+          <div class="frames">${all.map(f => `<div><code>${esc(f.name)}</code> <span class="muted">${t`${f.line}~${f.end}줄`}</span></div>`).join('')}${files.fileHtml({ path, name: all[0].name, line: all[0].line, end: all[0].end })}</div></details>`).join('')}`;
+    }
+
     function inspectRoot() {
       const { entries, failed_files: failed } = flow;
       return `
@@ -481,15 +493,18 @@
           <span class="tag cond">${t`택1`}</span><span>${t`여러 후보 가운데 하나`}</span>
           <span class="tag aside">${t`별도`}</span><span>${t`다른 스레드 · 작업에서 동시에`}</span>
           <span class="tag aside">${t`콜백`}</span><span>${t`넘겨 둔 함수를 나중에 부름`}</span>
+          <span class="tag aside">${t`이름`}</span><span>${t`등록해 둔 이름으로 만듦`}</span>
+          <span class="tag aside">${t`외부`}</span><span>${t`외부 패키지가 부름`}</span>
           <span class="tag aside">${t`요청`}</span><span>${t`HTTP 요청으로 서버를 부름`}</span>
           <span class="tag aside">${t`마침`}</span><span>${t`끝날 때 언제나`}</span>
           <span class="tag fail">${t`오류`}</span><span>${t`오류가 났을 때`}</span>
           ${flow === codeFlow ? '' : `<span class="tag found">${t`실행에서 찾음`}</span><span>${t`실행 기록을 보고 이은 단계`}</span>`}
         </div>
-        <div class="muted">${t`코드를 실행하지 않고 읽어서 찾은 흐름입니다. 외부 패키지 안의 동작과, 실행할 때 이름으로 찾아 부르는 함수는 나오지 않습니다. 이름으로 찾아 부르는 파이썬 함수는 '디버깅'에서 실행 기록을 올리면 이어집니다.`}</div>
+        <div class="muted">${t`코드를 실행하지 않고 읽어서 찾은 흐름입니다. 외부 패키지 안의 동작과, 실행해야 이름을 알 수 있는 함수는 나오지 않습니다. 그런 파이썬 함수는 '디버깅'에서 실행 기록을 올리면 이어집니다.`}</div>
         ${failed.length ? `<div class="box" style="color:var(--warn-text);">${t`문법 오류로 읽지 못한 파일:`} ${failed.map(esc).join(', ')}</div>` : ''}
         <div class="sec-title">${t`진입점 (${entries.length}개)`}</div>
-        <div>${entries.map(e => card(e.key, e.title || e.name, t`${ENTRY_KINDS[e.kind]} · ${e.name} · 이어지는 함수 ${e.reach}개`)).join('')}</div>`;
+        <div>${entries.map(e => card(e.key, e.title || e.name, t`${ENTRY_KINDS[e.kind]} · ${e.name} · 이어지는 함수 ${e.reach}개`)).join('')}</div>
+        ${looseHtml()}`;
     }
 
     function crumbs(item) {

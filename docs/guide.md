@@ -79,7 +79,7 @@ Open **Workflow map** at the top left. The boxes around the repository are its e
 ![Workflow map of the demo shop's nightly job, with numbered steps in the colors of their feature areas](images/workflow-map.webp)
 
 - Click a box to unfold its steps. Click the selected box again to fold it.
-- Labels show when a step runs: **Loop** in a loop, **If** only under a condition, **One of** one of several candidates, **Separate** in another thread or task, **Callback** passed on to be called later, **Finally** always at the end, **Error** after an error.
+- Labels show when a step runs: **Loop** in a loop, **If** only under a condition, **One of** one of several candidates, **Separate** in another thread or task, **Callback** passed on to be called later, **By name** built from a registered name, **External** called by an external package, **Finally** always at the end, **Error** after an error.
 - The panel on the right shows the step's description, condition, code location and next steps, and the features, issues and recent commits of its file.
 - Search finds steps that are still folded. Press Enter to go to the first result.
 - **Show small functions** adds short helper functions, which are hidden at first.
@@ -88,7 +88,14 @@ Open **Workflow map** at the top left. The boxes around the repository are its e
 - **Unfold automatically**, next to the area list title, turns this unfolding on or off. When off, nothing unfolds: the area's boxes and the boxes that lead to them stand out, and a colored dot on a folded box means the area is inside it. The choice is kept in this browser.
 - Press Esc to cancel everything you picked. Boxes go back to how they were unfolded before you picked an area.
 
-The names come from docstrings, or from the comment above a function. The app reads the code without running it and uses no AI. It leaves out calls inside external packages and functions looked up by name at run time. For Python, a [run recording](#debug-on-the-workflow-map) adds the ones looked up by name.
+The names come from docstrings, or from the comment above a function. The app reads the code without running it and uses no AI. It leaves out calls inside external packages and functions whose name is only known at run time. For Python, a [run recording](#debug-on-the-workflow-map) adds those.
+
+For Python, the map also follows code that is not called directly:
+
+- **By name**: classes registered with a decorator such as `@HOOKS.register_module()` and named in a config or in code, as in `dict(type='MyHook')`. Where a program starts from a config, the map connects what every Python config file in the repository names, so one run may use only some of it. Names in YAML and JSON configs are not read.
+- **External**: methods that an external package calls on a class that inherits from it, such as a thread's `run`, a training hook or an HTTP handler.
+
+To see what the map could not connect, click the repository box in the middle. **Functions not connected to the map**, at the bottom of the panel on the right, lists them by file. They may be unused, or called in a way that reading the code cannot find.
 
 It reads Python, and JavaScript and TypeScript, including JSX and the scripts inside HTML pages. A repository that mixes them gets one map. When a page calls an address such as `/api/items/3` and the same repository has the server function for it, the step is marked **Request** and the map continues into the server code, also from JavaScript to Python.
 
@@ -119,7 +126,7 @@ It needs Python 3.8 or newer and no packages. When the program ends, a `vibe_run
 
 > The program runs slower while it is recorded: code that makes very many small calls took up to about 30 times longer on Python 3.10. On 3.12 a heavy case took about 3 times longer. **Do not record while a robot or other machine is moving.** Child processes are not recorded.
 
-Reading the code cannot find a function that is looked up by name, for example one named in a config file. If such a function ran, the recording adds it to the map under the function that called it, with the label **From the run**. It comes last and has no number, because the recording does not hold the order. The steps it calls are added too. The panel on the right lists what was added, and **Clear marks** removes it. This works for Python only: a browser does not record which function called which.
+Reading the code cannot find a function whose name is only known at run time, for example one named in a YAML file. If such a function ran, the recording adds it to the map under the function that called it, with the label **From the run**. It comes last and has no number, because the recording does not hold the order. The steps it calls are added too. The panel on the right lists what was added, and **Clear marks** removes it. This works for Python only: a browser does not record which function called which.
 
 **Browser page**: download `vibe_record_web.py` from the same tab. Start your development server, then run the tool with the address of your page (5173 is only an example):
 

@@ -5,7 +5,8 @@
 
 `self.camera.start()` 가 어느 함수인지 알려면 self.camera 에 무엇이 들어가는지 알아야 합니다. 대입 · 인자 · 반환값을 따라
 '이 자리에 올 수 있는 것'(Token)을 모으는 일을 더 늘지 않을 때까지 되풀이합니다. 실행해야 알 수 있는 호출(설정에 적힌
-이름으로 찾는 함수 등)은 찾지 못하므로 지도에 빠질 수 있습니다.
+이름으로 찾는 함수 등)은 찾지 못하므로 지도에 빠질 수 있습니다. 다만 데코레이터로 등록하고 dict(type='이름') 으로 부르는
+방식(OpenMMLab 등)은 이름을 맞춰 잇고, 외부 패키지의 클래스를 물려받은 클래스는 그 패키지가 부를 메서드를 함께 보여 줍니다.
 """
 
 from __future__ import annotations
@@ -28,6 +29,14 @@ HTTP_METHODS = {"get", "post", "put", "delete", "patch", "route", "websocket", "
 BACKGROUND_CALL = re.compile(r"thread|process|spawn|submit|create_task|ensure_future|add_task|run_in_executor|timer", re.I)
 STANDARD_MODULES = getattr(sys, "stdlib_module_names", frozenset())   # Python 3.10 부터 있음
 FUNCTION_NODES = (ast.FunctionDef, ast.AsyncFunctionDef)
+FLOW_NODES = (ast.Assign, ast.AnnAssign, ast.NamedExpr, ast.For, ast.AsyncFor, ast.comprehension, ast.withitem, ast.Return, ast.Yield,
+              ast.Call, ast.Dict, ast.ClassDef)   # PythonIndex.flow 가 보는 것
+BUILD_CALL = re.compile(r"^_*(build|create|make)(_|$)", re.I)   # 등록한 이름이나 dict(type=…) 을 받아 객체를 만드는 호출
+WRAPPERS = {"deepcopy", "copy", "Sequential", "ModuleList", "ModuleDict"}   # 받은 것을 그대로 돌려주거나 담아 두는 외부 함수
+# 물려받아도 외부 패키지가 메서드를 부르지 않는 것
+PLAIN_BASES = re.compile(r"^(object|ABC|Generic|Protocol|NamedTuple|TypedDict|BaseModel|tuple|dict|list|set|str|int|float|\w*(Enum|Flag|Error|Exception|Warning))$")
+TYPE_CHECKS = {"isinstance", "issubclass", "cast", "super", "hasattr", "field", "TypeVar"}   # 클래스를 넘겨도 만들지 않는 호출
+CALLED_DUNDERS = {"__call__", "__getitem__", "__iter__", "__next__", "__enter__", "__exit__"}
 
 
 def missing() -> str:
@@ -41,6 +50,10 @@ class PythonIndex(CodeIndex):
         super().__init__(files)
         self._module_cache: Dict[Tuple[str, str], str] = {}
         self._class_of: Dict[int, Class] = {}   # id(ast 노드) → 클래스
+        self.registered: Dict[str, Tokens] = {}   # @X.register_module() 로 등록한 이름 → 클래스 · 함수
+        self._flow_nodes: Dict[str, List[Any]] = {}      # 함수 id → 값이 흘러가는 노드들. 여러 번 훑으므로 한 번만 모읍니다.
+        self._shared_names: Dict[str, Dict[str, bool]] = {}   # 함수 id → {nonlocal · global 로 적은 이름: global 인지}
+        self.config_steps: List[Dict[str, Any]] = []   # 설정 파일들이 이름으로 부르는 것
 
         for path in files:
             text = (repo_dir / path).read_text(encoding="utf-8-sig", errors="replace")
@@ -59,6 +72,7 @@ class PythonIndex(CodeIndex):
                 for kind, target in self.tokens(base, cls.module.body):
                     if kind == "class":
                         self.add_base(cls, target)
+        self._collect_registered()
         self.settle()
 
     def is_stub(self, func: Func) -> bool:
@@ -75,6 +89,71 @@ class PythonIndex(CodeIndex):
         if isinstance(item, Module):
             return read_doc(item.tree, item.lines)
         return read_doc(item.node, item.module.lines)
+
+    # 이름으로 찾아 쓰는 클래스 (레지스트리)
+
+    def _collect_registered(self) -> None:
+        for kind, items in (("class", self.classes), ("func", self.funcs)):
+            for item in items.values():
+                for d in getattr(item.node, "decorator_list", []):
+                    call = d.func if isinstance(d, ast.Call) else d
+                    if "regist" not in (call.attr if isinstance(call, ast.Attribute) else getattr(call, "id", "")).lower():
+                        continue
+                    given = [*d.args, *(k.value for k in d.keywords if k.arg == "name")] if isinstance(d, ast.Call) else []
+                    names = [v.value for a in given for v in (a.elts if isinstance(a, (ast.List, ast.Tuple)) else [a])
+                             if isinstance(v, ast.Constant) and isinstance(v.value, str)]
+                    for name in names or [item.name]:
+                        self.registered[name] = cap(self.registered.get(name, NONE) | {(kind, item.id)})
+
+    def spec_of(self, node: Any, func: Func) -> Optional[Tuple[Tokens, List[Tuple[str, Any]]]]:
+        """dict(type='이름', 값=…) · {'type': '이름'} 이 만들 것과 넘기는 값들. 만들 것이 저장소에 없거나 type 이 없으면 None."""
+        if isinstance(node, ast.Call) and getattr(node.func, "id", "") == "dict":
+            pairs = [(k.arg, k.value) for k in node.keywords if k.arg]
+            wider = [*node.args, *(k.value for k in node.keywords if not k.arg)]
+        elif isinstance(node, ast.Dict):
+            pairs = [(k.value, v) for k, v in zip(node.keys, node.values) if isinstance(k, ast.Constant) and isinstance(k.value, str)]
+            wider = [v for k, v in zip(node.keys, node.values) if k is None]
+        else:
+            return None
+        made = next((v for k, v in pairs if k == "type"), None)
+        if made is None:   # dict(공통, 값=…): 공통이 무엇을 만드는지 따릅니다.
+            found = {t for w in wider for t in self.tokens(w, func) if t[0] == "inst" and self.is_registered(t[1])}
+        elif isinstance(made, ast.Constant):
+            found = set(self.registered.get(made.value, NONE)) if isinstance(made.value, str) else set()
+        else:
+            found = {t for t in self.tokens(made, func) if t[0] in ("class", "func")}
+        if not found:
+            return None
+        return cap(("inst" if k == "class" else k, t) for k, t in found), [(k, v) for k, v in pairs if k != "type"]
+
+    def is_registered(self, class_id: str) -> bool:
+        return any(("class", class_id) in tokens for tokens in self.registered.values())
+
+    def accepts(self, target: Token, name: str) -> bool:
+        """이 클래스 · 함수가 그 이름의 인자를 받는지"""
+        fid = self.init_of(target[1]) if target[0] == "inst" else target[1]
+        args = self.funcs[fid].node.args if fid else None
+        return bool(args) and any(a.arg == name for a in args.posonlyargs + args.args + args.kwonlyargs)
+
+    def outside_methods(self, cls: Class) -> List[str]:
+        """외부 패키지의 클래스를 물려받았거나 이름으로 등록한 클래스에서, 그 패키지가 부를 수 있는 메서드"""
+        def from_outside(c: Class) -> bool:
+            for base in c.node.bases:
+                base = base.value if isinstance(base, ast.Subscript) else base
+                name = base.attr if isinstance(base, ast.Attribute) else getattr(base, "id", "")
+                if name and not PLAIN_BASES.match(name) and not any(k == "class" for k, _ in self.tokens(base, c.module.body)):
+                    return True
+            return False
+
+        order = [self.classes[c] for c in self.mro(cls.id)]
+        if not self.is_registered(cls.id) and not any(from_outside(c) for c in order):
+            return []
+        found: Dict[str, str] = {}
+        for c in order:
+            for name, fid in c.methods.items():
+                found.setdefault(name, fid)
+        return [fid for name, fid in found.items() if (not name.startswith("_") or name in CALLED_DUNDERS)
+                and not self.funcs[fid].is_property and not self.is_stub(self.funcs[fid])]
 
     # 정의 모으기
 
@@ -107,6 +186,8 @@ class PythonIndex(CodeIndex):
                 self.classes[new_cls.id] = self._class_of[id(node)] = new_cls
                 if func is module.body and cls is None:
                     module.defs[node.name] = ("class", new_cls.id)
+                elif cls is None:   # 함수 안에서 만든 클래스 (HTTP 요청 처리기 등)
+                    func.local[node.name] = frozenset([("class", new_cls.id)])
                 self._collect_defs(module, node, f"{prefix}{node.name}.", new_cls, func)
 
     def _collect_import(self, module: Module, func: Func, node: Any) -> None:
@@ -181,6 +262,27 @@ class PythonIndex(CodeIndex):
             for child in (f"{base}.py", f"{base}/__init__.py"):
                 if child in self.modules:
                     return frozenset([("mod", child)])
+        return self._lazy_export(module, name, seen)
+
+    def _lazy_export(self, module: Module, name: str, seen: Set[str]) -> Tokens:
+        """모듈의 __getattr__ 이 그때 불러오는 이름. 그 안의 import 와, 돌려주는 모듈에서 찾습니다."""
+        kind, fid = module.defs.get("__getattr__", ("", ""))
+        if kind != "func" or not any(isinstance(n, ast.Constant) and n.value == name for n in ast.walk(self.funcs[fid].node)):
+            return NONE
+        lazy = self.funcs[fid]
+        if name in lazy.imports:
+            return self._follow_import(lazy.imports[name], seen)
+        for target in lazy.imports.values():
+            for source_kind, source in self._follow_import(target, seen):
+                if source_kind == "mod" and source != module.path:
+                    found = self.lookup_export(source, name, seen)
+                    if found:
+                        return found
+        for node in ast.walk(lazy.node):   # importlib.import_module('패키지.이름')
+            if isinstance(node, ast.Call) and node.args and isinstance(node.args[0], ast.Constant) and str(node.args[0].value).split(".")[-1] == name:
+                path = self.find_module(module.path, str(node.args[0].value))
+                if path:
+                    return frozenset([("mod", path)])
         return NONE
 
     def _follow_import(self, target: Tuple[str, str], seen: Optional[Set[str]] = None) -> Tokens:
@@ -218,6 +320,9 @@ class PythonIndex(CodeIndex):
         if isinstance(node, (ast.Await, ast.Starred, ast.Subscript, ast.NamedExpr, ast.YieldFrom)):
             return self.tokens(node.value, func)
         parts: List[Any] = []
+        spec = self.spec_of(node, func) if isinstance(node, ast.Dict) else None
+        if spec:
+            return spec[0]
         if isinstance(node, ast.IfExp):
             parts = [node.body, node.orelse]
         elif isinstance(node, ast.BoolOp):
@@ -241,15 +346,49 @@ class PythonIndex(CodeIndex):
                 if f.attr in self.classes[cid].methods:
                     return frozenset([("func", self.classes[cid].methods[f.attr])])
             return NONE
-        return self.tokens(f, func)
+        # 객체를 함수처럼 부르면 __call__, PyTorch 모듈이면 forward 가 돕니다.
+        found: Set[Token] = set()
+        for kind, target in self.tokens(f, func):
+            if kind == "inst":
+                found |= {("func", m) for m in self.find_methods(target, "__call__") or self.find_methods(target, "forward")}
+            else:
+                found.add((kind, target))
+        return cap(found)
+
+    def built(self, node: ast.Call, func: Func) -> Tokens:
+        """MODELS.build(설정) · create_model('이름') 이 만드는 것. 부르는 함수가 저장소에 있으면 그 함수를 따라가므로 빈 것을 돌려줍니다."""
+        name = node.func.attr if isinstance(node.func, ast.Attribute) else getattr(node.func, "id", "")
+        if not self.registered or not BUILD_CALL.search(name) or self.called(node, func):
+            return NONE
+        found: Set[Token] = set()
+        for a in [*node.args, *(k.value for k in node.keywords)]:
+            if isinstance(a, ast.Constant):
+                found |= {("inst" if k == "class" else k, t) for k, t in (self.registered.get(a.value, NONE) if isinstance(a.value, str) else NONE)}
+            else:
+                found |= {t for t in self.tokens(a, func) if t[0] == "inst" and self.is_registered(t[1])}
+        return cap(found)
 
     def call_result(self, node: ast.Call, func: Func) -> Tokens:
         name = getattr(node.func, "id", "")
         if name == "getattr" and len(node.args) >= 2 and isinstance(node.args[1], ast.Constant) and isinstance(node.args[1].value, str):
             return self.attr_tokens(self.tokens(node.args[0], func), node.args[1].value)
+        if name == "getattr" and len(node.args) >= 2:
+            # getattr(self, f'_do_{이름}') · getattr(self, 'on_' + 이름): 앞 글자가 같은 메서드들
+            asked = node.args[1]
+            start = asked.values[0] if isinstance(asked, ast.JoinedStr) and asked.values else asked.left if isinstance(asked, ast.BinOp) else None
+            while isinstance(start, ast.BinOp):
+                start = start.left
+            if isinstance(start, ast.Constant) and isinstance(start.value, str) and len(start.value) >= 3:
+                return cap(("func", fid) for kind, owner in self.tokens(node.args[0], func) if kind in ("inst", "class")
+                           for cid in self.mro(owner) for m, fid in self.classes[cid].methods.items() if m.startswith(start.value))
         if name in ("list", "tuple", "reversed", "sorted", "iter", "next", "enumerate", "zip") and node.args:
             return cap({t for a in node.args for t in self.tokens(a, func)})
-        found: Set[Token] = set()
+        if name == "dict":
+            spec = self.spec_of(node, func)
+            return spec[0] if spec else cap({t for a in [*node.args, *(k.value for k in node.keywords)] for t in self.tokens(a, func) if t[0] == "inst"})
+        if (name or getattr(node.func, "attr", "")) in WRAPPERS and not self.called(node, func):
+            return cap({t for a in node.args for t in self.tokens(a, func)})
+        found: Set[Token] = set(self.built(node, func))
         for kind, target in self.called(node, func):
             if kind == "class":
                 found.add(("inst", target))
@@ -263,7 +402,7 @@ class PythonIndex(CodeIndex):
         if not value:
             return
         if isinstance(target, ast.Name):
-            self._add(func.local, target.id, value)
+            self._add(self._owner_of(target.id, func).local, target.id, value)
         elif isinstance(target, ast.Attribute):
             for kind, owner in self.tokens(target.value, func):
                 if kind in ("inst", "class"):
@@ -274,8 +413,28 @@ class PythonIndex(CodeIndex):
         elif isinstance(target, (ast.Subscript, ast.Starred)):
             self._assign(target.value, value, func)
 
+    def _owner_of(self, name: str, func: Func) -> Func:
+        """그 이름의 변수를 가진 함수. nonlocal · global 로 적었으면 바깥 함수나 모듈입니다."""
+        is_global = self._shared_names[func.id].get(name)
+        if is_global is None:
+            return func
+        body = func.module.body
+        if is_global or not func.parent:
+            return body
+        owner = func.parent
+        while name in self._shared_names.get(owner.id, {}) and owner.parent:
+            owner = owner.parent
+        return owner
+
+    def _nodes_of(self, func: Func) -> List[Any]:
+        if func.id not in self._flow_nodes:
+            nodes = list(own_nodes(func.node))
+            self._shared_names[func.id] = {name: isinstance(n, ast.Global) for n in nodes if isinstance(n, (ast.Global, ast.Nonlocal)) for name in n.names}
+            self._flow_nodes[func.id] = [n for n in nodes if isinstance(n, FLOW_NODES)]
+        return self._flow_nodes[func.id]
+
     def flow(self, func: Func) -> None:
-        for node in own_nodes(func.node):
+        for node in self._nodes_of(func):
             if isinstance(node, ast.Assign):
                 for target in node.targets:
                     if isinstance(target, (ast.Tuple, ast.List)) and isinstance(node.value, (ast.Tuple, ast.List)) \
@@ -295,8 +454,12 @@ class PythonIndex(CodeIndex):
                 if merged != func.returns:
                     func.returns = merged
                     self.changed = True
-            elif isinstance(node, ast.Call):
-                self._pass_arguments(node, func)
+            elif isinstance(node, (ast.Call, ast.Dict)):
+                spec = self.spec_of(node, func)
+                if spec:
+                    self._pass_spec(*spec, func)
+                elif isinstance(node, ast.Call):
+                    self._pass_arguments(node, func)
             elif isinstance(node, ast.ClassDef):
                 cls = self._class_of[id(node)]
                 for item in node.body:
@@ -306,12 +469,24 @@ class PythonIndex(CodeIndex):
                                 self._add(cls.attrs, t.id, self.tokens(item.value, func))
         if isinstance(func.node, FUNCTION_NODES):
             args = func.node.args
-            for a in args.posonlyargs + args.args + args.kwonlyargs:
+            named = args.posonlyargs + args.args
+            for a, default in [*zip(named[len(named) - len(args.defaults):], args.defaults), *zip(args.kwonlyargs, args.kw_defaults)]:
+                if isinstance(default, (ast.Call, ast.Dict)):   # def __init__(self, loss=dict(type='…'))
+                    self._add(func.params, a.arg, self._objects(default, func))
+            for a in named + args.kwonlyargs:
                 if a.annotation is not None:
                     note = a.annotation
                     if isinstance(note, ast.Constant) and isinstance(note.value, str) and note.value.isidentifier():
                         note = ast.Name(id=note.value)
                     self._add(func.params, a.arg, {("inst", t) for k, t in self.tokens(note, func) if k == "class"})
+
+    def _pass_spec(self, made: Tokens, pairs: List[Tuple[str, Any]], func: Func) -> None:
+        values = [(name, found) for name, value in pairs for found in [self._objects(value, func)] if found]
+        for target in made if values else ():
+            fid = self.init_of(target[1]) if target[0] == "inst" else target[1]
+            for name, value in values:
+                if fid and self.accepts(target, name):
+                    self._add(self.funcs[fid].params, name, value)
 
     def _pass_arguments(self, node: ast.Call, func: Func) -> None:
         values = [(a, self._objects(a, func)) for a in node.args]
@@ -413,6 +588,11 @@ class StepReader(StepList):
                 self.visit_all(handler.body, {**ctx, "phase": "error"})
             self.visit_all(node.orelse, ctx)
             self.visit_all(node.finalbody, {**ctx, "phase": "finally"})
+        elif isinstance(node, (ast.Call, ast.Dict)) and (spec := self.index.spec_of(node, self.func)):
+            made, pairs = spec
+            # 만들 때 넘기는 값은 그 클래스가 받아 쓰므로, 받지 않는 것만 여기서 봅니다.
+            self.visit_all([v for k, v in pairs if not any(self.index.accepts(t, k) for t in made)], ctx)
+            self.add_named(made, node.lineno, ctx)
         elif isinstance(node, ast.Call):
             # 인자를 먼저 계산하고 부릅니다.
             self.visit(node.func, ctx)
@@ -421,12 +601,34 @@ class StepReader(StepList):
             self.add_call(node, ctx)
         else:
             self.visit_all(ast.iter_child_nodes(node), ctx)
+            if isinstance(node, ast.Assign):
+                self.add_hooks(node, ctx)
 
     def visit_all(self, nodes: Any, ctx: Dict[str, Any]) -> None:
         for node in nodes if not isinstance(nodes, ast.AST) else [nodes]:
             self.visit(node, ctx)
 
+    def add_hooks(self, node: ast.Assign, ctx: Dict[str, Any]) -> None:
+        """client.on_message = self._on_message — 외부 객체에 걸어 둔 함수는 그쪽이 부릅니다."""
+        for target in node.targets:
+            pairs = zip(target.elts, node.value.elts) if isinstance(target, ast.Tuple) and isinstance(node.value, ast.Tuple) else [(target, node.value)]
+            for to, value in pairs:
+                if isinstance(to, ast.Attribute) and isinstance(value, (ast.Name, ast.Attribute)) and not self.index.tokens(to.value, self.func):
+                    for kind, found in sorted(self.index.tokens(value, self.func)):
+                        if kind == "func":
+                            self.add(found, node.lineno, {**ctx, "how": "callback"})
+
+    def add_named(self, made: Tokens, line: int, ctx: Dict[str, Any]) -> None:
+        alt = len(made) if len(made) > 1 else 0
+        for _, target in sorted(made):
+            self.add(target, line, {**ctx, "how": "registry", **({"alt": alt} if alt else {})})
+
     def add_call(self, node: ast.Call, ctx: Dict[str, Any]) -> None:
+        self.add_named(self.index.built(node, self.func), node.lineno, ctx)
+        if isinstance(node.func, ast.Attribute) and node.func.attr == "from_cfg" and not self.index.called(node, self.func):
+            # Runner.from_cfg(cfg): 어느 설정 파일을 쓸지는 실행할 때 정하므로, 설정 파일들에 적힌 것을 모두 잇습니다.
+            for step in self.index.config_steps:
+                self.add(step["to"], node.lineno, {**ctx, "how": "registry"})
         targets = [t for k, t in sorted(self.index.called(node, self.func)) if k in ("func", "class")]
         # 한 번에 하나만 실행되는 후보들 (설정에 따라 클래스가 달라지는 경우)
         alt = len(targets) if len(targets) > 1 else 0
@@ -435,9 +637,10 @@ class StepReader(StepList):
         name = node.func.attr if isinstance(node.func, ast.Attribute) else getattr(node.func, "id", "")
         how = "background" if BACKGROUND_CALL.search(name) else "callback"
         for value in [*node.args, *(k.value for k in node.keywords)]:
-            if isinstance(value, (ast.Name, ast.Attribute)):
+            if isinstance(value, (ast.Name, ast.Attribute)) or isinstance(value, ast.Call) and not targets:   # HTTPServer(주소, self._handler())
                 for kind, target in sorted(self.index.tokens(value, self.func)):
-                    if kind == "func":
+                    # 외부 함수에 넘긴 클래스(HTTPServer(주소, Handler))는 그쪽이 객체를 만듭니다.
+                    if kind == "func" or kind == "class" and not targets and name not in TYPE_CHECKS:
                         self.add(target, node.lineno, {**ctx, "how": how})
 
 # ── 이름과 설명 ──────────────────────────────────────────────────────────────
@@ -496,15 +699,37 @@ def first_line(node: Any) -> int:
     return min([node.lineno, *(d.lineno for d in node.decorator_list)])
 
 
+def read_configs(index: PythonIndex) -> Set[str]:
+    """등록한 이름을 적어 둔 설정 파일들. 거기서 부르는 것은 index.config_steps 에 모읍니다."""
+    found = set()
+    for path, module in index.modules.items():
+        if not index.registered or path in index.imported or has_main_guard(module.tree):
+            continue
+        named = [s for s in StepReader(index, module.body).read() if s.get("how") == "registry"]
+        if named:
+            found.add(path)
+            index.config_steps += named
+    return found
+
+
+def read_outside(index: PythonIndex, steps: Dict[str, List[Dict[str, Any]]]) -> Dict[str, List[Dict[str, Any]]]:
+    """{클래스 id: 저장소에서는 부르는 곳이 없고, 물려받은 외부 패키지가 부르는 메서드들}"""
+    called = {s["to"] for items in steps.values() for s in items}
+    found = {cls.id: [{"to": fid, "line": index.funcs[fid].line, "how": "outside"} for fid in index.outside_methods(cls) if fid not in called]
+             for cls in index.classes.values()}
+    return {cid: items for cid, items in found.items() if items}
+
+
 def build(repo_dir: Path, files: List[str], so_far: Dict[str, Any]) -> Dict[str, Any]:
     index = PythonIndex(repo_dir, files)
+    configs = read_configs(index)
     steps = {fid: StepReader(index, f).read() for fid, f in index.funcs.items()}
-    flow = FlowBuilder(index, steps)
+    flow = FlowBuilder(index, steps, outside=read_outside(index, steps))
     for path, module in index.modules.items():
         runs = has_main_guard(module.tree)
         if not runs and path not in index.imported and Path(path).name not in SETUP_FILES | {"__init__.py"}:
             # __main__ 확인 없이 바로 도는 스크립트. 값을 정하는 호출(X = f())만 있는 파일은 스크립트로 보지 않습니다.
-            runs = any(isinstance(n, (ast.Expr, ast.With, ast.For, ast.While)) and any(isinstance(c, ast.Call) for c in own_nodes(n))
+            runs = path not in configs and any(isinstance(n, (ast.Expr, ast.With, ast.For, ast.While)) and any(isinstance(c, ast.Call) for c in own_nodes(n))
                        or isinstance(n, ast.Expr) and isinstance(n.value, ast.Call) for n in module.tree.body)
         if runs:
             guard = next((n.lineno for n in module.tree.body if isinstance(n, ast.If) and has_main_guard(ast.Module([n], []))), 1)

@@ -280,15 +280,20 @@ class FlowBuilder:
     """steps: {함수 id: 단계 목록}. add_entry 로 진입점을 넣고 finish 로 결과를 받습니다.
     others: 먼저 읽은 다른 언어의 함수들. 화면의 요청이 서버의 함수로 이어질 때 씁니다."""
 
-    def __init__(self, index: CodeIndex, steps: Dict[str, List[Dict[str, Any]]], others: Optional[Dict[str, Any]] = None):
+    def __init__(self, index: CodeIndex, steps: Dict[str, List[Dict[str, Any]]], others: Optional[Dict[str, Any]] = None,
+                 outside: Optional[Dict[str, List[Dict[str, Any]]]] = None):
         self.index = index
         self.steps = steps
         self.others = others or {}
+        self.outside = outside or {}     # 클래스 id → 만든 뒤에 외부 패키지가 부르는 메서드 (스레드의 run 등)
         self.entries: List[Dict[str, Any]] = []
         self.callers: Dict[str, Set[str]] = defaultdict(set)
         for fid, items in steps.items():
             for s in items:
                 self.callers[s["to"]].add(fid)
+        for cid, items in self.outside.items():
+            for s in items:
+                self.callers[s["to"]].add(cid)
 
     def add_entry(self, kind: str, name: str, path: str, doc: str, items: List[Dict[str, Any]], line: int = 1, source: str = "") -> None:
         """source: 이 단계들을 부르는 코드(모듈 본문 · 함수)의 id. HTTP 경로처럼 밖에서 부르면 빈 글."""
@@ -320,7 +325,7 @@ class FlowBuilder:
         doc = index.read_doc(item)
         if not doc and is_class and index.init_name in item.methods:
             doc = index.read_doc(index.funcs[item.methods[index.init_name]])
-        own_steps = self.steps.get(init, []) if is_class else self.steps[target]
+        own_steps = [*self.steps.get(init, []), *self.outside.get(target, [])] if is_class else self.steps[target]
         return {
             "name": target.split("::", 1)[1].split("#")[0], "title": doc_title(doc), "doc": doc, "path": item.path,
             "line": item.line, "end": item.end, "kind": "class" if is_class else "func",
@@ -353,7 +358,21 @@ class FlowBuilder:
             entry["reach"] = len(seen)
         entries.sort(key=lambda e: -e["reach"])
         return {"entries": entries, "nodes": nodes, "file_count": len(self.index.modules), "failed_files": self.index.failed,
-                "functions": self.list_functions()}
+                "functions": self.list_functions(), "loose": self.list_loose(nodes)}
+
+    def list_loose(self, nodes: Dict[str, Any]) -> Dict[str, List[Dict[str, Any]]]:
+        """{파일: [{name, line, end}]} — 어느 진입점에서도 이어지지 않은 함수와 클래스. 클래스가 통째로 빠졌으면 클래스만 적습니다."""
+        found: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
+        lost = {c.id for c in self.index.classes.values() if c.id not in nodes and not any(m in nodes for m in c.methods.values())}
+        for item in [*self.index.classes.values(), *self.index.funcs.values()]:
+            if isinstance(item, Class):
+                if item.id not in lost or not item.methods:   # 메서드가 없는 클래스는 값의 모양만 정합니다.
+                    continue
+            elif (not item.first or item.id in nodes or item.parent or item.is_property or self.index.is_stub(item) or MAIN_NAME.match(item.name)
+                  or re.fullmatch(r"__\w+__|constructor|[gs]et .*", item.name) or item.cls and item.cls.id in lost):
+                continue
+            found[item.path].append({"name": item.id.split("::", 1)[1].split("#")[0], "line": item.line, "end": item.end})
+        return {path: sorted(items, key=lambda i: i["line"]) for path, items in sorted(found.items())}
 
     def list_functions(self) -> Dict[str, List[Tuple[int, int, str]]]:
         """{파일: [(첫 줄, 끝 줄, 함수 id)]} — 실행 기록과 오류 로그의 줄을 함수와 맞출 때 씁니다. 첫 줄은 데코레이터부터입니다."""

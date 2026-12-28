@@ -173,6 +173,133 @@ class CodeFlowTest(unittest.TestCase):
         entry = flow["entries"][0]
         self.assertEqual((entry["kind"], [s["label"] for s in entry["steps"]]), ("http", ["GET /items", "POST /items"]))
 
+    def test_classes_built_from_registered_names_in_config_files(self):
+        flow = self.flow(
+            train='''
+                from mmengine.runner import Runner
+                import pkg
+
+                def main():
+                    cfg = load()
+                    cfg.hooks = [dict(type="Progress")]
+                    Runner.from_cfg(cfg).train()
+
+                if __name__ == "__main__":
+                    main()
+            ''',
+            pkg__INIT="from . import parts",
+            pkg__parts='''
+                from mmengine import Hook, MODELS, HOOKS, BaseModule
+
+                @HOOKS.register_module()
+                class Progress(Hook):
+                    def after_train_iter(self, runner): self._write()
+                    def _write(self): print(1)
+                    def before_train(self): pass
+
+                @MODELS.register_module(name="PoseLoss")
+                class Loss(BaseModule):
+                    def forward(self, x): return scale(x)
+
+                def scale(x): return x
+
+                @MODELS.register_module()
+                class Head(BaseModule):
+                    def __init__(self, loss, depth=1):
+                        self.loss_fn = MODELS.build(loss)
+                    def loss(self, x): return self.loss_fn(x)
+
+                @MODELS.register_module()
+                class Unused(BaseModule):
+                    def forward(self, x): return x
+            ''',
+            configs__base='''
+                common = dict(type="Head", depth=2)
+                model = dict(backbone=dict(type="NotHere"), head=dict(common, loss=dict(type="PoseLoss", weight=1.0)))
+                hooks = []
+                hooks.append(dict(type="Progress"))
+            ''',
+        )
+        self.assertEqual([e["name"] for e in flow["entries"]], ["train.py"])
+        steps = flow["entries"][0]["steps"]
+        self.assertEqual({(flow["nodes"][s["to"]]["name"], s["how"]) for s in steps}, {("Progress", "registry"), ("Head", "registry")})
+        self.assertEqual(self.names(flow, self.node(flow, "Head")["steps"]), ["Loss", "Head.loss"])
+        self.assertEqual(self.names(flow, self.node(flow, "Head.loss")["steps"]), ["Loss.forward"])
+        self.assertEqual(self.names(flow, self.node(flow, "Loss.forward")["steps"]), ["scale"])
+        self.assertEqual([s["how"] for s in self.node(flow, "Progress")["steps"]], ["outside"])   # before_train 은 몸통이 비어 뺍니다
+        self.assertEqual({p: [i["name"] for i in items] for p, items in flow["loose"].items()}, {"pkg/parts.py": ["Unused"]})
+
+    def test_functions_called_from_outside_or_by_a_made_up_name(self):
+        flow = self.flow(
+            run='''
+                import threading
+                import tool
+                from http.server import BaseHTTPRequestHandler, HTTPServer
+
+                class Worker(threading.Thread):
+                    def run(self): self.step()
+                    def step(self): tool.Late()
+
+                class Server:
+                    def open(self, client):
+                        client.on_message = self._on_message
+                        class Handler(BaseHTTPRequestHandler):
+                            def do_GET(self): answer()
+                        HTTPServer(("", 0), Handler)
+                    def _on_message(self, topic): self.act(topic)
+                    def act(self, name): getattr(self, f"_do_{name}")()
+                    def _do_save(self): print(1)
+                    def _do_stop(self): print(2)
+                    def forgotten(self): print(3)
+
+                def answer(): print(4)
+
+                Worker().start()
+                Server().open(connect())
+            ''',
+            tool__INIT='''
+                def __getattr__(name):
+                    if name == "Late":
+                        from tool.late import Late
+                        return Late
+            ''',
+            tool__late='''
+                class Late:
+                    def __init__(self): print(5)
+            ''',
+        )
+        names = {n["name"] for n in flow["nodes"].values()}
+        self.assertLessEqual({"Worker.run", "Worker.step", "Late", "Server._on_message", "Server.act", "Server._do_save", "Server._do_stop",
+                              "Server.open.Handler", "answer"}, names)
+        self.assertEqual(flow["loose"]["run.py"], [{"name": "Server.forgotten", "line": 20, "end": 20}])
+
+    def test_value_put_into_an_outer_variable(self):
+        flow = self.flow(run='''
+            class Session:
+                def put(self): print(1)
+            class Cache:
+                def read(self): print(2)
+
+            cache = None
+
+            def fill():
+                global cache
+                cache = Cache()
+
+            def record():
+                session = None
+                def begin():
+                    nonlocal session
+                    session = Session()
+                begin()
+                session.put()
+                cache.read()
+
+            fill()
+            record()
+        ''')
+        self.assertEqual(self.names(flow, self.node(flow, "record")["steps"]), ["record.begin", "Session.put", "Cache.read"])
+
     def test_same_name_as_a_standard_module_is_not_mixed_up(self):
         files = {
             "run": "from pkg.work import go\ngo()\n",
