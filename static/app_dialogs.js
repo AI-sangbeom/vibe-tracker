@@ -13,8 +13,11 @@ function openAppDialog(title, bodyHtml, wide = false) {
       ${bodyHtml}
     </div>`;
   dialog.querySelector('[data-close]').addEventListener('click', () => dialog.close());
-  // 안쪽 칸이 창을 꽉 채우므로, 창 자체를 눌렀다면 바깥을 누른 것입니다.
-  dialog.addEventListener('pointerdown', (e) => { if (e.target === dialog) dialog.close(); });
+  // 창의 스크롤 막대를 눌러도 target 은 창이므로, 누른 자리가 정말 창 바깥인지 봅니다.
+  dialog.addEventListener('pointerdown', (e) => {
+    const box = dialog.getBoundingClientRect();
+    if (e.target === dialog && (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom)) dialog.close();
+  });
   dialog.addEventListener('close', () => dialog.remove());
   document.body.appendChild(dialog);
   dialog.showModal();
