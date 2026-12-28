@@ -229,12 +229,12 @@ function timelineHtml(lines, knownIssues) {
   }
   if (!items.length) return null;
   return `<ol class="ib-timeline">${items.map(({ date, text }) => {
-    const step = text.match(/^(발생 기록|발생|원인 조사|해결 중|확인 필요|해결 완료|해결|보류)(?:\s+—\s+(.*))?$/);
+    const step = text.match(/^(발생 기록|기능 추가 등록|발생|원인 조사|해결 중|확인 필요|해결 완료|해결|보류)(?:\s+—\s+(.*))?$/);
     return `<li><time>${date}</time><div>${step ? `<b>${tMsg(step[1])}</b>${step[2] ? ` ${inlineHtml(step[2], knownIssues)}` : ''}` : inlineHtml(text, knownIssues)}</div></li>`;
   }).join('')}</ol>`;
 }
 
-const SECTION_TONES = { 증상: 'hot', 원인: 'warn', 해결: 'info', 확인: 'ok' };
+const SECTION_TONES = { 증상: 'hot', 원인: 'warn', 해결: 'info', 배경: 'warn', '만들 내용': 'hot', 구현: 'info', 확인: 'ok' };
 
 /* 이슈 본문을 `## 절` 마다 나눠 그립니다. 비어 있는 절은 맨 아래 한 줄로 모읍니다. */
 function issueBodyHtml(body, knownIssues) {

@@ -8,7 +8,7 @@ import sqlite3
 import subprocess
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Literal, Optional, Tuple
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
@@ -22,7 +22,7 @@ from .database import get_ai_config, get_db, now_text, require_repo
 from .git_analyzer import apply_issue_links, apply_issue_stars, existing_code_files, find_code_mentions, git_bytes, git_output, search_commits
 from . import github_actions
 from .github_client import fetch_pull_detail, fetch_pulls, find_github_name, get_github_target
-from .issue_docs import RECORD_SECTIONS, save_issue_document
+from .issue_docs import save_issue_document, sections_of
 from .pull_links import build_pull_links
 from .repo_sync import clean_up_deleted_repo, get_sync_stage, list_branches, refresh_snapshot_only, sync_single_repo, validate_branch
 from .security import is_own_page, is_this_pc, mask_secrets, split_url_credentials
@@ -128,6 +128,7 @@ class IssueUpsertRequest(BaseModel):
     write_to_repo_docs: bool = True
     sections: Dict[str, str] = {}   # '새 이슈 기록'의 칸들 (issue_docs.RECORD_SECTIONS). 있으면 원인 · 해결은 여기서 가져옵니다.
     create: bool = False
+    kind: Literal["", "bug", "feature"] = ""   # 빈 글이면 전에 정한 종류를 그대로 둡니다.
     commits: Optional[List[str]] = None   # 직접 골라 이은 커밋. None 이면 전에 이은 것을 그대로 둡니다.
 
 
@@ -468,7 +469,7 @@ def edit_github_issue(repo_id: int, number: int, req: IssueEditRequest, request:
 def create_github_issue(repo_id: int, req: IssueCreateRequest, request: Request):
     require_github_action(request)
     known = json.loads(require_repo(repo_id)["snapshot_json"] or "{}").get("issues", {})
-    return github_actions.create_issue(*get_github_target(repo_id), req.model_dump(), clean_sections(req.sections, True), clean_commits(req.commits), set(known))
+    return github_actions.create_issue(*get_github_target(repo_id), req.model_dump(), clean_sections(req.sections, True, req.kind), clean_commits(req.commits), set(known))
 
 
 @router.get("/api/repos/{repo_id}/pulls")
@@ -726,11 +727,11 @@ def resolve_issue_id(raw: str, existing: Dict[str, Any]) -> str:
     return issue_id
 
 
-def clean_sections(raw: Dict[str, str], is_new: bool) -> Dict[str, str]:
+def clean_sections(raw: Dict[str, str], is_new: bool, kind: str) -> Dict[str, str]:
     """'새 이슈 기록'의 칸들. 새 이슈인데 경과가 비었으면 오늘 날짜로 첫 줄을 적습니다."""
-    sections = {key: raw.get(key, "").replace("\r\n", "\n").strip() for key in RECORD_SECTIONS}
+    sections = {key: raw.get(key, "").replace("\r\n", "\n").strip() for key in sections_of(kind)}
     if is_new and not sections["log"]:
-        sections["log"] = f"- {now_text()[:10]} 발생 기록"
+        sections["log"] = f"- {now_text()[:10]} {'기능 추가 등록' if kind == 'feature' else '발생 기록'}"
     return sections
 
 
@@ -762,9 +763,11 @@ def upsert_issue_note(repo_id: int, req: IssueUpsertRequest):
     if req.create and issue_id in existing:
         raise HTTPException(status_code=409, detail=f"이미 있는 이슈 번호입니다: {issue_id}")
     now = now_text()
-    sections = clean_sections(req.sections, req.create) if req.sections else {}
+    kind = req.kind or existing.get(issue_id, {}).get("kind", "")
+    sections = clean_sections(req.sections, req.create, kind) if req.sections else {}
     if sections:
-        req.why_summary, req.how_summary = sections["cause"], sections["fix"]
+        why, how = ("background", "build") if kind == "feature" else ("cause", "fix")
+        req.why_summary, req.how_summary = sections[why], sections[how]
         # 관련 파일 칸 대신, 글에 `경로/파일.py` 로 적은 파일을 이슈와 잇습니다.
         req.target_files = existing_code_files(Path(repo["local_path"]), find_code_mentions("\n".join(sections.values())))
     commits = None if req.commits is None else json.dumps(clean_commits(req.commits))
@@ -772,6 +775,7 @@ def upsert_issue_note(repo_id: int, req: IssueUpsertRequest):
         "issue_id": issue_id,
         "title": " ".join(req.title.split()),
         "status": " ".join(req.status.split()),
+        "kind": kind,
         "feature": req.feature.strip() or "unassigned",
         "why_summary": req.why_summary.strip(),
         "how_summary": req.how_summary.strip(),
@@ -788,8 +792,8 @@ def upsert_issue_note(repo_id: int, req: IssueUpsertRequest):
             INSERT INTO issue_notes (
                 repo_id, issue_id, title, status, feature,
                 why_summary, how_summary, tradeoff_summary,
-                target_files_json, verified, verified_at, updated_at, sections_json, commits_json
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                target_files_json, verified, verified_at, updated_at, sections_json, commits_json, kind
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(repo_id, issue_id) DO UPDATE SET
                 title = excluded.title,
                 status = excluded.status,
@@ -802,14 +806,15 @@ def upsert_issue_note(repo_id: int, req: IssueUpsertRequest):
                 verified_at = CASE WHEN excluded.verified = 1 THEN excluded.verified_at ELSE '' END,
                 updated_at = excluded.updated_at,
                 sections_json = excluded.sections_json,
-                commits_json = COALESCE(excluded.commits_json, issue_notes.commits_json)
+                commits_json = COALESCE(excluded.commits_json, issue_notes.commits_json),
+                kind = COALESCE(NULLIF(excluded.kind, ''), issue_notes.kind)
             """,
             (
                 repo_id, issue_id, note["title"], note["status"], note["feature"],
                 note["why_summary"], note["how_summary"], note["tradeoff_summary"],
                 json.dumps(note["target_files"], ensure_ascii=False),
                 int(req.verified), now if req.verified else "", now,
-                json.dumps(sections, ensure_ascii=False) if sections else "", commits,
+                json.dumps(sections, ensure_ascii=False) if sections else "", commits, req.kind,
             ),
         )
 

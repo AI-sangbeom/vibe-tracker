@@ -23,8 +23,8 @@ from .config import (
 )
 from .database import get_db
 from .issue_docs import (
-    EMPTY_TEXT, HOW_KEYWORDS, TRADEOFF_KEYWORDS, WHY_KEYWORDS,
-    display_body, extract_section, parse_frontmatter_and_body, record_body, split_features,
+    EMPTY_TEXT,
+    display_body, parse_frontmatter_and_body, read_summaries, record_body, split_features,
 )
 
 Issues = Dict[str, Dict[str, Any]]
@@ -248,6 +248,7 @@ def new_issue(issue_id: str, **values: Any) -> Dict[str, Any]:
         "issue_id": issue_id,
         "title": issue_id,
         "status": "open",
+        "kind": "bug",   # bug · feature(기능 추가)
         "feature": "unassigned",
         "features": [],
         "related_commits": [],
@@ -270,6 +271,11 @@ def new_issue(issue_id: str, **values: Any) -> Dict[str, Any]:
         "author": "",   # 등록한 사람. 알 수 없으면 빈 글
         **values,
     }
+
+
+def kind_of(meta: Dict[str, str], subject: str = "") -> str:
+    """이슈 문서의 `kind:` 나 커밋 제목의 `feat:` 로 본 종류."""
+    return "feature" if meta.get("kind", "").lower() == "feature" or re.match(r"feat(?:\([^)]*\))?!?:", subject, re.I) else "bug"
 
 
 def find_refs(text: str, own_id: str) -> List[str]:
@@ -306,7 +312,7 @@ def existing_code_files(repo_dir: Path, names: Iterable[str]) -> List[str]:
 
 def closing_text_to_sections(text: str) -> str:
     """닫는 커밋 메시지의 `[원인]` 같은 줄을 문서와 같은 방법으로 읽도록 제목 줄로 바꿉니다."""
-    return re.sub(r"^\[(증상|원인|해결|확인|남은 일|경과)\]\s*$", r"## \1", text, flags=re.M)
+    return re.sub(r"^\[(증상|원인|해결|배경|만들 내용|구현|확인|남은 일|경과)\]\s*$", r"## \1", text, flags=re.M)
 
 
 def closing_message_body(msg: str) -> str:
@@ -355,9 +361,8 @@ def load_issue_docs(repo_dir: Path) -> Issues:
             related_commits=COMMIT_HASH_PATTERN.findall(meta.get("commits", "")),
             refs=find_refs(text, iss_id),
             doc_path=md_file.relative_to(repo_dir).as_posix(),
-            why_summary=extract_section(body, WHY_KEYWORDS),
-            how_summary=extract_section(body, HOW_KEYWORDS),
-            tradeoff_summary=extract_section(body, TRADEOFF_KEYWORDS),
+            kind=kind_of(meta),
+            **read_summaries(body, kind_of(meta)),
             body=display_body(body),
             mentioned_files=existing_code_files(repo_dir, find_code_mentions(body)),
             verified=meta.get("human_verified", "").lower() in ("true", "yes", "1"),
@@ -427,7 +432,6 @@ def recover_closed_issues(history: GitHistory, issues: Issues) -> None:
     for iid in targets:
         msg = history.messages.get(closing.get(iid, ""), "")
         meta, doc_body = parse_frontmatter_and_body(docs[spec_of[iid]]) if iid in spec_of else ({}, "")
-        msg_body = closing_text_to_sections(msg)
 
         subject = msg.splitlines()[0] if msg else iid
         subject = re.sub(r"^\w+(\([^)]*\))?!?:\s*|\s*\([^()]*ISS-\d+[^()]*\)\s*$", "", subject)
@@ -441,8 +445,8 @@ def recover_closed_issues(history: GitHistory, issues: Issues) -> None:
         closing_body, final_doc = closing_message_body(msg), display_body(doc_body)
         full_body = closing_body if re.search(r"^## ", closing_body, re.M) else final_doc or closing_body
 
-        def section(keywords: List[str]) -> str:
-            return extract_section(msg_body, keywords) or extract_section(doc_body, keywords)
+        kind = kind_of(meta, msg)
+        written, before = read_summaries(closing_body, kind), read_summaries(doc_body, kind)
 
         issues[iid] = new_issue(
             iid,
@@ -451,9 +455,8 @@ def recover_closed_issues(history: GitHistory, issues: Issues) -> None:
             feature=", ".join(features) or "unassigned",
             features=features,
             doc_path=f"(git 기록 {closing.get(iid) or deleted[iid][0]})",
-            why_summary=section(["원인"]),
-            how_summary=section(["해결"]),
-            tradeoff_summary=section(["트레이드오프", "주의사항"]),
+            kind=kind,
+            **{key: written[key] or before[key] for key in written},
             body=full_body,
             related_commits=COMMIT_HASH_PATTERN.findall(prior),
             refs=find_refs(f"{doc_body}\n{msg}", iid),
@@ -473,6 +476,8 @@ def merge_github_issues(issues: Issues, github: Dict[str, Any], repo_dir: Path) 
         from_git = bool(cur) and cur["doc_path"].startswith("(git 기록")
         if from_git and gh["closed"] and gh.get("copied", True):
             cur.update(link, title=gh["title"], status=gh["status"])
+            if gh.get("kind") == "feature":
+                cur["kind"] = "feature"
             continue
         old = cur or new_issue(iid)
         features = gh["features"] or old["features"]
@@ -480,6 +485,7 @@ def merge_github_issues(issues: Issues, github: Dict[str, Any], repo_dir: Path) 
             iid,
             title=gh["title"],
             status=gh["status"],
+            kind=gh.get("kind") or old["kind"],
             feature=", ".join(features) or "unassigned",
             features=features,
             related_commits=list(dict.fromkeys(gh["related_commits"] + old["related_commits"])),
@@ -538,6 +544,7 @@ def merge_issue_notes(issues: Issues, notes: Iterable[Any]) -> None:
                 iid,
                 title=n["title"] or iid,
                 status=n["status"] or "open",
+                kind=n["kind"] or "bug",
                 feature=n["feature"] or "unassigned",
                 features=split_features(n["feature"]),
                 doc_path="(웹 트래커 등록)",
@@ -555,6 +562,7 @@ def merge_issue_notes(issues: Issues, notes: Iterable[Any]) -> None:
             # 웹 편집 화면은 상태 · 기능을 늘 open · unassigned 로 보내므로, 문서에 값이 있으면 문서를 따릅니다.
             if n["status"] and rec["status"] == "undocumented":
                 rec["status"] = n["status"]
+                rec["kind"] = n["kind"] or rec["kind"]
             if not rec["features"] and split_features(n["feature"]):
                 rec["feature"] = n["feature"]
                 rec["features"] = split_features(n["feature"])
@@ -870,7 +878,7 @@ def analyze_repository(repo_id: int, repo_dir: Path, github: Optional[Dict[str, 
 
         for iid in matched:
             if iid not in issues:
-                issues[iid] = new_issue(iid, title=f"(문서 미작성) {commit.subject[:55]}", status="undocumented")
+                issues[iid] = new_issue(iid, title=f"(문서 미작성) {commit.subject[:55]}", status="undocumented", kind=kind_of({}, commit.subject))
             issues[iid]["commits"].append({"hash": commit.hash, "date": commit.date, "message": commit.subject})
         if 2 <= len(touched) <= 15:
             co_changes.update(itertools.combinations(sorted(touched), 2))

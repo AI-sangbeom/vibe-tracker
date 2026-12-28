@@ -16,7 +16,7 @@ The app translates its own text, not yours: issues, commits and feature docs app
 
 ## 1. Connect a repository
 
-<img src="images/sidebar.webp" width="300" alt="Sidebar with the current repository, the form for connecting a repository, and the list of tracked repositories">
+<img src="images/sidebar.webp" width="300" alt="Sidebar with the current repository, its branch, work folder and token, and the list of repositories to switch to">
 
 Press **+ Connect a repository** in the sidebar and fill in the window that opens. If the sidebar is closed, open it with **☰**; it stays open or closed on every page.
 
@@ -27,11 +27,11 @@ Press **+ Connect a repository** in the sidebar and fill in the window that open
 
 The first sync can take a minute or two for a large repository. After that, the app syncs every 5 minutes.
 
-To switch branches, pick one at the top of the sidebar and press **Change**. If you connected a local folder, this also switches the branch in that folder. To switch repositories, click one in the list below. **Settings** in the **Token** row, under the branch, saves a GitHub token and starts a sync. The **Refresh** icon next to the repository name reloads what is already synced. Both are on every page.
+To switch branches, pick one under **Switch branch** at the top of the sidebar and press **Change**. If you connected a local folder, this also switches the branch in that folder. To switch repositories, click one under **Switch repository**. **Settings** in the **Token** row, below the work folder, saves a GitHub token and starts a sync. **Sync now** syncs right away. The **Refresh** icon next to the repository name reloads what is already synced. The sidebar is on every page.
 
 To open code in VS Code from the maps, connect the folder you work in under **Work folder**, just below the branch. The app draws the maps from its own copy of the repository, so it needs to know where yours is. This shows only in a browser on the PC that runs the app, and not for a repository you added as a local folder, because that folder is used as it is.
 
-If the repository uses the working rules this app made (`AGENTS.md`, `docs/issues.md`, the issue tool and its GitHub Actions workflow), a new version of the app can bring new rules. **Working rules: Update available** then appears under the work folder. **Apply** first shows what will change in each file. Only the new parts are added, and your own changes stay. Parts that overlap your changes are listed for you to copy. The app does not commit: check the files and commit them yourself. The files as they were before are kept in `kit_backup/` in the app's data folder.
+If the repository uses the working rules this app made (`AGENTS.md`, `docs/issues.md`, the issue tool and its GitHub Actions workflow), a new version of the app can bring new rules. A **Working rules** row with **Update available** then appears under the token. **Apply** first shows what will change in each file. Only the new parts are added, and your own changes stay. Parts that overlap your changes are listed for you to copy. The app does not commit: check the files and commit them yourself. The files as they were before are kept in `kit_backup/` in the app's data folder.
 
 **Delete** removes a repository from the app, along with the notes, sign-offs and links you saved for it. The repository on GitHub, or your local folder, is not touched.
 
@@ -193,12 +193,13 @@ When a newer version of the app is out, **Update to** and its number appear in t
 Narrow the list with the controls above it. They work together, and stay as you set them in this browser:
 
 - **All / Open / Closed** picks the status.
-- **Opened by** picks who opened the issue. For an issue that was copied to GitHub from a file or by GitHub Actions, this is the author of the commit that first added the file, not the account that copied it. An issue that exists only as a closing commit gets the author of that commit.
+- **Kind** picks bugs or new features. Issues are marked **BUG** or **FEA** (feature) in the list, and both use the same `ISS-<number>`. On GitHub, a new feature has the `기능 추가` or `enhancement` label.
+- **By** picks who opened the issue. For an issue that was copied to GitHub from a file or by GitHub Actions, this is the author of the commit that first added the file, not the account that copied it. An issue that exists only as a closing commit gets the author of that commit.
 - **Starred** shows only the issues you starred. Click **☆** to the left of an issue to star it, and again to remove the star. Stars are saved in the app, so everyone who uses this copy of the app sees the same ones.
 
 Pick an issue on the left to read it. Each status has its own color. The details have three tabs:
 
-- **Content** opens first: symptoms, cause, fix, checks and the other sections of the issue.
+- **Content** opens first: symptoms, cause, fix, checks and the other sections of the issue. A new feature has background, what to build and implementation instead of symptoms, cause and fix.
 - **Linked commits** lists its commits. The code change of the latest commit that touched code opens by itself.
 - **Linked issues** lists related issues. Click one to open it.
 
@@ -215,14 +216,16 @@ Press **Understanding notes** on an issue.
 3. Press **Save** at the bottom.
 4. When you understand the cause and the fix, press **Sign off**.
 
+For a new feature, the fields are background and implementation instead of root cause and fix.
+
 With an API key set under **AI keys** at the bottom of the sidebar, the briefing sends the commit's diff and your notes to the provider you chose: Gemini, OpenAI or Claude. The button shows which one is in use, for example **AI keys · Claude**. Without a key you get a simple draft made from the diff's line counts, as in the screenshot. The briefing is written in the language of the screen.
 
 Notes are saved in the app. They never change the GitHub issue: GitHub is the source for the title, status and content.
 For a connected local folder that already has an issue file for that issue in `docs/issues/`, the notes are also written to that file.
 
-**+ New issue** at the top of the page records a new issue. Its fields match the sections of an issue: symptoms, cause, fix, checks, remaining work and timeline. Only the title is required. Write a file name in backticks to link that file.
+**+ New issue** at the top of the page records a new issue. Choose **Bug** or **New feature** first. A bug has symptoms, cause and fix; a new feature has background, what to build and implementation. Both have checks, remaining work and timeline. Only the title is required. Write a file name in backticks to link that file.
 
-- **Create on GitHub** (GitHub repositories only) shows the number, labels, account and content first, and creates the GitHub issue when you confirm. Choose the kind of issue before that. It needs a token with Issues write access, and the page must be open on the PC that runs the app. To change the issue later, press **Edit GitHub issue**.
+- **Create on GitHub** (GitHub repositories only) shows the number, labels, account and content first, and creates the GitHub issue when you confirm. For a bug, choose a severity before that. It needs a token with Issues write access, and the page must be open on the PC that runs the app. To change the issue later, press **Edit GitHub issue**. To change its kind, change the label on GitHub.
 - **Save in this app only** keeps the record in the app. To fill in the rest later, press **Understanding notes** on the issue.
 
 ## 6. Check commits, files and pull requests
@@ -263,6 +266,6 @@ Pull requests from GitHub with their description, reviews, commits and changed f
 | New commits don't show up | Wait for the next sync (every 5 minutes), then press **Refresh** in the sidebar. That button only reloads what is already synced. To sync now, press **Sync now** at the top of the sidebar. |
 | A repository shows **Error** | Open it on the work details page to read the message, fix the branch or token, and press **Sync again**. |
 | An issue made on another branch doesn't show up | Check that the issue is on GitHub with the `이슈 기록` label and an `[ISS-<number>]` title, and that the token has read access to Issues. If GitHub can't be read, the sidebar says why and the app shows what it last read. |
-| Pull requests can't be read | Check under **Token settings** in the sidebar that the token has read access to Pull requests. Only GitHub repositories are supported. |
+| Pull requests can't be read | Check that the token saved under **Token** in the sidebar has read access to Pull requests. Only GitHub repositories are supported. |
 | An issue is missing from the feature map | The `기능:` line at the top of the issue must match the feature docs exactly, as `Area / Feature`. |
 | Another PC can't connect | Start the app with `--port` (for example `--port 9000`) and without `--local`. Otherwise it is open on this PC only. The address is printed in the terminal when it starts, and so is the password if one was set with `--pw`. |

@@ -312,7 +312,7 @@
     // ── 오른쪽 상세 ──
     const issueCards = (ids) => ids.map(id => {
       const iss = issuesMap[id] || { title: '', status: '' };
-      return `<a class="card" href="/workspace?repo_id=${repoId}&issue_id=${encodeURIComponent(id)}"><b>[${esc(id)}]</b> ${esc(iss.title)} ${statusPill(iss)}</a>`;
+      return `<a class="card" href="/workspace?repo_id=${repoId}&issue_id=${encodeURIComponent(id)}">${kindTag(iss)}<b>[${esc(id)}]</b> ${esc(iss.title)} ${statusPill(iss)}</a>`;
     }).join('');
     const sortIssues = (ids) => [...ids].sort((a, b) => isDone(a) - isDone(b) || a.localeCompare(b));
 

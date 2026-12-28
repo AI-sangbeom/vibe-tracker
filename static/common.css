@@ -163,6 +163,8 @@ button:disabled { opacity: 0.5; cursor: default; filter: none; }
 .pill-ai { background: var(--ai-soft); color: var(--ai-text); }
 
 /* 이슈 상태 (statusPill). 상태마다 색이 다르고, 여기 없는 상태는 주황입니다. */
+.kind-tag { --tone: var(--hue-5); display: inline-block; margin-right: 4px; padding: 0 5px; border: 1px solid color-mix(in srgb, var(--tone) 45%, transparent); border-radius: 5px; color: color-mix(in srgb, var(--tone) 72%, var(--text)); font-size: 0.66rem; font-weight: 800; line-height: 1.5; letter-spacing: 0.03em; vertical-align: 1px; }
+.kind-tag[data-kind="feature"] { --tone: var(--hue-3); }
 .pill-status { --tone: var(--hue-9); background: color-mix(in srgb, var(--tone) 18%, transparent); color: color-mix(in srgb, var(--tone) 72%, var(--text)); }
 .pill-status:is([data-status="발생"], [data-status="open"]) { --tone: var(--hue-5); }
 .pill-status[data-status="원인 조사"] { --tone: var(--hue-4); }

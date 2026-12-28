@@ -105,8 +105,8 @@
       cursor: pointer;
     }
     .scope-tabs .slide-box { border-color: var(--accent); }
-    .issue-filters { display: flex; gap: 6px; margin-bottom: 8px; }
-    .issue-filters select { flex: 1; min-width: 0; }
+    .issue-filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+    .issue-filters select { flex: 1 1 110px; min-width: 0; }
     .issue-filters .scope-tab { flex: none; padding: 6px 12px; }
     .issue-filters .scope-tab.active { border-color: var(--accent); background: var(--accent-soft); color: var(--text); }
     .star { flex-shrink: 0; align-self: stretch; margin: -9px -2px -9px -8px; padding: 0 6px; border: none; background: none; color: var(--muted); font-size: 1rem; line-height: 1; cursor: pointer; }
@@ -428,6 +428,8 @@
     // 이슈 목록에서 고른 등록한 사람(저장소마다)과 '별표만'
     const AUTHOR_STORAGE_KEY = 'vibe_tracker_issue_author_';
     const STARRED_STORAGE_KEY = 'vibe_tracker_issue_starred';
+    const KIND_STORAGE_KEY = 'vibe_tracker_issue_kind';
+    let issueKind = KIND_NAMES[readStore(KIND_STORAGE_KEY)] ? readStore(KIND_STORAGE_KEY) : '';   // 빈 글이면 모든 종류
     const UNKNOWN_AUTHOR = '?';   // GitHub 아이디에 쓸 수 없는 글자
     let starredOnly = readStore(STARRED_STORAGE_KEY) === true;
     let issueAuthor = { repoId: null, name: '' };   // name 이 비면 모든 사람
@@ -688,12 +690,14 @@
         if (issueAuthor.repoId !== currentRepoId) issueAuthor = { repoId: currentRepoId, name: readStore(AUTHOR_STORAGE_KEY + currentRepoId) || '' };
         if (!authors.includes(issueAuthor.name)) issueAuthor.name = '';
         const passesAuthor = (iss, name = issueAuthor.name) => !name || authorOf(iss) === name;
-        const passesStar = (iss) => !starredOnly || iss.starred;
+        const isKind = (iss, kind = issueKind) => !kind || (iss.kind === 'feature' ? 'feature' : 'bug') === kind;
+        const passesStar = (iss) => (!starredOnly || iss.starred) && isKind(iss);
         // 마인드 맵이나 연결 칩으로 연 이슈가 지금 보기에 없으면 '모든 이슈'로 보여 줍니다.
         const focusIssue = (currentRepoData.issues || {})[focusIssueId];
         if (focusIssue && focusIssueId !== selectedIssueId) {
           if (!inIssueScope(focusIssue, issueScope)) issueScope = 'all';
           if (!passesAuthor(focusIssue)) issueAuthor.name = '';
+          if (!isKind(focusIssue)) issueKind = '';
           if (!passesStar(focusIssue)) starredOnly = false;
         }
         const listIssues = () => sortIssuesList(allIssues.filter(i => inIssueScope(i, issueScope) && passesAuthor(i) && passesStar(i)), issueSortMode);
@@ -719,6 +723,10 @@
                 `).join('')}
               </div>
               <div class="issue-filters">
+                <select id="issueKindSelect" class="compact-select" aria-label="${t`이슈의 종류`}" title="${t`이슈의 종류`}">
+                  <option value="">${t`종류: 모두`}</option>
+                  ${Object.entries(KIND_NAMES).map(([key, name]) => `<option value="${key}" ${key === issueKind ? 'selected' : ''}>${name} (${allIssues.filter(i => isKind(i, key) && inIssueScope(i, issueScope) && passesAuthor(i) && (!starredOnly || i.starred)).length})</option>`).join('')}
+                </select>
                 <select id="issueAuthorSelect" class="compact-select" aria-label="${t`이슈를 등록한 사람`}" title="${t`이슈를 등록한 사람`}">
                   <option value="">${t`등록한 사람: 모두`}</option>
                   ${authors.map(name => `<option value="${esc(name)}" ${name === issueAuthor.name ? 'selected' : ''}>${name === UNKNOWN_AUTHOR ? t`알 수 없음` : esc(name)} (${allIssues.filter(i => passesAuthor(i, name) && inIssueScope(i, issueScope) && passesStar(i)).length})</option>`).join('')}
@@ -736,7 +744,7 @@
         const filterEl = document.getElementById('issueFilterInput');
         const sortEl = document.getElementById('issueSortSelect');
         const starredEl = document.getElementById('starredOnlyBtn');
-        const paintStarCount = () => { starredEl.textContent = `★ ${t`별표만`} ${allIssues.filter(i => i.starred && inIssueScope(i, issueScope) && passesAuthor(i)).length}`; };
+        const paintStarCount = () => { starredEl.textContent = `★ ${t`별표만`} ${allIssues.filter(i => i.starred && isKind(i) && inIssueScope(i, issueScope) && passesAuthor(i)).length}`; };
         paintStarCount();
 
         // 별표를 끈 이슈는 잘못 눌렀을 때 되돌릴 수 있게, 목록을 다시 그릴 때까지 그 자리에 둡니다.
@@ -778,7 +786,7 @@
             row.innerHTML = `
               <button type="button" class="star" aria-pressed="${Boolean(iss.starred)}" aria-label="${t`별표`} ${esc(iss.issue_id)}" title="${t`별표`}">${iss.starred ? '★' : '☆'}</button>
               <div>
-                <div style="font-size:0.83rem; font-weight:700;">[${esc(iss.issue_id)}] ${esc(iss.title)}</div>
+                <div style="font-size:0.83rem; font-weight:700;">${kindTag(iss)}[${esc(iss.issue_id)}] ${esc(iss.title)}</div>
                 <div class="repo-meta">${iss.author ? `${esc(iss.author)} · ` : ''}${t`커밋 ${(iss.commits || []).length}건`}${connCount ? ` · ${t`연결 이슈 ${connCount}건`}` : ''}${iss.verified ? ` · ${t`이해완료`}` : ''}</div>
               </div>
               ${statusPill(iss)}
@@ -814,6 +822,12 @@
             localStorage.setItem(SCOPE_STORAGE_KEY, issueScope);
             renderActiveTab();
           });
+        });
+        document.getElementById('issueKindSelect').addEventListener('change', (e) => {
+          issueKind = e.target.value;
+          writeStore(KIND_STORAGE_KEY, issueKind || null);
+          renderActiveTab();
+          document.getElementById('issueKindSelect').focus();
         });
         document.getElementById('issueAuthorSelect').addEventListener('change', (e) => {
           issueAuthor.name = e.target.value;
@@ -1499,7 +1513,7 @@
 
       panel.innerHTML = `
         <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px;">
-          <h3 style="margin:0;"><span>[${esc(iss.issue_id)}] ${esc(iss.title)}</span></h3>
+          <h3 style="margin:0;"><span>${kindTag(iss)}[${esc(iss.issue_id)}] ${esc(iss.title)}</span></h3>
           <div style="display:flex; gap:6px; flex-shrink:0;">
             ${iss.github_number ? `<button id="editIssueBtn" class="sec sm" type="button">${t`GitHub 이슈 수정`}</button>` : ''}
             <button id="openUnderstandingBtn" class="${iss.verified ? 'ok' : 'sec'} sm" type="button">${iss.verified ? t`✓ 이해 정리` : t`이해 정리`}</button>
@@ -1577,15 +1591,25 @@
     }
     function closeUnderstandingModal() { document.getElementById('understandingModal').classList.remove('open'); }
 
-    // '새 이슈 기록'의 칸. key 는 서버의 RECORD_SECTIONS 와 같고, GitHub 이슈 본문의 절과 같은 순서입니다.
-    const RECORD_FIELDS = [
-      { key: 'symptom', field: 'ed_symptom', label: t`증상`, hint: t`무엇이 어떻게 잘못됐는지, 환경과 재현 방법` },
-      { key: 'cause', field: 'ed_why', label: t`원인`, hint: t`어느 파일의 어떤 값이 어떤 조건에서 문제였는지` },
-      { key: 'fix', field: 'ed_how', label: t`해결`, hint: t`바꾼 파일과 설정` },
+    // '새 이슈 기록'의 칸, 종류마다. key 는 서버의 RECORD_SECTIONS · FEATURE_SECTIONS 와 같고, GitHub 이슈 본문의 절과 같은 순서입니다.
+    // 종류를 바꿔도 적던 글이 남도록 같은 입력 칸(field)을 이름과 순서만 바꿔 씁니다.
+    const COMMON_FIELDS = [
       { key: 'check', field: 'ed_check', label: t`확인`, hint: t`실제로 돌려 본 것과 결과` },
       { key: 'todo', field: 'ed_todo', label: t`남은 일`, hint: t`더 확인하거나 고쳐야 할 것` },
       { key: 'log', field: 'ed_log', label: t`경과`, hint: t`한 줄에 하나씩: - 2026-01-31 원인 조사 — 한 일` }
     ];
+    const RECORD_FIELDS = {
+      bug: [
+        { key: 'symptom', field: 'ed_symptom', label: t`증상`, hint: t`무엇이 어떻게 잘못됐는지, 환경과 재현 방법` },
+        { key: 'cause', field: 'ed_why', label: t`원인`, hint: t`어느 파일의 어떤 값이 어떤 조건에서 문제였는지` },
+        { key: 'fix', field: 'ed_how', label: t`해결`, hint: t`바꾼 파일과 설정` }, ...COMMON_FIELDS
+      ],
+      feature: [
+        { key: 'background', field: 'ed_why', label: t`배경`, hint: t`왜 필요한지, 지금은 무엇이 불편한지` },
+        { key: 'plan', field: 'ed_symptom', label: t`만들 내용`, hint: t`무엇을 할 수 있게 되는지, 어디까지 만들지` },
+        { key: 'build', field: 'ed_how', label: t`구현`, hint: t`바꾼 파일과 설정` }, ...COMMON_FIELDS
+      ]
+    };
 
     function renderIssueEditor(iss, panel, draft) {
       const isVerified = Boolean(iss && iss.verified);
@@ -1596,6 +1620,7 @@
       // 연결된 커밋이 없으면(새 이슈 포함) 브리핑이 상관없는 최근 커밋을 읽으므로 버튼을 내지 않습니다.
       const canBrief = Boolean(iss && (iss.commits || []).length);
       const canRegister = !iss && Boolean(repo.github_name);
+      let kind = (iss ? iss.kind === 'feature' : /^feat(\([^)]*\))?!?:/i.test(draft.title || '')) ? 'feature' : 'bug';
       const features = currentRepoData.feature_docs || [];
       const noteText = (key) => esc(iss && iss[key] !== '(아직 작성되지 않음)' ? iss[key] : '');
       const val = (id) => document.getElementById(id).value.trim();
@@ -1609,31 +1634,32 @@
           </div>
         </div>
         <div id="briefingArea"></div>
+        ${iss ? '' : `<label for="ed_type">${t`종류`}</label>
+        <select id="ed_type">${Object.entries(KIND_NAMES).map(([key, name]) => `<option value="${key}" ${key === kind ? 'selected' : ''}>${name}</option>`).join('')}</select>`}
         <label for="ed_id">${t`이슈 ID (비우면 자동 채번)`}</label>
         <input id="ed_id" value="${esc(iss ? iss.issue_id : '')}" ${iss ? 'readonly' : ''} placeholder="${t`예: ISS-001`}" />
         <label for="ed_title">${t`제목`}</label>
         <input id="ed_title" value="${esc(iss ? iss.title : draft.title)}" placeholder="${t`이슈 또는 피쳐 제목`}" />
         ${isRecord ? `
         ${canRegister ? `
-          <label for="ed_kind">${t`종류 (GitHub에 등록할 때)`}</label>
+          <div id="ed_severity"><label for="ed_kind">${t`심각도 (GitHub에 등록할 때)`}</label>
           <select id="ed_kind">
             <option value="">${t`골라 주세요`}</option>
-            <option value="stop">${t`문제 · 현장 중단`}</option>
-            <option value="slow">${t`문제 · 성능 저하`}</option>
-            <option value="minor">${t`문제 · 경미`}</option>
-            <option value="feature">${t`기능 추가`}</option>
-          </select>
+            <option value="stop">${t`현장 중단`}</option>
+            <option value="slow">${t`성능 저하`}</option>
+            <option value="minor">${t`경미`}</option>
+          </select></div>
           ${features.length ? `<label for="ed_feature">${t`기능 (선택)`}</label>
           <select id="ed_feature"><option value="">-</option>${features.map(f => `<option value="${esc(f.key)}">${esc(f.key)}</option>`).join('')}</select>` : ''}` : ''}
-        ${RECORD_FIELDS.map(f => `<label for="${f.field}">${f.label}</label>
-        <textarea id="${f.field}" placeholder="${esc(f.hint)}">${esc(sections[f.key])}</textarea>`).join('')}
+        <div id="recordFields">${RECORD_FIELDS[kind].map(f => `<div><label for="${f.field}">${f.label}</label>
+        <textarea id="${f.field}" placeholder="${esc(f.hint)}">${esc(sections[f.key])}</textarea></div>`).join('')}</div>
         <div class="repo-meta">${t`비운 칸은 나중에 채워도 됩니다. 파일을 <code>\`app.py\`</code>처럼 적으면 이슈와 연결됩니다.`} ${canRegister ? t`'앱에만 저장'은 GitHub 이슈를 만들지 않습니다.` : t`이 기록은 앱에 저장되며 GitHub 이슈는 만들지 않습니다.`}</div>
         ` : `
         <label for="ed_files">${t`관련 파일 (쉼표로 구분)`}</label>
         <input id="ed_files" value="${esc((iss.mentioned_files || []).join(', '))}" placeholder="${t`예: app.py, static/index.html`}" />
-        <label for="ed_why">${t`1. 근본 원인 (Why — 왜 발생했는지)`}</label>
+        <label for="ed_why">${kind === 'feature' ? t`1. 배경 (Why — 왜 필요한지)` : t`1. 근본 원인 (Why — 왜 발생했는지)`}</label>
         <textarea id="ed_why">${noteText('why_summary')}</textarea>
-        <label for="ed_how">${t`2. 해결 과정 (How — 어떻게 고쳤는지)`}</label>
+        <label for="ed_how">${kind === 'feature' ? t`2. 구현 (How — 어떻게 만들었는지)` : t`2. 해결 과정 (How — 어떻게 고쳤는지)`}</label>
         <textarea id="ed_how">${noteText('how_summary')}</textarea>
         <label for="ed_tradeoff">${t`3. 트레이드오프 및 주의사항 (Trade-off — 다음 작업 시 조심할 점)`}</label>
         <textarea id="ed_tradeoff">${noteText('tradeoff_summary')}</textarea>
@@ -1649,6 +1675,20 @@
       `;
       panel.scrollTop = 0;
       panel.querySelectorAll('textarea').forEach(fitTextarea);
+      const typeSelect = document.getElementById('ed_type');
+      const showKind = () => {
+        RECORD_FIELDS[kind].forEach(f => {
+          const area = document.getElementById(f.field), row = area.parentElement;
+          row.querySelector('label').textContent = f.label;
+          area.placeholder = f.hint;
+          row.parentElement.append(row);
+        });
+        if (canRegister) document.getElementById('ed_severity').hidden = kind === 'feature';
+      };
+      if (typeSelect) {
+        typeSelect.addEventListener('change', () => { kind = typeSelect.value; showKind(); });
+        showKind();
+      }
 
       const linked = iss ? iss.commits || [] : draft.commits || [];
       const gone = (iss && iss.linked_commits || []).filter(h => !linked.some(c => h.startsWith(c.hash) || c.hash.startsWith(h))).map(hash => ({ hash, manual: true }));
@@ -1673,13 +1713,13 @@
         document.getElementById(id).focus();
         return true;
       };
-      const recordSections = () => Object.fromEntries(RECORD_FIELDS.map(f => [f.key, val(f.field)]));
+      const recordSections = () => Object.fromEntries(RECORD_FIELDS[kind].map(f => [f.key, val(f.field)]));
 
       if (canRegister) onClick(document.getElementById('registerEdBtn'), async () => {
         if (!repo.github_authenticated) return showToast(t`GitHub에 등록하려면 'Token 설정'에서 Issues 쓰기 권한이 있는 토큰을 먼저 저장해 주세요.`, 'warn');
-        if (missing('ed_title', t`제목을 적어 주세요.`) || missing('ed_kind', t`종류를 골라 주세요.`)) return;
+        if (missing('ed_title', t`제목을 적어 주세요.`) || (kind === 'bug' && missing('ed_kind', t`심각도를 골라 주세요.`))) return;
         await openIssueRegister(repo, {
-          name: repo.github_name, issue_id: val('ed_id'), title: val('ed_title'), kind: val('ed_kind'),
+          name: repo.github_name, issue_id: val('ed_id'), title: val('ed_title'), kind: kind === 'feature' ? 'feature' : val('ed_kind'),
           feature: features.length ? val('ed_feature') : '', sections: recordSections(), commits: pickedCommits()
         }, async (made) => {
           closeUnderstandingModal();
@@ -1701,6 +1741,7 @@
             status: 'open',
             feature: 'unassigned',
             create: !iss,
+            kind: isRecord ? kind : '',
             commits: pickedCommits(),
             ...(isRecord ? { sections: recordSections() } : {
               target_files: val('ed_files').split(',').map(x => x.trim()).filter(Boolean),

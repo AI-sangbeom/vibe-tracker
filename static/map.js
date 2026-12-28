@@ -260,7 +260,7 @@ function fileHistoryHtml(repo, path) {
     <div class="sec-title">${t`이 파일의 이슈 (${ids.length}건)`}</div>
     <div>${ids.map(id => {
       const iss = issues[id] || { title: '', status: '' };
-      return `<a class="card" href="/workspace?repo_id=${repo.id}&issue_id=${encodeURIComponent(id)}"><b>[${esc(id)}]</b> ${esc(iss.title)} ${statusPill(iss)}</a>`;
+      return `<a class="card" href="/workspace?repo_id=${repo.id}&issue_id=${encodeURIComponent(id)}">${kindTag(iss)}<b>[${esc(id)}]</b> ${esc(iss.title)} ${statusPill(iss)}</a>`;
     }).join('') || `<div class="box muted">${t`이 파일에 연결된 이슈가 없습니다.`}</div>`}</div>
     <div class="sec-title">${t`이 파일을 고친 최근 커밋`}</div>
     <div>${file.recent_commits.map(c => `<div class="box" style="margin-bottom:8px;"><code>${esc(c.hash)}</code> <span class="muted">${esc(c.date)}</span><div>${esc(c.message)}</div></div>`).join('')

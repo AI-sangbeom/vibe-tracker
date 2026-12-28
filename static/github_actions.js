@@ -54,7 +54,7 @@ function mountComments(box, repo, number, posted = () => {}) {
   });
 }
 
-/* 이슈 본문을 `## 절` 마다 나눕니다. standard 는 서버의 RECORD_SECTIONS (key → 절 이름).
+/* 이슈 본문을 `## 절` 마다 나눕니다. standard 는 서버의 RECORD_SECTIONS · FEATURE_SECTIONS (key → 절 이름).
    → { fields: [{ title, key, value }], compose(values) }. 고치지 않은 절은 원문 그대로 이어 붙여, 안 고친 곳이 바뀌지 않습니다. */
 function splitIssueBody(body, standard) {
   const mark = (body.match(/^<!--.*?-->[ \t]*\n?/) || [''])[0];   // 이슈 번호 표식은 화면에 내지 않고 그대로 둡니다.
@@ -110,7 +110,7 @@ async function openIssueEdit(repo, number, linked, done) {
   const topText = top.replace(PICKED_LINE, '').trimEnd();
   const isWritten = (c) => written.some(h => h.startsWith(c.hash) || c.hash.startsWith(h));
   const missing = written.filter(h => !linked.some(c => h.startsWith(c.hash) || c.hash.startsWith(h))).map(hash => ({ hash }));
-  const hintOf = (key) => (RECORD_FIELDS.find(f => f.key === key) || { hint: '' }).hint;
+  const hintOf = (key) => (Object.values(RECORD_FIELDS).flat().find(f => f.key === key) || { hint: '' }).hint;
   const dialog = openAppDialog(t`[${issue.issue_id}] GitHub 이슈 수정`, `
     <p>${t`이슈 내용만 GitHub Issues에 올립니다. 코드와 커밋은 올라가지 않습니다.`}</p>
     <div data-step="edit" style="display:grid;gap:12px">

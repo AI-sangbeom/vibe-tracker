@@ -8,8 +8,8 @@ import re
 from fastapi import HTTPException
 
 from .github_client import github_get, github_request
-from .github_issues import ISSUE_LABEL, MARK_PATTERN, MAX_PAGES, TITLE_PATTERN, parse_issue
-from .issue_docs import RECORD_SECTIONS, record_body
+from .github_issues import ISSUE_LABEL, MARK_PATTERN, MAX_PAGES, TITLE_PATTERN, parse_issue, read_kind
+from .issue_docs import RECORD_SECTIONS, record_body, sections_of
 
 STATUS_LABEL = "상태: "
 STATUSES = ["발생", "원인 조사", "해결 중", "확인 필요", "보류"]   # 닫기는 커밋의 Issue: 줄이 합니다 (AGENTS.md)
@@ -49,8 +49,11 @@ def read_issue(name: str, token: str, number: int):
     if not parsed:
         raise HTTPException(404, detail="GitHub에서 이 이슈 기록을 찾지 못했습니다. 새로고침해 주세요.")
     status = next((label["name"][len(STATUS_LABEL):] for label in raw.get("labels") or [] if label["name"].startswith(STATUS_LABEL)), "")
+    # 버그 형식으로 이미 적은 기능 이슈에 빈 절을 더 만들지 않습니다.
+    old_form = re.search(r"^## (?:증상|원인|해결)\s*$", raw.get("body") or "", re.M)
+    sections = RECORD_SECTIONS if old_form else sections_of(read_kind(raw))
     return raw, {"name": name, "issue_id": parsed[0], "title": TITLE_PATTERN.sub("", raw["title"]).strip(),
-                 "body": (raw.get("body") or "").replace("\r\n", "\n"), "status": status, "statuses": STATUSES, "sections": RECORD_SECTIONS,
+                 "body": (raw.get("body") or "").replace("\r\n", "\n"), "status": status, "statuses": STATUSES, "sections": sections,
                  "closed": raw["state"] == "closed", "version": issue_version(raw)}
 
 

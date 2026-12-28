@@ -6,6 +6,7 @@ Register a Git repository and the app pulls and analyzes it on a schedule. It sh
 
 - the repository's feature docs (`docs/features/`) as a feature map
 - issue records, read from GitHub Issues (or `docs/issues/ISS-<number>.md` for issues that are only in files), and the commits that closed them (an `Issue: ISS-<number>` line) as an issue map
+- which issues are bugs (**BUG**) and which are new features (**FEA**); both use the same `ISS-<number>`
 - the GitHub pull requests linked to each issue
 - the order in which the code runs, read from the Python, JavaScript and TypeScript source, as a workflow map
 
@@ -68,12 +69,13 @@ On start, the terminal prints the address to open, and the password if you set o
 
 ## Usage
 
-1. Register a repository from the page. Enter one of:
+1. Press **+ Connect a repository** in the sidebar and enter one of:
    - a Git URL (`https://…` or `git@…`): the app clones it into the data folder.
    - a local folder path (a folder with `.git`): the app reads that folder in place, without cloning.
-2. For private repositories or to see pull requests, add a GitHub token under **Token settings** in the sidebar.
+2. For private repositories or to see pull requests, press **Settings** in the **Token** row of the sidebar and add a GitHub token.
    For viewing, grant read access to Contents, Issues and Pull requests.
 3. Repositories sync automatically every 5 minutes. To sync one right away, press **Sync now** at the top of the sidebar.
+   Switch branches at the top of the sidebar too, and switch repositories in the list below.
    Issues come from GitHub Issues with the `이슈 기록` label and an `[ISS-<number>]` title, so issues made on other branches show up too.
    GitHub is the source: when an issue is also in a file or a closing commit, the GitHub title and status win.
    When GitHub can't be read, the app shows what it last read and says why in the sidebar.
@@ -84,11 +86,11 @@ On start, the terminal prints the address to open, and the password if you set o
 
 ## Comment and edit issues from localhost
 
-Open the app on the computer running the server. Set a repository token in **Token settings** or use `GITHUB_TOKEN`.
+Open the app on the computer running the server. Set a repository token with **Settings** in the **Token** row of the sidebar, or use `GITHUB_TOKEN`.
 
 - Open **GitHub comments** on a linked issue or expand the comments in a PR to read and post conversation comments. Posting needs Issues or Pull requests write access.
-- **+ New issue** can create a GitHub issue. You review its number, labels and content before it is sent. It needs Issues write access.
-- **Edit GitHub issue** on a linked issue changes its title, status label and each section of the body. You review the changes before they are sent, and nothing is sent if the issue changed on GitHub in the meantime. It needs Issues write access. The app never uploads code or commits, so the token does not need Contents write access.
+- **+ New issue** records a bug or a new feature, in this app only or as a GitHub issue. For a GitHub issue, you review its number, labels and content before it is sent. It needs Issues write access.
+- **Edit GitHub issue** on a linked issue changes its title, status label, each section of the body and the linked commits. You review the changes before they are sent, and nothing is sent if the issue changed on GitHub in the meantime. It needs Issues write access. The app never uploads code or commits, so the token does not need Contents write access.
 
 ## Configuration (environment variables)
 
@@ -126,7 +128,7 @@ tracker/              server code (module list in tracker/__init__.py)
   work_folder.py      finds a step in your own folder for VS Code
   tools/              the recorders people download: vibe_record.py (Python), vibe_record_web.py (browser pages)
   github_client.py    GitHub API and pull request details
-  github_actions.py   issue and PR comments, issue edits
+  github_actions.py   issue and PR comments, creating and editing issues
   kit_update.py       adds the new parts of the bundle to a work folder that already uses it
   update_check.py     checks for a new release of this app
   app_update.py       installs a new release and restarts the server

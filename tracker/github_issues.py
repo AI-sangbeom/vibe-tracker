@@ -18,7 +18,7 @@ from . import config
 from .config import COMMIT_HASH_PATTERN, DONE_STATUSES
 from .git_analyzer import closing_message_body, closing_text_to_sections, find_code_mentions, find_refs
 from .github_client import find_github_name, github_get
-from .issue_docs import HOW_KEYWORDS, TRADEOFF_KEYWORDS, WHY_KEYWORDS, display_body, extract_section, split_features
+from .issue_docs import display_body, read_summaries, split_features
 
 ISSUE_LABEL = "이슈 기록"   # tracker/kit/issues.py 의 GH_LABEL 과 같게
 MAX_PAGES = 10
@@ -58,6 +58,12 @@ def read_status(raw: Dict[str, Any], table: Dict[str, str]) -> str:
     return "open" if not status or status in DONE_STATUSES + ("해결",) else status   # 다시 연 이슈
 
 
+def read_kind(raw: Dict[str, Any]) -> str:
+    """새 기능이면 feature, 아니면 bug. enhancement 는 GitHub 가 저장소마다 만들어 두는 라벨입니다."""
+    labels = {label["name"] for label in raw.get("labels") or []}
+    return "feature" if labels & {"기능 추가", "enhancement"} else "bug"
+
+
 def parse_issue(raw: Dict[str, Any]) -> Optional[Tuple[str, Dict[str, Any]]]:
     """GitHub 이슈 하나 → (ISS-번호, 기록). 이슈 도구가 만든 것이 아니면 None."""
     title, body = raw.get("title") or "", (raw.get("body") or "").replace("\r\n", "\n")
@@ -83,9 +89,8 @@ def parse_issue(raw: Dict[str, Any]) -> Optional[Tuple[str, Dict[str, Any]]]:
         "features": split_features(features.replace(", ", "\n")),
         "related_commits": COMMIT_HASH_PATTERN.findall(" ".join([table.get("앞선 커밋", ""), *PRIOR_PATTERN.findall(body)])),
         "refs": find_refs(f"{title}\n{body}", iid),
-        "why_summary": extract_section(text, WHY_KEYWORDS),
-        "how_summary": extract_section(text, HOW_KEYWORDS),
-        "tradeoff_summary": extract_section(text, TRADEOFF_KEYWORDS),
+        "kind": read_kind(raw),
+        **read_summaries(text, read_kind(raw)),
         "body": closing_message_body(text) if closing else FEATURE_LINE.sub("", display_body(text)),
         "mentions": find_code_mentions(text),
     }

@@ -27,6 +27,22 @@ NOTE_SECTIONS = [
 
 # '새 이슈 기록'의 칸 → 본문의 절. GitHub 이슈의 본문 형식(AGENTS.md)과 같은 순서입니다.
 RECORD_SECTIONS = {"symptom": "증상", "cause": "원인", "fix": "해결", "check": "확인", "todo": "남은 일", "log": "경과"}
+FEATURE_SECTIONS = {"background": "배경", "plan": "만들 내용", "build": "구현", "check": "확인", "todo": "남은 일", "log": "경과"}
+
+
+def sections_of(kind: str) -> Dict[str, str]:
+    return FEATURE_SECTIONS if kind == "feature" else RECORD_SECTIONS
+
+
+def note_sections(kind: str) -> List[Tuple[str, List[str], str]]:
+    """이해 정리의 칸 → 문서의 절. 기능 추가는 원인 · 해결 대신 배경 · 구현을 봅니다 (예전에 원인 · 해결로 적은 것도 읽음)."""
+    if kind != "feature":
+        return NOTE_SECTIONS
+    return [("why_summary", ["배경", *WHY_KEYWORDS], "배경 (Why)"), ("how_summary", ["구현", *HOW_KEYWORDS], "구현 (How)"), NOTE_SECTIONS[2]]
+
+
+def read_summaries(body: str, kind: str) -> Dict[str, str]:
+    return {key: extract_section(body, keywords) for key, keywords, _ in note_sections(kind)}
 
 
 # ── 읽기 ─────────────────────────────────────────────────────────────────────
@@ -148,7 +164,7 @@ def file_list_text(files: List[str]) -> str:
 
 def record_body(sections: Dict[str, str]) -> str:
     """'새 이슈 기록'에 적은 칸들 → 본문. 비운 절은 제목만 남깁니다."""
-    return "\n\n".join(f"## {title}\n\n{section_text(sections.get(key))}".rstrip() for key, title in RECORD_SECTIONS.items())
+    return "\n\n".join(f"## {title}\n\n{section_text(sections.get(key))}".rstrip() for key, title in sections_of("feature" if "background" in sections else "bug").items())
 
 
 def render_issue_markdown(note: Dict[str, Any]) -> str:
@@ -157,11 +173,12 @@ def render_issue_markdown(note: Dict[str, Any]) -> str:
         content = record_body(note["sections"])
     else:
         content = f"## 관련 파일 (Target Files)\n{file_list_text(note.get('target_files') or [])}\n\n" + "\n\n".join(
-            f"## {heading}\n{section_text(note.get(key)) or EMPTY_TEXT}" for key, _, heading in NOTE_SECTIONS
+            f"## {heading}\n{section_text(note.get(key)) or EMPTY_TEXT}" for key, _, heading in note_sections(note.get('kind', ''))
         )
+    kind_line = "kind: feature\n" if note.get("kind") == "feature" else ""
     return f"""---
 id: {plain_or_quoted(note['issue_id'])}
-title: {quote_scalar(note['title'])}
+{kind_line}title: {quote_scalar(note['title'])}
 status: {plain_or_quoted(note.get('status') or 'open')}
 {feature_lines(note.get('feature'))}
 human_verified: {"true" if note.get('verified') else "false"}
@@ -198,7 +215,7 @@ def update_issue_markdown(text: str, note: Dict[str, Any]) -> Tuple[str, List[st
     skipped: List[str] = []
 
     lines = body.splitlines()
-    for key, keywords, heading in NOTE_SECTIONS:
+    for key, keywords, heading in note_sections(meta.get("kind", "").lower()):
         new = str(note.get(key) or "").strip()
         current_body = "\n".join(lines)
         old = extract_section(current_body, keywords)

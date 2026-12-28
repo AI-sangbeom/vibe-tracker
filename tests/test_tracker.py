@@ -30,7 +30,7 @@ from fastapi import BackgroundTasks, HTTPException, Request, Response
 
 import install
 import vibe_tracker_app
-from tracker import ai_client, app_update, briefing_service, config, database, feature_doc_generator, git_analyzer, github_issues, issue_docs, pull_links, repo_sync, routes, security, update_check
+from tracker import ai_client, app_update, briefing_service, config, database, feature_doc_generator, git_analyzer, github_actions, github_issues, issue_docs, pull_links, repo_sync, routes, security, update_check
 
 TOKEN = "plain-looking-token-0123456789"
 
@@ -194,6 +194,14 @@ class GitHubActionTest(TrackerTestCase):
             self.assertIn("\n기능: 화면 / 로그인\n앞선 커밋: abc1234, def5678\n\n## 증상", sent[1]["body"])
             with self.assertRaises(HTTPException):
                 create(commits=["abc1234\n## 원인"])
+            create(confirmed=True, kind="feature", sections={"background": "눈부심"})
+            self.assertIn("기능 추가", sent[2]["labels"])
+            raw = {"number": 12, "state": "open", "title": sent[2]["title"], "body": sent[2]["body"], "labels": [{"name": name} for name in sent[2]["labels"]]}
+            rec = github_issues.parse_issue(raw)[1]
+            self.assertEqual((rec["kind"], rec["why_summary"]), ("feature", "눈부심"))
+            for body, first in ((raw["body"], "배경"), ("<!-- r-issue: ISS-001 -->\n## 증상\n\n옛 형식", "증상")):
+                with mock.patch.object(github_actions, "github_get", return_value={**raw, "body": body}):
+                    self.assertEqual(next(iter(github_actions.read_issue("o/r", TOKEN, 12)[1]["sections"].values())), first)
         self.request.scope["client"] = ("192.168.0.2", 1234)
         with self.assertRaises(HTTPException) as error:
             create()
@@ -221,6 +229,30 @@ class NewIssueRecordTest(TrackerTestCase):
         rec = self.save(repo, issue_id="ISS-001", sections={**rec["sections"], "fix": "ISS-002 처럼 고침"})["ISS-001"]
         self.assertEqual((rec["how_summary"], rec["sections"]["cause"], rec["refs"]), ("ISS-002 처럼 고침", "반복", ["ISS-002"]))
         self.assertTrue(rec["sections"]["symptom"].endswith("\n## 로그"))
+
+    def test_feature_has_its_own_sections(self):
+        heads = ["배경", "만들 내용", "구현", "확인", "남은 일", "경과"]
+        values = {"background": "눈이 부심", "plan": "어두운 화면", "build": "`app.py`"}
+        repo = self.add_row(self.make_repo(self.tmp / "app"), False)
+        rec = self.save(repo, create=True, kind="feature", sections=values)["ISS-001"]
+        self.assertEqual((rec["kind"], rec["why_summary"], rec["how_summary"], rec["mentioned_files"]), ("feature", "눈이 부심", "`app.py`", ["app.py"]))
+        self.assertEqual(re.findall(r"^## (.+)$", rec["body"], re.M) if "body" in rec else heads, heads)
+        self.assertEqual(re.findall(r"^## (.+)$", routes.get_issue_body(repo, "ISS-001")["body"], re.M), heads)
+        rec = self.save(repo, issue_id="ISS-001", sections={**rec["sections"], "build": "끝"})["ISS-001"]   # 종류를 보내지 않아도 그대로
+        self.assertEqual((rec["kind"], rec["how_summary"], rec["sections"]["background"]), ("feature", "끝", "눈이 부심"))
+        self.assertEqual(self.save(repo, create=True, sections={"symptom": "느림"})["ISS-002"]["kind"], "bug")
+
+        path = self.make_repo(self.tmp / "files")
+        repo = self.add_row(path, True, url=str(path))
+        rec = self.save(repo, create=True, kind="feature", sections=values)["ISS-001"]
+        self.assertEqual((rec["kind"], rec["why_summary"]), ("feature", "눈이 부심"))
+        self.save(repo, issue_id="ISS-001", why_summary="밤에 눈이 부심", how_summary="`app.py`")
+        text = (path / "docs" / "issues" / "ISS-001.md").read_text(encoding="utf-8")
+        self.assertEqual((re.findall(r"^## (.+)$", text, re.M), "밤에 눈이 부심" in text), (heads, True))
+        git(path, "add", "-A")
+        git(path, "commit", "-qm", "feat(ui): 어두운 화면\n\n[배경]\n눈부심\n\n[구현]\n색 바꿈\n\nIssue: ISS-007")
+        rec = routes.refresh_snapshot_only(repo)["issues"]["ISS-007"]
+        self.assertEqual((rec["kind"], rec["why_summary"], rec["how_summary"]), ("feature", "눈부심", "색 바꿈"))
 
     def test_picked_commits_are_linked_and_unlinked(self):
         path = self.make_repo(self.tmp / "local")
