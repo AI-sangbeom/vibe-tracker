@@ -44,6 +44,7 @@ const EN = {
   "GitHub에 올리기": "Send to GitHub",
   "바뀐 내용이 없습니다.": "Nothing changed.",
   "GitHub 이슈를 수정했습니다.": "GitHub issue updated.",
+  "전체 변경 보기": "Show all changes",
   "GitHub 댓글": "GitHub comments",
   "댓글 더 보기": "Load more comments",
   "GitHub에 공개할 댓글을 입력하세요.": "Write a comment to post on GitHub.",

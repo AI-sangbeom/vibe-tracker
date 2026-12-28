@@ -252,7 +252,7 @@ Markdown files (`.md`) are left out of this tab.
 
 ### Pull requests (tab 5)
 
-Pull requests from GitHub with their description, reviews, commits and changed files. This is read-only: approve and merge on GitHub.
+Pull requests from GitHub with their description, reviews, commits and changed files. Click a commit to see only its changes; click it again or press **Show all changes** to go back to every changed file. Approve and merge on GitHub.
 
 ![Pull request list with the details and code changes of the selected one](images/workspace-pulls.webp)
 
