@@ -271,7 +271,7 @@ Pull requests from GitHub with their description, reviews, commits and changed f
 
 Open **Research notebook** at the top left to keep notes and experiments for the selected repository.
 
-![Research notebook with a question, its hypotheses, a mind map and experiment cards with charts](images/research-notebook.webp)
+![Research notebook with cards for a question, a mind map, a paper and three experiments](images/research-notebook.webp)
 
 **Personal** and **Team** at the top choose where records are kept:
 
@@ -284,7 +284,7 @@ Open **Research notebook** at the top left to keep notes and experiments for the
 
 ### Add a note
 
-Press **+ New note**. It opens as **Free form**: a title and text. Pick another template to change the fields; what you already wrote stays.
+Press **+ New note**. It opens as **Free form**: a title and text. Pick another template to change the fields; what you already wrote stays. Text can use GitHub Markdown, such as headings, lists, task lists, tables and code; for a free-form note, **Preview** shows how it will look while you write.
 
 | Template | Use it for |
 |---|---|
@@ -292,11 +292,17 @@ Press **+ New note**. It opens as **Free form**: a title and text. Pick another 
 | **Paper** | A link, DOI or arXiv ID with your notes. **Extract PDF text** reads the text of a PDF; scanned pages are not read. |
 | **Log experiment** | Conditions, results, dataset, code revision and what to try next |
 
+Every record is a card. Click it to read the whole record in a window. A research question opens with its hypotheses, experiments, papers and conclusions.
+
 Write results as `loss=0.41`, one per line. The card shows the last value, and draws a chart when the same name appears more than once.
 
 Tick **Compare** on two or more experiments to see them side by side. **Record conclusion** then links the ones for the same question as evidence.
 
-Use the search box and **Failures only** to narrow the records. **Edit** and **Delete** are on each record. Deleting cannot be undone.
+**All** shows only the latest records of each type. To see the rest, pick a type above the cards or press **Show all** next to its heading.
+
+Use the search box and **Failures only** to narrow the records. **Edit** and **Delete** are on each card and in its window; for questions and conclusions, open the question. Deleting cannot be undone.
+
+To delete records or copy them to the team several at a time, press **Select**, click the cards and use the bar at the bottom. For hypotheses, open the question and tick them. Deleting a question also deletes its hypotheses, background and conclusions. Deleting a hypothesis keeps its conclusions. Experiments, papers and reports are kept in both cases, unless you select them too.
 
 ### Draw a mind map or diagram
 
@@ -321,7 +327,7 @@ Press **+ New note**, then **Draw a mind map**.
 | Tab / Enter / F2 / Delete | Add the next one / add one beside it or write / edit the text / delete |
 | Ctrl+Z / Ctrl+Y | Undo / redo |
 
-Press **Save locally** (**Share with team** in team records) to keep the map in the notebook, and click its card to edit it again. Personal maps share the browser's storage, often about 5 MB, so a map with many images may not fit. If so, the window stays open and says so.
+Press **Save** (**Save to team** in team records) to keep the map in the notebook, and click its card to edit it again. Personal maps share the browser's storage, often about 5 MB, so a map with many images may not fit. If so, the window stays open and says so.
 
 ### Track a run
 

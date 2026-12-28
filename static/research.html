@@ -47,17 +47,43 @@
     #guide { margin:10px 2px 0; font-size:.84rem; color:var(--muted); }
     #guide[open] { padding:14px 16px; border:1px dashed var(--border-strong); border-radius:var(--radius); }
     #guide[open] > :not(summary) { margin-top:12px; }
-    #runsTitle[hidden] ~ #runs { margin-top:10px; }
+    #none { margin-top:10px; }
     #guide code { display:block; overflow:auto; padding:12px; border-radius:var(--radius-sm); background:var(--code-bg); color:var(--code); }
 
     .part { display:flex; align-items:center; gap:8px; margin:28px 2px 12px; font-size:.95rem; }
     .part .count { padding:1px 8px; border-radius:999px; background:var(--accent-soft); color:var(--muted); font-size:.74rem; }
-    .part:not(#runsTitle):has(+ :empty), #runsTitle:has(~ #runs:empty) { display:none; }
+    .part .all { margin-left:auto; padding:4px 10px; border-color:transparent; background:transparent; color:var(--accent); font-size:.78rem; }
+    .part .all:hover, .part .all:focus-visible { background:var(--accent-soft); }
+
+    /* 종류별로 보기 */
+    .view-row { display:flex; align-items:flex-start; gap:10px; margin-top:16px; }
+    #views { display:flex; flex-wrap:wrap; gap:6px; }
+    #choose { flex-shrink:0; margin-left:auto; padding:6px 13px; font-size:.8rem; }
+
+    /* 여러 개 선택: 카드를 누르면 열리지 않고 골라집니다 */
+    .choosing .part ~ section .quiet, .choosing .pick { display:none; }
+    .choosing [data-key] { position:relative; cursor:pointer; }
+    .choosing [data-key]::before { content:""; position:absolute; top:14px; right:14px; z-index:1; width:20px; height:20px; border:2px solid var(--border-strong); border-radius:6px; background:var(--panel); color:var(--on-accent); font-size:14px; font-weight:800; line-height:16px; text-align:center; }
+    .choosing [data-key].picked { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent); }
+    .choosing [data-key].picked::before { content:"✓"; border-color:var(--accent); background:var(--accent); }
+    .choosing [data-key].run > div { padding-right:26px; }
+    .choosing .topic:not([data-key]) { opacity:.45; }
+    .choosing .run { padding-bottom:16px; }
+    #bulk { position:sticky; bottom:0; z-index:2; display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:18px; padding:10px 14px; border:1px solid var(--border-strong); border-radius:var(--radius); background:var(--panel); box-shadow:0 8px 26px var(--shadow); }
+    #bulk b { margin-right:auto; font-size:.86rem; }
+    :is(#bulk, .hypo-bar) .danger { border-color:transparent; background:var(--danger-soft); color:var(--danger-text); }
+    .record .hypo { width:17px; height:17px; margin:0; padding:0; accent-color:var(--accent); cursor:pointer; }
+    .hypo-bar { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:9px 12px; border-radius:var(--radius-sm); background:var(--accent-soft); }
+    .hypo-bar[hidden] { display:none; }
+    .hypo-bar b { margin-right:auto; }
+    .confirm-body .chosen { margin:8px 0; padding-left:20px; overflow-wrap:anywhere; }
+    #views button { padding:6px 13px; border-radius:999px; background:transparent; color:var(--muted); font-size:.8rem; }
+    #views button:hover { color:var(--text); }
+    #views button[aria-pressed=true] { border-color:var(--border-strong); background:var(--accent-soft); color:var(--text); }
+    #views small { margin-left:3px; }
+    #more { display:block; width:100%; margin-top:14px; padding:10px; }
 
     /* 연구 질문 → 가설 */
-    .topic { margin-bottom:12px; padding:18px 20px; border:1px solid var(--border); border-radius:14px; background:var(--panel); overflow-wrap:anywhere; }
-    .topic-head { display:flex; align-items:flex-start; gap:10px 12px; flex-wrap:wrap; }
-    .topic h3 { display:flex; flex:1 1 320px; gap:10px; margin:0; font-size:1.02rem; line-height:1.5; }
     .badge { flex-shrink:0; display:inline-grid; place-items:center; width:24px; height:24px; border-radius:7px; background:var(--accent); color:var(--on-accent); font-size:.76rem; font-weight:800; }
     .badge.none { background:var(--track); color:var(--muted); }
     .branch { margin-top:14px; padding:2px 0 2px 18px; margin-left:11px; border-left:2px solid var(--border); }
@@ -65,10 +91,10 @@
     .branch-head strong { font-size:.9rem; line-height:1.5; }
     .branch-head .tag { padding:1px 7px; border-radius:5px; background:var(--ai-soft); color:var(--ai-text); font-size:.68rem; font-weight:700; }
     .links { display:flex; flex-wrap:wrap; gap:6px; margin-top:9px; }
-    .book .links a { max-width:100%; padding:4px 10px; border:1px solid var(--border); border-radius:999px; background:var(--well-soft); color:var(--text); font-size:.77rem; }
-    .book .links a:hover, .book .links a:focus-visible { border-color:var(--border-strong); text-decoration:none; }
-    .book .links a b { margin-right:4px; color:var(--accent); }
-    .book .links a.bad b { color:var(--danger-text); }
+    .links a { max-width:100%; padding:4px 10px; border:1px solid var(--border); border-radius:999px; background:var(--well-soft); color:var(--text); font-size:.77rem; }
+    .links a:hover, .links a:focus-visible { border-color:var(--border-strong); text-decoration:none; }
+    .links a b { margin-right:4px; color:var(--accent); }
+    .links a.bad b { color:var(--danger-text); }
     .entry { display:flex; align-items:flex-start; gap:4px 12px; flex-wrap:wrap; margin-top:9px; font-size:.84rem; line-height:1.6; }
     .entry > div:first-child { flex:1 1 300px; min-width:0; }
     .entry p { margin:0; color:var(--reading); }
@@ -81,18 +107,15 @@
     .quiet button:hover, .quiet button:focus-visible { background:var(--accent-soft); color:var(--text); }
     .quiet .removeRecord:hover, .quiet .removeRecord:focus-visible { background:var(--danger-soft); color:var(--danger-text); }
 
-    #library details { margin-bottom:8px; padding:13px 16px; border:1px solid var(--border); border-radius:var(--radius); background:var(--panel); overflow-wrap:anywhere; }
-    #library summary { font-size:.9rem; font-weight:600; }
-    #library summary .pill { margin:0 6px 0 4px; }
-
-    /* 실험 카드와 노트 */
-    :is(#runs, #notes):not(:empty) { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,310px),1fr)); gap:14px; }
+    /* 카드: 누르면 팝업이 열립니다 */
+    :is(#runs, #notes, #tree, #papers, #reports):not(:empty) { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,310px),1fr)); gap:14px; }
     .run { display:flex; flex-direction:column; gap:10px; min-width:0; padding:16px 18px 10px; border:1px solid var(--border); border-radius:14px; background:var(--panel); overflow-wrap:anywhere; transition:border-color .15s; }
     .run:hover { border-color:var(--border-strong); }
     .run:has(.pick :checked) { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent); }
     .run:target { outline:2px solid var(--accent); outline-offset:2px; }
-    .run-top { display:flex; align-items:center; gap:8px; }
-    .run-top b { color:var(--accent); font-size:.8rem; }
+    .run-top { display:flex; flex-wrap:wrap; align-items:center; gap:6px 8px; }
+    .topic .run-top { flex-wrap:nowrap; }
+    .run-top b { white-space:nowrap; color:var(--accent); font-size:.8rem; }
     .run-top .chip { margin-left:auto; padding:3px 10px; font-size:.73rem; }
     .run h3 { margin:0; font-size:1rem; line-height:1.45; }
     .run .about { margin-top:3px; color:var(--muted); font-size:.77rem; line-height:1.5; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
@@ -102,19 +125,83 @@
     .metric b { font-size:1.12rem; font-variant-numeric:tabular-nums; }
     .metric.wide { grid-column:1 / -1; }
     .metric svg { display:block; width:100%; height:52px; margin-top:4px; color:var(--accent); overflow:visible; }
-    .run .result { max-height:9rem; margin:0; overflow:auto; color:var(--reading); font-size:.84rem; line-height:1.6; }
-    .run.note .value { max-height:15rem; margin:0; overflow:auto; color:var(--reading); font-size:.86rem; line-height:1.65; }
-    .run > a { font-size:.82rem; }
-    .run details { font-size:.82rem; }
-    .run details summary { color:var(--muted); }
-    .run dl { margin:8px 0 0; }
-    .run dt { color:var(--muted); font-size:.74rem; }
-    .run dd { max-height:12rem; margin:1px 0 9px; overflow:auto; line-height:1.55; }
+    .run .metrics { margin-top:10px; }
+    .run .found { margin:8px 0 0; color:var(--ok-text); font-size:.82rem; line-height:1.5; }
     .run .quiet { margin:auto -8px 0; padding-top:8px; border-top:1px solid var(--border); }
+    .run { position:relative; }
+    .run .open { padding:0; border:0; background:none; color:inherit; font:inherit; text-align:left; white-space:normal; overflow-wrap:anywhere; }
+    .run .open::after { content:""; position:absolute; inset:0; border-radius:14px; cursor:pointer; }
+    .run .open:focus-visible { outline:none; }
+    .run .open:focus-visible::after { outline:2px solid var(--accent); outline-offset:2px; }
+    .run .quiet { position:relative; pointer-events:none; }
+    .run .quiet button { pointer-events:auto; }
+    .run .pick { position:relative; }
+
+    /* 기록 팝업. 긴 글을 내려도 제목과 닫기는 남습니다 */
+    .record .app-dialog-hd { position:sticky; top:0; z-index:1; margin:-18px -20px 0; padding:18px 20px 10px; background:var(--panel); }
+    .record h2 { overflow-wrap:anywhere; }
+    .record h4 { margin:4px 0 0; color:var(--muted); font-size:.8rem; }
+    .record .about { margin:0; color:var(--muted); font-size:.84rem; line-height:1.55; }
+    .record .run-top .pill, .run-top .pill { margin:0; }
+    .record a { color:var(--accent); font-size:.85rem; overflow-wrap:anywhere; }
+    .record .md a { font-size:inherit; }
+    .record dl { margin:0; }
+    .record dt { color:var(--muted); font-size:.78rem; font-weight:600; }
+    .record dd { max-height:16rem; margin:4px 0 12px; padding:9px 12px; overflow:auto; border-radius:var(--radius-sm); background:var(--well-soft); font-size:.86rem; line-height:1.6; }
+    .record .branch { margin-top:4px; }
+    .record .entry .md { font-size:.86rem; }
+    .record small { color:var(--muted); }
+    .record .links a { font-size:.77rem; font-weight:500; text-decoration:none; }
+    .record .finding b ~ a { text-decoration:none; }
+    .record .app-dialog-in > .quiet { margin:0 -8px; padding-top:8px; border-top:1px solid var(--border); }
     .similar:empty { display:none; }
-    .similar { font-size:.8rem; line-height:1.7; }
+    .similar { font-size:.84rem; line-height:1.7; }
     .similar p { margin:0; }
 
+    /* 마크다운으로 적은 본문 */
+    .md { color:var(--reading); font-size:.92rem; font-weight:400; line-height:1.7; overflow-wrap:anywhere; }
+    .md > :first-child { margin-top:0; }
+    .md > :last-child { margin-bottom:0 !important; }
+    .md :is(p, ul, ol, pre, blockquote, .md-table) { margin:0 0 12px; }
+    #editor .md p { margin:0 0 12px; color:inherit; font-size:inherit; line-height:inherit; }
+    .md :is(h1, h2, h3, h4, h5, h6), #editor .md h2 { margin:22px 0 10px; color:var(--text); font-size:1rem; font-weight:700; line-height:1.4; }
+    .md h1, #editor .md h1 { padding-bottom:7px; border-bottom:1px solid var(--border); font-size:1.4rem; }
+    .md h2, #editor .md h2 { padding-bottom:6px; border-bottom:1px solid var(--border); font-size:1.2rem; }
+    .md h3 { font-size:1.07rem; }
+    .md > :is(h1, h2, h3, h4, h5, h6):first-child { margin-top:0 !important; }
+    .md :is(ul, ol) { padding-left:1.7em; }
+    .md li { margin:3px 0; }
+    .md li > :is(ul, ol) { margin:3px 0 0; }
+    .md li > p { margin-bottom:6px; }
+    .md li.task { list-style:none; }
+    .md li.task > input { width:auto; margin:0 6px 0 -1.45em; padding:0; vertical-align:-1px; accent-color:var(--accent); }
+    .md li.task > input + p { display:inline; }
+    .md p { color:inherit; }
+    .md ol { display:block !important; }
+    .md a { color:var(--accent); font-weight:600; }
+    .md strong { color:var(--text); }
+    .md code { padding:2px 5px; border-radius:5px; background:var(--accent-soft); color:var(--text); font-size:.86em; }
+    .md pre { padding:12px 14px; overflow:auto; border-radius:var(--radius-sm); background:var(--code-bg); line-height:1.55; }
+    .md pre code { padding:0; background:none; color:var(--code); white-space:pre; overflow-wrap:normal; }
+    .md blockquote { padding:2px 14px; border-left:3px solid var(--border-strong); color:var(--muted); }
+    .md blockquote > :last-child { margin-bottom:0 !important; }
+    .md .alert { --tone:var(--accent); border-color:var(--tone); color:inherit; }
+    .md .alert > p:first-child { margin-bottom:2px; }
+    .md .alert > p:first-child strong { color:var(--tone); }
+    .md .alert.tip { --tone:var(--ok-text); }
+    .md .alert.important { --tone:var(--ai-text); }
+    .md .alert.warning { --tone:var(--warn-text); }
+    .md .alert.caution { --tone:var(--danger-text); }
+    .md hr { height:1px; margin:18px 0; border:0; background:var(--border-strong); }
+    .md img { max-width:100%; border-radius:var(--radius-sm); }
+    .md-table { overflow-x:auto; }
+    .md table { width:auto; }
+    .md :is(th, td) { min-width:0; padding:6px 12px; border:1px solid var(--border); }
+    .md th { background:var(--well-soft); color:var(--text); }
+    #mdTabs { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; margin-bottom:-6px; }
+    #mdTabs small { flex:1 1 260px; }
+    #mdView { min-height:34vh; padding:12px 14px; border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--field); }
+    .run > a { font-size:.82rem; }
     /* 비교 표 */
     #comparison:not(:empty) { margin:0 0 14px; padding:14px 16px; overflow:auto; border:1px solid var(--border-strong); border-radius:14px; background:var(--panel); font-size:.84rem; }
     #comparison button { margin-bottom:10px; }
@@ -195,17 +282,29 @@
         <button id="importRun" disabled>실행 기록 불러오기</button>
         <input hidden id="runFile" type="file" accept=".json">
       </details>
-      <h3 class="part">노트 <span class="count" id="notesCount"></span></h3>
+      <div class="view-row"><div id="views" role="group" aria-label="기록 종류" hidden></div><button type="button" id="choose" hidden>선택</button></div>
+      <div id="none" role="status"></div>
+      <h3 class="part" data-part="notes">노트 <span class="count" id="notesCount"></span></h3>
       <section id="notes"></section>
-      <h3 class="part">연구 질문 <span class="count" id="treeCount"></span></h3>
+      <h3 class="part" data-part="tree">연구 질문 <span class="count" id="treeCount"></span></h3>
       <section id="tree"></section>
-      <h3 class="part">마인드 맵 <span class="count" id="mapsCount"></span></h3>
+      <h3 class="part" data-part="maps">마인드 맵 <span class="count" id="mapsCount"></span></h3>
       <section id="maps"></section>
-      <h3 class="part">논문과 보고서 <span class="count" id="libraryCount"></span></h3>
-      <section id="library"></section>
-      <h3 class="part" id="runsTitle">실험 <span class="count" id="runsCount"></span></h3>
+      <h3 class="part" data-part="papers">논문 <span class="count" id="papersCount"></span></h3>
+      <section id="papers"></section>
+      <h3 class="part" data-part="reports">연구 보고서 <span class="count" id="reportsCount"></span></h3>
+      <section id="reports"></section>
+      <h3 class="part" data-part="runs">실험 <span class="count" id="runsCount"></span></h3>
       <div id="comparison"></div>
-      <div id="runs" aria-live="polite"></div>
+      <section id="runs" aria-live="polite"></section>
+      <button type="button" id="more" hidden></button>
+      <div id="bulk" role="toolbar" aria-label="선택" hidden>
+        <b id="pickedCount" role="status"></b>
+        <button type="button" id="pickAll"></button>
+        <button type="button" id="shareMany">팀에 복사</button>
+        <button type="button" id="deleteMany" class="danger">삭제</button>
+        <button type="button" id="chooseEnd">취소</button>
+      </div>
     </div></main>
   </div>
   <dialog id="editor" aria-labelledby="heading">
@@ -248,6 +347,11 @@
       <label>실행 환경 및 패키지<textarea name="environment" maxlength="32000"></textarea></label>
       <label>실험 조건<textarea name="conditions" maxlength="4000" placeholder="예: 데이터셋, 모델, 학습률, 시드"></textarea></label>
       <label>결과 및 측정값<textarea name="results" maxlength="4000" placeholder="예: 정확도 87.6%, 추론 시간 12 ms"></textarea></label>
+      <div id="mdTabs" hidden>
+        <div class="segment" role="group" aria-label="본문"><button type="button" id="mdWrite">적기</button><button type="button" id="mdPreview">미리보기</button></div>
+        <small>GitHub 마크다운: # 제목, **굵게**, - 목록, - [ ] 할 일, `코드`, | 표 |</small>
+      </div>
+      <div id="mdView" class="md" hidden></div>
       <label><span id="notesLabel">해석 및 다음 실험</span><textarea name="notes" maxlength="32000"></textarea></label>
       <div id="evidence"></div>
       <label class="half">기록자<input name="author" maxlength="100"></label>
@@ -258,6 +362,7 @@
   <script src="/static/map.js"></script>
   <script src="/static/app_dialogs.js"></script>
   <script src="/static/sidebar.js"></script>
+  <script src="/static/markdown.js"></script>
   <script src="/static/research_map.js"></script>
   <script src="/static/research_tools.js"></script>
   <script src="/static/research.js"></script>

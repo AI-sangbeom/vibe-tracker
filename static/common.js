@@ -233,7 +233,7 @@ function slideChoice(bar, name) {
 }
 
 /* 되돌릴 수 없는 일을 하기 전에 묻습니다. 확인을 누르면 true, 취소 · Esc 면 false 를 돌려줍니다. bodyHtml 은 esc() 를 거친 HTML. */
-function confirmDanger({ title, bodyHtml, confirmText }) {
+function confirmDanger({ title, bodyHtml, confirmText, look = 'danger' }) {
   return new Promise(resolve => {
     const dialog = document.createElement('dialog');
     dialog.className = 'confirm-dialog';
@@ -243,7 +243,7 @@ function confirmDanger({ title, bodyHtml, confirmText }) {
         <div class="confirm-body">${bodyHtml}</div>
         <div class="confirm-buttons">
           <button value="" autofocus>${t`취소`}</button>
-          <button value="ok" class="danger">${esc(confirmText)}</button>
+          <button value="ok" class="${look}">${esc(confirmText)}</button>
         </div>
       </form>`;
     dialog.addEventListener('close', () => {
