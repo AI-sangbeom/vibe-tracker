@@ -945,6 +945,8 @@ const EN = {
   "맞는 단계가 없습니다.": "No matching steps.",
   "40개까지만 보여 줍니다. 검색어를 더 적어 주세요.": "Only the first 40 are shown. Type more to narrow the search.",
   "실행 흐름에서 {0} 의 함수를 찾지 못했습니다. 설정값만 있거나, 이름으로 찾아 부르는 코드일 수 있습니다.": "No function of {0} was found in the flow. It may hold only settings, or be called by name.",
+  "코드를 읽어 흐름을 찾는 중입니다.": "Reading the code to find the flow.",
+  "큰 저장소는 몇 초 걸립니다.": "A large repository takes a few seconds.",
   "코드를 읽어 흐름을 찾는 중입니다. 큰 저장소는 몇 초 걸립니다.": "Reading the code to find the flow. A large repository takes a few seconds.",
   "아직 분석한 내용이 없습니다. 동기화가 끝나면 나타납니다.": "Nothing is analyzed yet. It appears when the sync is done.",
   "더 펼칠 단계가 없습니다.": "No more steps to unfold.",

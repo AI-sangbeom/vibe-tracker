@@ -96,6 +96,17 @@
     .crumbs { display: flex; flex-wrap: wrap; gap: 2px 4px; color: var(--muted); font-size: 0.74rem; }
     .crumbs button { padding: 0; border: none; background: none; color: var(--muted); font-size: inherit; font-weight: 600; text-align: left; overflow-wrap: anywhere; }
     .crumbs button:hover { color: var(--accent); }
+    /* 코드를 읽는 동안 지도 한가운데에 보이는 안내. 금방 끝나면 나타나지 않습니다. */
+    .map-reading { position: sticky; left: 0; top: 0; display: grid; place-items: center; height: 100%; padding: 20px; animation: reading-in 0.25s 0.2s both; }
+    .map-reading[hidden] { display: none; }
+    .map-reading > div { display: grid; justify-items: center; gap: 6px; padding: 24px 32px; border: 1px solid var(--border); border-radius: 14px; background: var(--panel); box-shadow: 0 10px 30px var(--shadow); text-align: center; }
+    .map-reading b { font-size: 0.98rem; }
+    .map-reading span { color: var(--muted); font-size: 0.82rem; }
+    .map-reading i { position: relative; width: 180px; height: 4px; margin-bottom: 10px; border-radius: 999px; background: var(--border); overflow: hidden; }
+    .map-reading i::after { content: ''; position: absolute; inset: 0; width: 40%; border-radius: inherit; background: var(--accent); animation: reading-slide 1.5s ease-in-out infinite; }
+    @media (prefers-reduced-motion: reduce) { .map-reading, .map-reading i::after { animation: none; } }
+    @keyframes reading-in { from { opacity: 0; } }
+    @keyframes reading-slide { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
     code { font-size: 0.76rem; color: var(--code); overflow-wrap: anywhere; }
   </style>
 </head>
@@ -121,6 +132,7 @@
         <button id="zoomFitBtn" type="button" title="전체를 화면에 맞춥니다. 마우스 오른쪽 버튼으로 끌면 화면이 움직입니다">전체 보기</button>
       </div>
       <div class="canvas-wrap">
+        <div class="map-reading" id="mapReading" aria-hidden="true" hidden><div><i></i><b>코드를 읽어 흐름을 찾는 중입니다.</b><span>큰 저장소는 몇 초 걸립니다.</span></div></div>
         <div class="map-sizer" id="mapSizer">
           <div class="map-stage" id="mapStage">
             <svg class="edges" id="edgeSvg"></svg>
@@ -771,6 +783,14 @@
     });
 
     async function load(id) {
+      try {
+        await read(id);
+      } finally {
+        if (repoId === id) $('mapReading').hidden = true;   // 그사이 다른 저장소를 골랐으면 그쪽이 끝낼 때 감춥니다.
+      }
+    }
+
+    async function read(id) {
       const again = repoId === id && flow.entries.length > 0;
       if (!again) {
         clearMap();
@@ -778,6 +798,7 @@
         debug.reset();
         $('debugBtn').classList.remove('on');
         $('inspector').innerHTML = `<div class="box" role="status">${t`코드를 읽어 흐름을 찾는 중입니다. 큰 저장소는 몇 초 걸립니다.`}</div>`;
+        $('mapReading').hidden = false;
       }
       repoId = id;
       const loaded = await api(`/api/repos/${id}`);
@@ -810,6 +831,7 @@
         return;
       }
       $('searchInput').value = '';
+      $('mapReading').hidden = true;   // 지도 크기를 재기 전에 비웁니다.
       setShowSmall(false);
       openDefault();
       select('');
