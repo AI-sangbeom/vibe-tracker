@@ -101,7 +101,7 @@ GitHub 이슈 수집, PR 검토, 댓글, 이슈 등록과 수정, 이슈 종료.
 
 ### 설정
 
-- 브랜치·Token 설정의 토큰 또는 `GITHUB_TOKEN`에 Issues 또는 Pull requests 쓰기 권한이 필요합니다.
+- Token 설정의 토큰 또는 `GITHUB_TOKEN`에 Issues 또는 Pull requests 쓰기 권한이 필요합니다.
 
 ### 알아 둘 점
 
@@ -135,7 +135,7 @@ GitHub 이슈 수집, PR 검토, 댓글, 이슈 등록과 수정, 이슈 종료.
 
 ### 설정
 
-- 브랜치·Token 설정의 토큰 또는 `GITHUB_TOKEN`에 Issues 쓰기 권한이 필요합니다. 이슈의 등록자는 토큰을 만든 계정입니다.
+- Token 설정의 토큰 또는 `GITHUB_TOKEN`에 Issues 쓰기 권한이 필요합니다. 이슈의 등록자는 토큰을 만든 계정입니다.
 
 ### 알아 둘 점
 
@@ -170,7 +170,7 @@ GitHub 이슈 수집, PR 검토, 댓글, 이슈 등록과 수정, 이슈 종료.
 
 ### 설정
 
-- 브랜치·Token 설정의 토큰 또는 `GITHUB_TOKEN`에 Issues 쓰기 권한이 필요합니다. Contents 쓰기 권한은 필요하지 않습니다.
+- Token 설정의 토큰 또는 `GITHUB_TOKEN`에 Issues 쓰기 권한이 필요합니다. Contents 쓰기 권한은 필요하지 않습니다.
 
 ### 확인
 

@@ -18,7 +18,7 @@ KIND_LABELS = {"stop": "심각도: 현장 중단", "slow": "심각도: 성능 �
 
 def require_token(token: str):
     if not token:
-        raise HTTPException(400, detail="브랜치·Token 설정에서 GitHub 토큰을 등록해 주세요.")
+        raise HTTPException(400, detail="Token 설정에서 GitHub 토큰을 등록해 주세요.")
 
 
 def comments(name: str, token: str, number: int, page: int = 1, body=None):

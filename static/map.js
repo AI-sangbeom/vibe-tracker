@@ -386,7 +386,7 @@ function createMapPage({ view, load }) {
          <div class="muted">${t`처음 받는 저장소는 1~2분 걸릴 수 있습니다. 끝나면 자동으로 나타납니다.`}</div>`
       : repo.status === 'error'
         ? `<div class="box" style="color:var(--danger-text);">${t`동기화 오류:`} ${esc(repo.error_message)}</div>
-           <div class="muted">${t`브랜치는 왼쪽에서, Token 은 '작업 상세' 화면에서 고칠 수 있습니다.`}</div>`
+           <div class="muted">${t`브랜치와 Token 은 왼쪽 사이드바에서 고칠 수 있습니다.`}</div>`
         : noneHtml;
     $('inspector').innerHTML = `<h2 style="font-size:1rem; color:var(--accent);">${esc(repo.name)}</h2>${reason}`;
     panel.show(true);

@@ -41,38 +41,37 @@ body.sidebar-animate #sidebar { transition: visibility 0.28s; }
   font-family: inherit;
 }
 #sidebar input:focus, #sidebar select:focus { outline: none; border-color: var(--border-strong); }
-#addRepoBtn {
-  width: 100%;
-  margin-top: 9px;
-  padding: 8px 13px;
-  justify-content: center;
-  border: 1px solid transparent;
-  background: var(--accent);
-  color: var(--on-accent);
-  font-size: 0.81rem;
-  font-weight: 700;
-}
-#addRepoBtn:hover { filter: brightness(1.08); }
-#repoFormMsg { font-size: 0.74rem; margin-top: 6px; color: var(--ok-text); overflow-wrap: anywhere; }
-#repoFormMsg.error { color: var(--danger-text); }
+#addRepoBtn { flex-shrink: 0; justify-content: center; padding: 9px 13px; border: 1px dashed var(--border-strong); background: transparent; color: var(--text); font-size: 0.8rem; font-weight: 700; }
+#addRepoBtn:hover, #addRepoBtn:focus-visible { background: var(--accent-soft); outline: none; }
+#addRepoBtn.main { border: 1px solid transparent; background: var(--accent); color: var(--on-accent); }
 
 #sidebar .repo-form[hidden] { display: none; }
-#sidebar .branch-row { display: flex; gap: 6px; margin-top: 8px; }
+/* 지금 저장소의 '항목 · 값 · 버튼' 줄 (작업 폴더 · Token · 작업 규칙) */
+.set-row { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 5px 0; }
+.set-row:not([hidden]) ~ .set-row { border-top: 1px solid var(--border); }
+.set-row[hidden] { display: none; }
+.set-name { flex: 0 0 58px; color: var(--muted); font-size: 0.74rem; }
+.set-value { flex: 1; min-width: 0; font-size: 0.79rem; overflow-wrap: anywhere; }
+.set-row button { flex-shrink: 0; height: 28px; padding: 0 9px; border: 1px solid transparent; background: transparent; color: var(--accent); font-size: 0.77rem; font-weight: 700; white-space: nowrap; }
+.set-row button:hover, .set-row button:focus-visible, #refreshRepoBtn:hover, #refreshRepoBtn:focus-visible { border-color: var(--border-strong); background: var(--accent-soft); outline: none; }
+.set-rows { margin: 11px 0 -7px; border-top: 1px solid var(--border); }
+#syncNowBtn { padding: 0; border: none; background: none; color: var(--accent); font-size: inherit; font-weight: 700; }
+#syncNowBtn:hover, #syncNowBtn:focus-visible { text-decoration: underline; }
+#sidebar .branch-label { display: block; margin: 12px 0 5px; color: var(--text); font-size: 0.78rem; font-weight: 700; }
+.branch-row { display: flex; gap: 6px; }
+#sidebar #switchBranchBtn { flex-shrink: 0; height: 38px; padding: 0 13px; border: 1px solid transparent; font-size: 0.8rem; font-weight: 700; white-space: nowrap; background: var(--accent); color: var(--on-accent); }
+#sidebar #switchBranchBtn[hidden] { display: none; }
 #branchField { flex: 1; min-width: 0; }
-#sidebar #branchChoice { margin-top: 0; height: 34px; padding: 0 9px; font-size: 0.8rem; }
-#switchBranchBtn, .folder-row button { height: 34px; padding: 0 12px; border: 1px solid var(--border-strong); background: var(--accent-soft); color: var(--text); font-size: 0.79rem; font-weight: 700; white-space: nowrap; }
-.folder-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--border); }
-.folder-row[hidden] { display: none; }
-.folder-text { min-width: 0; }
-.folder-text .repo-meta { margin-top: 0; }
-.folder-path { font-size: 0.78rem; overflow-wrap: anywhere; }
+#sidebar #branchChoice { margin-top: 0; height: 38px; padding: 0 10px; border-color: var(--border-strong); font-size: 0.88rem; font-weight: 700; }
+#refreshRepoBtn { flex-shrink: 0; width: 28px; height: 28px; margin: -4px -5px 0 0; padding: 0; justify-content: center; border: 1px solid transparent; background: transparent; color: var(--muted); }
 #currentRepo .repo-item-hd { align-items: flex-start; gap: 8px; }
 #currentRepo .repo-error { margin-top: 6px; font-size: 0.74rem; color: var(--danger-text); overflow-wrap: anywhere; }
 .sync-dot { display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: var(--warn); animation: sync-dot 1s ease-in-out infinite alternate; }
 @keyframes sync-dot { to { opacity: 0.25; } }
 
-#sidebar .list-head { display: flex; justify-content: space-between; font-size: 0.74rem; color: var(--muted); }
-#reloadReposLink { cursor: pointer; color: var(--accent); font-weight: 700; }
+#sidebar .list-head { display: flex; justify-content: space-between; align-items: baseline; margin: 4px 0 -5px; font-size: 0.78rem; font-weight: 700; }
+#reloadReposLink { cursor: pointer; color: var(--accent); font-size: 0.74rem; }
+#repoList .repo-item:last-child { margin-bottom: 0; }
 
 .repo-item {
   padding: 10px 12px;

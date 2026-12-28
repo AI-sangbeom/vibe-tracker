@@ -71,9 +71,9 @@ On start, the terminal prints the address to open, and the password if you set o
 1. Register a repository from the page. Enter one of:
    - a Git URL (`https://…` or `git@…`): the app clones it into the data folder.
    - a local folder path (a folder with `.git`): the app reads that folder in place, without cloning.
-2. For private repositories or to see pull requests, add a GitHub token in the repository's branch and token settings (**Branch & token settings**).
+2. For private repositories or to see pull requests, add a GitHub token under **Token settings** in the sidebar.
    For viewing, grant read access to Contents, Issues and Pull requests.
-3. Repositories sync automatically every 5 minutes. To sync one right away, open **Branch & token settings** on the work details page and press **Switch branch & sync**.
+3. Repositories sync automatically every 5 minutes. To sync one right away, press **Sync now** at the top of the sidebar.
    Issues come from GitHub Issues with the `이슈 기록` label and an `[ISS-<number>]` title, so issues made on other branches show up too.
    GitHub is the source: when an issue is also in a file or a closing commit, the GitHub title and status win.
    When GitHub can't be read, the app shows what it last read and says why in the sidebar.
@@ -84,7 +84,7 @@ On start, the terminal prints the address to open, and the password if you set o
 
 ## Comment and edit issues from localhost
 
-Open the app on the computer running the server. Set a repository token in **Branch & token settings** or use `GITHUB_TOKEN`.
+Open the app on the computer running the server. Set a repository token in **Token settings** or use `GITHUB_TOKEN`.
 
 - Open **GitHub comments** on a linked issue or expand the comments in a PR to read and post conversation comments. Posting needs Issues or Pull requests write access.
 - **+ New issue** can create a GitHub issue. You review its number, labels and content before it is sent. It needs Issues write access.

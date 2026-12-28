@@ -18,7 +18,7 @@ The app translates its own text, not yours: issues, commits and feature docs app
 
 <img src="images/sidebar.webp" width="300" alt="Sidebar with the current repository, the form for connecting a repository, and the list of tracked repositories">
 
-Use the **Connect a repository** form in the sidebar. If the sidebar is closed, open it with **☰**; it stays open or closed on every page.
+Press **+ Connect a repository** in the sidebar and fill in the window that opens. If the sidebar is closed, open it with **☰**; it stays open or closed on every page.
 
 1. Enter a Git URL, or the path of a folder on the PC that runs the app.
 2. Enter a branch if you don't want the default one.
@@ -27,7 +27,7 @@ Use the **Connect a repository** form in the sidebar. If the sidebar is closed, 
 
 The first sync can take a minute or two for a large repository. After that, the app syncs every 5 minutes.
 
-To switch branches, pick one at the top of the sidebar and press **Change**. If you connected a local folder, this also switches the branch in that folder.
+To switch branches, pick one at the top of the sidebar and press **Change**. If you connected a local folder, this also switches the branch in that folder. To switch repositories, click one in the list below. **Settings** in the **Token** row, under the branch, saves a GitHub token and starts a sync. The **Refresh** icon next to the repository name reloads what is already synced. Both are on every page.
 
 To open code in VS Code from the maps, connect the folder you work in under **Work folder**, just below the branch. The app draws the maps from its own copy of the repository, so it needs to know where yours is. This shows only in a browser on the PC that runs the app, and not for a repository you added as a local folder, because that folder is used as it is.
 
@@ -260,9 +260,9 @@ Pull requests from GitHub with their description, reviews, commits and changed f
 
 | Problem | What to do |
 |---|---|
-| New commits don't show up | Wait for the next sync (every 5 minutes), then press **Refresh**. That button only reloads what is already synced. To sync now, open **Branch & token settings** and press **Switch branch & sync**. |
+| New commits don't show up | Wait for the next sync (every 5 minutes), then press **Refresh** in the sidebar. That button only reloads what is already synced. To sync now, press **Sync now** at the top of the sidebar. |
 | A repository shows **Error** | Open it on the work details page to read the message, fix the branch or token, and press **Sync again**. |
 | An issue made on another branch doesn't show up | Check that the issue is on GitHub with the `이슈 기록` label and an `[ISS-<number>]` title, and that the token has read access to Issues. If GitHub can't be read, the sidebar says why and the app shows what it last read. |
-| Pull requests can't be read | Check under **Branch & token settings** that the token has read access to Pull requests. Only GitHub repositories are supported. |
+| Pull requests can't be read | Check under **Token settings** in the sidebar that the token has read access to Pull requests. Only GitHub repositories are supported. |
 | An issue is missing from the feature map | The `기능:` line at the top of the issue must match the feature docs exactly, as `Area / Feature`. |
 | Another PC can't connect | Start the app with `--port` (for example `--port 9000`) and without `--local`. Otherwise it is open on this PC only. The address is printed in the terminal when it starts, and so is the password if one was set with `--pw`. |

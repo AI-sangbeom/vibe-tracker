@@ -71,7 +71,7 @@ def github_request(path: str, token: str, max_pages: int, permission: str, paylo
             if exc.code == 410 and max_pages > 1:   # Issues 를 꺼 둔 저장소
                 return items
             if exc.code in (401, 403, 404):
-                detail = f"GitHub에서 읽지 못했습니다 ({exc.code}). '브랜치·Token 설정'에서 토큰과 {permission} 읽기 권한을 확인해 주세요."
+                detail = f"GitHub에서 읽지 못했습니다 ({exc.code}). 'Token 설정'에서 토큰과 {permission} 읽기 권한을 확인해 주세요."
             else:
                 detail = f"GitHub 응답 오류 ({exc.code})"
             raise HTTPException(status_code=502, detail=detail) from None

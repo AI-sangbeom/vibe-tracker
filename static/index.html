@@ -405,17 +405,6 @@
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
   </button>
 
-  <!-- 저장소 브랜치·Token 설정 팝업 -->
-  <div id="repoSettingsModal" class="modal-backdrop">
-    <div class="modal" style="width:min(540px, 95vw);">
-      <div class="modal-hd">
-        <span id="repoSettingsTitle">저장소 설정</span>
-        <button id="closeRepoSettingsBtn" class="sec sm" type="button">닫기</button>
-      </div>
-      <div class="modal-bd" id="repoSettingsBody"></div>
-    </div>
-  </div>
-
   <!-- 이해 정리 모달 (이슈별 원인 · 해결 · 주의사항, 새 이슈 기록) -->
   <div id="understandingModal" class="modal-backdrop">
     <div class="modal">
@@ -494,47 +483,11 @@
 
     const sidebar = createSidebar({
       getCurrentId: () => currentRepoId,
-      onPick: (id) => selectRepo(id)
+      onPick: (id) => selectRepo(id),
+      onRefresh: () => selectRepo(currentRepoId, selectedIssueId)   // 보던 이슈를 그대로 엽니다.
     });
 
-    function closeRepoSettingsModal() { document.getElementById('repoSettingsModal').classList.remove('open'); }
-
-    function openRepoSettingsModal() {
-      if (!currentRepoMeta) return;
-      const repo = currentRepoMeta;
-      document.getElementById('repoSettingsTitle').textContent = t`${repo.name} — 브랜치 & Token 설정`;
-      const body = document.getElementById('repoSettingsBody');
-      body.innerHTML = `
-        <div class="repo-meta" style="font-size:0.8rem;">${t`현재 HEAD: <b>${esc(repo.last_commit_hash || '-')}</b> · 마지막 동기화:`} ${esc(repo.last_synced_at || '-')}</div>
-        <label>${t`브랜치 이름`}</label>
-        <input id="modalBranchInput" value="${esc(repo.branch)}" placeholder="${t`예: main, dev, feat/login`}" />
-        <button id="modalSwitchBranchBtn" class="sec full-btn" type="button">${t`브랜치 전환 &amp; 동기화`}</button>
-        ${repo.is_local_source && !repo.github_name ? '' : `
-          <label style="margin-top:14px;">${t`GitHub Token (현재: ${repo.has_token ? t`저장됨` : t`미설정`})`}</label>
-          <div class="repo-meta">${t`이슈 수정에는 Issues, 댓글에는 Issues 또는 Pull requests 쓰기 권한이 필요합니다.`}</div>
-          <input id="modalTokenInput" type="password" placeholder="${t`새 Personal Access Token 입력`}" />
-          <button id="modalSaveTokenBtn" class="sec full-btn" type="button">${t`Token 저장 &amp; 동기화`}</button>
-        `}
-      `;
-
-      const saveSetting = async (path, body, message) => {
-        await api(`/api/repos/${repo.id}/${path}`, { method: 'PUT', body });
-        closeRepoSettingsModal();
-        showToast(message, 'ok');
-        await selectRepo(repo.id);
-      };
-      onClick(document.getElementById('modalSwitchBranchBtn'), async () => {
-        const branch = document.getElementById('modalBranchInput').value.trim();
-        if (!branch) return showToast(t`브랜치 이름을 입력해 주세요.`, 'warn');
-        await saveSetting('branch', { branch }, t`'${branch}' 브랜치로 바꾸고 동기화를 시작했습니다.`);
-      });
-      const tokBtn = document.getElementById('modalSaveTokenBtn');
-      if (tokBtn) onClick(tokBtn, () => saveSetting(
-        'token', { github_token: document.getElementById('modalTokenInput').value.trim() }, t`Token을 저장하고 동기화를 시작했습니다.`
-      ));
-
-      document.getElementById('repoSettingsModal').classList.add('open');
-    }
+    const openRepoSettingsModal = () => openRepoSettings(currentRepoId, selectRepo);
 
     function renderOnboarding() {
       sidebar.show(true);   // 저장소 연결 칸이 사이드바에 있으므로, 닫아 두었어도 보여 줍니다.
@@ -653,7 +606,7 @@
           <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
             <h3 style="color:var(--danger-text); margin:0;">${t`동기화 오류:`} ${esc(repo.name)}</h3>
             <div style="display:flex; gap:8px;">
-              <button id="errSettingsBtn" class="sec sm" type="button">${t`브랜치·Token 설정`}</button>
+              <button id="errSettingsBtn" class="sec sm" type="button">${t`Token 설정`}</button>
               <button id="errRetryBtn" class="sm" type="button">${t`다시 동기화`}</button>
             </div>
           </div>
@@ -686,8 +639,6 @@
             </div>
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
               <button id="newIssueBtn" type="button">${t`+ 새 이슈 기록`}</button>
-              <button id="openRepoSettingsBtn" class="sec" type="button">${t`브랜치·Token 설정`}</button>
-              <button id="refreshRepoBtn" class="sec" type="button">${t`새로고침`}</button>
             </div>
           </div>
         </div>
@@ -710,8 +661,6 @@
         <div id="tabWorkspace"></div>
       `;
 
-      document.getElementById('openRepoSettingsBtn').addEventListener('click', openRepoSettingsModal);
-      document.getElementById('refreshRepoBtn').addEventListener('click', () => selectRepo(repo.id, selectedIssueId));
       document.getElementById('newIssueBtn').addEventListener('click', () => openUnderstandingModal(null));
       document.querySelectorAll('.main-tab').forEach(btn => {
         btn.addEventListener('click', () => openTab(btn.dataset.tab));
@@ -1721,7 +1670,7 @@
       const recordSections = () => Object.fromEntries(RECORD_FIELDS.map(f => [f.key, val(f.field)]));
 
       if (canRegister) onClick(document.getElementById('registerEdBtn'), async () => {
-        if (!repo.github_authenticated) return showToast(t`GitHub에 등록하려면 '브랜치·Token 설정'에서 Issues 쓰기 권한이 있는 토큰을 먼저 저장해 주세요.`, 'warn');
+        if (!repo.github_authenticated) return showToast(t`GitHub에 등록하려면 'Token 설정'에서 Issues 쓰기 권한이 있는 토큰을 먼저 저장해 주세요.`, 'warn');
         if (missing('ed_title', t`제목을 적어 주세요.`) || missing('ed_kind', t`종류를 골라 주세요.`)) return;
         await openIssueRegister(repo, {
           name: repo.github_name, issue_id: val('ed_id'), title: val('ed_title'), kind: val('ed_kind'),
@@ -1855,10 +1804,6 @@
 
     // 적던 내용이 날아가지 않게, 이해 정리 팝업은 바깥을 눌러도 닫히지 않습니다.
     document.getElementById('closeUnderstandingBtn').addEventListener('click', closeUnderstandingModal);
-    document.getElementById('closeRepoSettingsBtn').addEventListener('click', closeRepoSettingsModal);
-    document.getElementById('repoSettingsModal').addEventListener('click', (e) => {
-      if (e.target.id === 'repoSettingsModal') closeRepoSettingsModal();
-    });
 
     slidePageTabs();
     linkPagesTo(currentRepoId);

@@ -1,4 +1,4 @@
-/* 사이드바의 '작업 폴더 연결' · '작업 규칙 업데이트' · 'AI 키 설정' · '사용 가이드' 팝업 (sidebar.js 가 부름), 위 줄의 업데이트 팝업 (topbar.js 가 부름). 모든 화면이 함께 씁니다. */
+/* 사이드바의 'Token 설정' · '작업 폴더 연결' · '작업 규칙 업데이트' · 'AI 키 설정' · '사용 가이드' 팝업 (sidebar.js 가 부름), 위 줄의 업데이트 팝업 (topbar.js 가 부름). 모든 화면이 함께 씁니다. */
 
 const AI_NAMES = { gemini: 'Gemini', openai: 'OpenAI', claude: 'Claude' };   // 자동 선택일 때 서버가 부르는 순서
 const AI_KEY_HINTS = { gemini: 'AIza...', openai: 'sk-...', claude: 'sk-ant-...' };
@@ -134,6 +134,26 @@ function openGuide() {
     <div class="guide-item">${t`<b>3. 커밋 Diff &amp; AI 브리핑:</b> 최근 커밋의 실제 코드 변경 내역(Diff)과 AI 브리핑·확인 질문을 넓은 화면에서 확인합니다.`}</div>
     <div class="guide-item">${t`<b>4. 기간별 수정 통계 &amp; 마인드 맵:</b> 기간별 수정 횟수 막대 그래프와 변경 이력을 확인하고, 상단 <b>[이슈 맵]</b>에서 이슈 간 연결 지점을, <b>[기능 맵]</b>에서 분야별 기능과 걸려 있는 이슈를 살펴보세요.`}</div>
     <div class="guide-item">${t`<b>5. Pull Request:</b> GitHub에 올라온 PR을 열림·머지됨·닫힘으로 나눠 봅니다. PR을 고르면 설명, 관련 이슈, 커밋, 바뀐 파일의 Diff가 나옵니다. 댓글을 읽고 작성할 수 있습니다. 승인·머지는 GitHub에서 합니다.`}</div>`, true);
+}
+
+// ── Token 설정: 지금 보는 저장소의 GitHub 토큰. 저장하면 동기화를 시작하고 onSaved(id) 를 부릅니다 ──
+async function openRepoSettings(repoId, onSaved) {
+  const repo = await api(`/api/repos/${repoId}`).catch(err => { showToast(err.message, 'error'); });
+  if (!repo) return;
+  const dialog = openAppDialog(t`${repo.name} — Token 설정`, `
+    <div class="repo-meta">${t`현재 HEAD: <b>${esc(repo.last_commit_hash || '-')}</b> · 마지막 동기화:`} ${esc(repo.last_synced_at || '-')}</div>
+    ${repo.is_local_source && !repo.github_name ? `<p>${t`GitHub에 연결된 저장소가 아니라서 Token이 필요 없습니다.`}</p>` : `
+      <label>${t`GitHub Token (현재: ${repo.has_token ? t`저장됨` : t`미설정`})`}<input data-token-input type="password" placeholder="${t`새 Personal Access Token 입력`}" /></label>
+      <div class="repo-meta">${t`이슈 수정에는 Issues, 댓글에는 Issues 또는 Pull requests 쓰기 권한이 필요합니다.`}</div>
+      <div class="confirm-buttons"><button type="button" class="main" data-save-token>${t`Token 저장 &amp; 동기화`}</button></div>`}`);
+
+  const tokenButton = dialog.querySelector('[data-save-token]');
+  if (tokenButton) onClick(tokenButton, async () => {
+    await api(`/api/repos/${repoId}/token`, { method: 'PUT', body: { github_token: dialog.querySelector('[data-token-input]').value.trim() } });
+    dialog.close();
+    showToast(t`Token을 저장하고 동기화를 시작했습니다.`, 'ok');
+    await onSaved(repoId);
+  });
 }
 
 // ── 작업 폴더 연결: 'VS Code로 열기'가 열 내 폴더 ──
